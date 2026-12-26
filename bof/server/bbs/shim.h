@@ -76,6 +76,19 @@ int shim_set_contact(const char *user, const char *from, const char *email,
 int shim_contact_changed(const char *user, const char *from, const char *tag,
                          const char *old, const char *email);
 
+/* admin.c */
+int shim_set_perms(const char *user, const char *from, const char *person,
+                   uint32_t set, uint32_t clear, const char *reason,
+                   uint64_t *id, uint32_t *after);
+int shim_purge_person(const char *user, const char *from, const char *person,
+                      const char *reason);
+/* Not a group that has boards. */
+int shim_remove_board(const char *user, const char *from, const char *board,
+                      const char *reason);
+/* Tells user; by_email: the email that proved who it was, "" if none did. */
+int shim_password_changed(const char *user, const char *from,
+                          const char *by_email);
+
 /* mute.c */
 int shim_muted_until(const char *person, const char *board, int64_t *until);
 /* until 0: no longer. action is for the modlog. */

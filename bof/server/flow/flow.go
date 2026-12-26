@@ -79,6 +79,7 @@ type BBS interface {
 	postBBS
 	regformBBS
 	emailBBS
+	adminBBS
 }
 
 // Polls is poll.svc, for polls and petitions.

@@ -16,6 +16,16 @@ This file is encoded in UTF-8.
 >   ```
 
 ---
+## feat(bof.svc): Audit what admins do on the web
+
+**網頁的權限變更、刪帳號、刪板改由 bof.svc 執行，並補上與 `mbbsd` 相同的紀錄**
+
+- 先換 person.svc、bof.svc，再換 gw-http。bof.svc 太舊時，網頁不能改權限、停權、刪帳號、刪板；
+  改密碼仍會成功，但不會寄通知信。
+- 改密碼與重設密碼的通知信使用 `etc/passwdchanged`，沒有的站請從 `sample/etc/passwdchanged` 複製。
+- 以前從網頁刪除的看板還留在 `.BRD`（檔案已刪除），請檢查並清掉。
+
+---
 ## feat(bof.svc): Share contact email changes
 
 **bof: 變更聯絡信箱與信箱自動認證改由 bof.svc 處理（mbbsd 與網頁共用）**

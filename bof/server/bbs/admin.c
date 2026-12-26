@@ -1,0 +1,240 @@
+/*
+ * admin.c - what admins do to accounts and boards, and what is told of it in
+ * BN_SECURITY and the logs, as mbbsd does. See shim.h.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
+ */
+
+#include "shim_int.h"
+#include "pollsvc.h"
+
+#define SECURITY_OWNER "系統安全局"
+
+// How long a session gets to save and leave.
+#define KICK_WAIT_MS (3000)
+
+static void
+log_admin(const char *what, const char *user, const char *mesg)
+{
+    file_appendf(FN_USIES, "%s %s %-12s %s\n", Cdate(time(NULL)), what, user,
+                 mesg);
+}
+
+static void
+post_security(const char *user, const char *from, const char *title,
+              const char *body)
+{
+    char file[FNLEN + 1];
+    shim_ctx_t x;
+
+    if (shim_enter_any(&x, user, from, BN_SECURITY) == BOF_OK)
+        shim_system_post(&x, SECURITY_OWNER, 0, title, body, file,
+                         sizeof(file));
+}
+
+// user as an admin of accounts, and the account of person.
+static int
+enter_accounts(const char *user, const char *from, const char *person,
+               bof_person_t *p, bof_actor_t *actor, userec_t *u, int *id)
+{
+    int err;
+
+    if (!*user)
+        return BOF_ERR_COULDNT_FIND_PERSON;
+    if ((err = bof_get_person(user, p)) != BOF_OK)
+        return err;
+    if (!(p->bbs_perms & (PERM_SYSOP | PERM_ACCOUNTS)))
+        return BOF_ERR_NOT_AN_ADMIN;
+    *actor = (bof_actor_t){
+        .person_id = p->id, .name = p->name, .from = from,
+        .bbs_local_user = p->bbs_local_user, .bbs_person = p,
+    };
+    if ((*id = passwd_load_user(person, u)) <= 0)
+        return BOF_ERR_COULDNT_FIND_PERSON;
+    return BOF_OK;
+}
+
+int
+shim_set_perms(const char *user, const char *from, const char *person,
+               uint32_t set, uint32_t clear, const char *reason,
+               uint64_t *id, uint32_t *after)
+{
+    char why[STRLEN * 2], title[128], body[(NUMPERMS + 2) * STRLEN * 2] = "";
+    bof_person_t p;
+    bof_actor_t actor;
+    userec_t u;
+    size_t n = 0;
+    int err, uid;
+
+    if ((err = enter_accounts(user, from, person, &p, &actor, &u, &uid)) !=
+        BOF_OK)
+        return err;
+    snprintf(why, sizeof(why), "%s: %s", p.name, reason);
+    bof_bbs_set_perms_t req = {
+        .person.bbs_local_user = bof_bbs_local_user(uid, u.firstlogin),
+        .set = set, .clear = clear, .reason = why,
+    };
+    if ((err = bof_bbs_set_perms(&actor, &req, after)) != BOF_OK)
+        return err;
+    *id = (uint64_t)uid;
+    if (*after == u.userlevel)
+        return BOF_OK;
+
+    ipc_alert_send(u.userid, ALERT_PWD_PERM, 0);
+    log_admin("SetUser", p.name, u.userid);
+    for (int i = 0; i < NUMPERMS && n < sizeof(body); i++) {
+        if (!(((*after ^ u.userlevel) >> i) & 1))
+            continue;
+        n += snprintf(body + n, sizeof(body) - n,
+                      "   站長" ANSI_COLOR(1;32) "%s" ANSI_COLOR(1;33)
+                      "%s%s%s" ANSI_RESET "的權限\n", p.name,
+                      (*after >> i) & 1 ? "開啟" : "關閉", u.userid,
+                      str_permid[i]);
+    }
+    if (n < sizeof(body))
+        snprintf(body + n, sizeof(body) - n, "\n   " ANSI_COLOR(1;37)
+                 "站長%s修改權限理由是：%s\n" ANSI_RESET, p.name, reason);
+    snprintf(title, sizeof(title), "[安全報告] 站長%s修改%s權限報告", p.name,
+             u.userid);
+    post_security(user, from, title, body);
+    return BOF_OK;
+}
+
+// Ends the sessions of a person in mbbsd, which would go on with an account
+// that is no more.
+static void
+kick_sessions(const char *user, uint32_t person, const char *name)
+{
+    userinfo_t *ui;
+
+    for (int i = 0; i < 16 && (ui = utmp_person(person, 1)); i++) {
+        pid_t pid = ui->pid;
+        if (pid <= 0 || ui->person_id != person)
+            continue;
+        log_admin("KICK ALL", user, name);
+        if (kill(pid, SIGHUP) != 0)
+            break;
+        for (int ms = 0; ms < KICK_WAIT_MS && ui->pid == pid &&
+             kill(pid, 0) == 0; ms += 50)
+            usleep(50 * 1000);
+    }
+}
+
+int
+shim_purge_person(const char *user, const char *from, const char *person,
+                  const char *reason)
+{
+    char title[128], body[STRLEN * 12], stored[STRLEN * 2];
+    bof_person_t p;
+    bof_actor_t actor;
+    userec_t u;
+    int err, uid;
+
+    if ((err = enter_accounts(user, from, person, &p, &actor, &u, &uid)) !=
+        BOF_OK)
+        return err;
+    snprintf(title, sizeof(title), "刪除ID: %s (站長: %s)", u.userid, p.name);
+    snprintf(body, sizeof(body),
+             "帳號 %s 由站長 %s 執行刪除，理由:\n %s\n\n"
+             "真實姓名:%s\n住址:%s\n認證紀錄:%s\nEmail:%s\n",
+             u.userid, p.name, reason, u.realname, u.address, u.justify,
+             u.email);
+
+    kick_sessions(p.name, (uint32_t)uid, u.userid);
+    mb_to_storage(reason, stored, sizeof(stored));
+    if (purge_user_account(uid, u.userid, "KILL", p.id,
+                           *stored ? stored : NULL) != 0)
+        return BOF_ERR_COULDNT_UPDATE_USER;
+    post_security(user, from, title, body);
+    // By the BBS: libbof lets only admins of boards do it.
+    actor.bbs_person = NULL;
+    bof_bbs_purge_person_t req = { .name = u.userid, .bbs_person = uid };
+    return bof_bbs_purge_person(&actor, &req);
+}
+
+int
+shim_remove_board(const char *user, const char *from, const char *board,
+                  const char *reason)
+{
+    char title[128], body[STRLEN * 6];
+    boardheader_t bh;
+    shim_ctx_t x;
+    int err, bid, links = 0;
+
+    if ((err = shim_enter_any(&x, user, from, board)) != BOF_OK)
+        return err;
+    if (!(x.person.bbs_perms & (PERM_SYSOP | PERM_BOARDS)) &&
+        !(bof_bbs_group_roles(&x.person, &x.board) & BOF_BBS_GROUP_LEAD))
+        return BOF_ERR_NOT_AN_ADMIN;
+    bid = x.board.bbs_board_id;
+    // Boards still in it would be in no group.
+    if (getbcache(bid)->brdattr & BRD_GROUPBOARD)
+        for (int i = 1, n = num_boards(); i <= n; i++)
+            if (i != bid && getbcache(i)->brdname[0] && getbcache(i)->gid == bid)
+                return BOF_ERR_BBS_NOT_ALLOWED;
+
+    bof_remove_community_t req = { .community = x.board.name, .removed = 1,
+                                   .reason = *reason ? reason : NULL };
+    bof_remove_community_response_t res = { 0 };
+    if ((err = bof_remove_community(&x.actor, &req, &res)) != BOF_OK)
+        return err;
+    // Its files are gone: go on whatever fails.
+    pollsvc_remove_community(bid);
+    x.actor.bbs_person = NULL;
+    bof_bbs_remove_community_links(&x.actor, bid, &links);
+    memset(&bh, 0, sizeof(bh));
+    snprintf(title, sizeof(title), "%s 看板 %s 刪除", x.board.name,
+             x.person.name);
+    mb_to_storage(title, bh.desc, sizeof(bh.desc));
+    bof_edit_community_t ed = { .bbs_board_id = bid, .bbs_header = &bh };
+    err = bof_edit_community(&x.actor, &ed);
+    sort_bcache();
+    log_admin("DelBoard", x.person.name, x.board.name);
+    snprintf(body, sizeof(body), "請注意刪除的合法性\n理由: %s\n"
+             "一併刪除相關看板連結 %d 個。\n%s", reason, links,
+             res.bbs_posts_kept ? "系統仍保留文章紀錄。\n" : "");
+    post_security(user, from, title, body);
+    return err;
+}
+
+static void
+mail_password_changed(const char *name, const char *from, const char *email)
+{
+    char title[STRLEN * 2], stored[STRLEN * 2];
+
+    snprintf(title, sizeof(title), " %s - %s (%s) - 密碼已變更", BBSNAME, name,
+             from);
+    mb_to_storage(title, stored, sizeof(stored));
+    mail_internet("etc/passwdchanged", stored, email, "non-exist");
+}
+
+int
+shim_password_changed(const char *user, const char *from, const char *by_email)
+{
+    char title[128], body[STRLEN * 6], home[PATHLEN];
+    userec_t u;
+    int uid = passwd_load_user(user, &u);
+
+    if (uid <= 0)
+        return BOF_ERR_COULDNT_FIND_PERSON;
+    // Who never logged in to mbbsd may have no home.
+    sethomepath(home, u.userid);
+    mkdir(home, 0755);
+    if (!*by_email) {
+        log_user_security(u.userid, "%s (Passwd)\n", from);
+    } else {
+        log_user_security(u.userid, "%s (ResetPasswd) Email: %s\n", from,
+                          by_email);
+        snprintf(title, sizeof(title), "重設密碼: %s (以信箱驗證身分)",
+                 u.userid);
+        snprintf(body, sizeof(body),
+                 "userid: %s\nperson: %d\nemail: %s\nip: %s\n", u.userid, uid,
+                 by_email, from);
+        post_security(u.userid, from, title, body);
+        mail_password_changed(u.userid, from, by_email);
+    }
+    if (strchr(u.email, '@') && strcasecmp(u.email, by_email) != 0)
+        mail_password_changed(u.userid, from, u.email);
+    return BOF_OK;
+}
