@@ -303,7 +303,6 @@ type RegFormInput struct {
 	Address      string `json:"bbs_address"`
 	Email        string `json:"bbs_email,omitempty"`
 	Lasthost     string `json:"bbs_lasthost,omitempty"`
-	IsLivingInTW *bool  `json:"bbs_is_living_in_tw,omitempty"`
 }
 
 // RegFormView is a registration form returned by person.svc.
@@ -369,6 +368,21 @@ func (c *Client) GetRegForm(id int64) (*RegFormView, error) {
 		return nil, err
 	}
 	return &rf, nil
+}
+
+// Profile is what person id has told of itself.
+type Profile struct {
+	Realname string `json:"bbs_realname"`
+	Career   string `json:"bbs_career"`
+	Address  string `json:"bbs_address"`
+}
+
+func (c *Client) Profile(id int64) (p Profile, err error) {
+	out, err := c.Call(fmt.Sprintf("PROFILE %d", id), nil)
+	if err == nil {
+		err = json.Unmarshal(out, &p)
+	}
+	return p, err
 }
 
 // CountPendingRegForms returns the number of pending registration forms.

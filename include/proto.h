@@ -1174,8 +1174,7 @@ int pwcuRegCompleteJustify    (const char *justify);
 int pwcuRegSetTemporaryJustify(const char *justify);
 int pwcuRegisterSetInfo (const char *rname,
 			 const char *addr,
-			 const char *career,
-			 uint8_t     is_foreign);
+			 const char *career);
 int pwcuSetUserAgreementVersion(uint8_t version);
 
 // non-important based variables (only save on exit)

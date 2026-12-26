@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"pttbbs/big5uao"
+	"pttbbs/person/profile"
 	"pttbbs/person/store"
 )
 
@@ -22,13 +23,6 @@ const (
 	permPost         uint32 = 0o00000000010
 	permBM           uint32 = 0o00000002000
 	permNeedApproval uint32 = 0o00002000000
-	uflagForeign     uint32 = 0x00100000 // UF_FOREIGN
-	maxRealnameLen          = 60
-	maxCareerLen            = 120
-	maxAddressLen           = 160
-	recRealnameLen          = 19
-	recCareerLen            = 39
-	recAddressLen           = 49
 )
 
 // RegFormView is a registration form enriched with account metadata.
@@ -106,115 +100,24 @@ func (s *Server) regFormView(rf *store.RegForm) RegFormView {
 	return v
 }
 
-func big5LenNoSpace(s string) int {
-	n := 0
-	for _, r := range s {
-		if r == ' ' || r == '\t' || r == '\r' || r == '\n' || r == '\u3000' {
-			continue
-		}
-		b, _ := big5uao.EncodeLossy(string(r))
-		n += len(b)
+// readEtc is the text of a file in etc/; "": none.
+func (s *Server) readEtc(name string) string {
+	raw, err := os.ReadFile(filepath.Join(s.BBSHome, "etc", name))
+	if s.BBSHome == "" || err != nil {
+		return ""
 	}
-	return n
+	return big5uao.DecodeSGR66(raw)
 }
 
-func big5Len(s string) int {
-	b, _ := big5uao.EncodeLossy(strings.TrimSpace(s))
-	return len(b)
-}
-
-func validateRegForm(in store.RegForm) error {
-	realname := strings.TrimSpace(in.Realname)
-	career := strings.TrimSpace(in.Career)
-	addr := strings.TrimSpace(in.Address)
-	isTW := in.IsLivingInTW == nil || *in.IsLivingInTW
-
-	if realname == "" || career == "" || addr == "" {
-		return fmt.Errorf("%w: realname, career and address are required", errBadRequest)
-	}
-	if n := big5LenNoSpace(realname); n < 4 {
-		return fmt.Errorf("%w: realname too short", errBadRequest)
-	}
-	if big5Len(realname) > maxRealnameLen {
-		return fmt.Errorf("%w: realname too long (max %d Big5 bytes)", errBadRequest, maxRealnameLen)
-	}
-	if n := big5LenNoSpace(career); n < 6 {
-		return fmt.Errorf("%w: career too short", errBadRequest)
-	}
-	if big5Len(career) > maxCareerLen {
-		return fmt.Errorf("%w: career too long (max %d Big5 bytes)", errBadRequest, maxCareerLen)
-	}
-	if strings.Contains(addr, "信箱") || strings.Contains(addr, "郵政") {
-		return fmt.Errorf("%w: P.O. box address is not allowed", errBadRequest)
-	}
-	if n := big5LenNoSpace(addr); n < 15 {
-		return fmt.Errorf("%w: address too short", errBadRequest)
-	}
-	if big5Len(addr) > maxAddressLen {
-		return fmt.Errorf("%w: address too long (max %d Big5 bytes)", errBadRequest, maxAddressLen)
-	}
-	if isTW {
-		hasCity := strings.ContainsAny(addr, "市巿縣室")
-		if !hasCity {
-			return fmt.Errorf("%w: domestic address must include city or county", errBadRequest)
-		}
-		for _, bad := range []string{"段", "路", "巷", "弄", "區", "市", "街"} {
-			if strings.HasSuffix(addr, bad) {
-				return fmt.Errorf("%w: address appears incomplete", errBadRequest)
-			}
-		}
-	}
-	return nil
-}
-
-func loadRejectWords(path string) []string {
-	if path == "" {
-		return nil
-	}
-	raw, err := os.ReadFile(path)
+// Profile is what account id has told of itself, for the next form.
+func (s *Server) Profile(id uint32) (profile.Profile, error) {
+	f, err := s.accountRec(id)
 	if err != nil {
-		return nil
+		return profile.Profile{}, err
 	}
-	text := big5uao.DecodeSGR66(raw)
-	var out []string
-	for _, line := range strings.Split(text, "\n") {
-		w := strings.TrimSpace(line)
-		if w == "" || strings.HasPrefix(w, "#") {
-			continue
-		}
-		out = append(out, w)
-	}
-	return out
-}
-
-func hasRejectWord(s string, words []string) string {
-	s = strings.ToLower(s)
-	for _, w := range words {
-		if strings.Contains(s, strings.ToLower(w)) {
-			return w
-		}
-	}
-	return ""
-}
-
-func (s *Server) validateRegFormWithRejects(in store.RegForm) error {
-	if err := validateRegForm(in); err != nil {
-		return err
-	}
-	if s.BBSHome == "" {
-		return nil
-	}
-	etc := filepath.Join(s.BBSHome, "etc")
-	if w := hasRejectWord(in.Realname, loadRejectWords(filepath.Join(etc, "reg_reject_str.name"))); w != "" {
-		return fmt.Errorf("%w: realname contains rejected word", errBadRequest)
-	}
-	if w := hasRejectWord(in.Career, loadRejectWords(filepath.Join(etc, "reg_reject_str.career"))); w != "" {
-		return fmt.Errorf("%w: career contains rejected word", errBadRequest)
-	}
-	if w := hasRejectWord(in.Address, loadRejectWords(filepath.Join(etc, "reg_reject_str.addr"))); w != "" {
-		return fmt.Errorf("%w: address contains rejected word", errBadRequest)
-	}
-	return nil
+	r := &f.Registration
+	return profile.Profile{Realname: big5uao.DecodeSGR66(r.Realname),
+		Career: big5uao.DecodeSGR66(r.Career), Address: big5uao.DecodeSGR66(r.Address)}, nil
 }
 
 // SubmitRegForm validates and queues a registration form for account id.
@@ -226,7 +129,9 @@ func (s *Server) SubmitRegForm(id uint32, in store.RegForm) (*RegFormView, error
 	if f.Userlevel&store.PermAccepted != 0 {
 		return nil, store.ErrRegFormDecided
 	}
-	if err := s.validateRegFormWithRejects(in); err != nil {
+	in.IsLivingInTW = nil // no longer asked: the address is in Taiwan
+	p := profile.Profile{Realname: in.Realname, Career: in.Career, Address: in.Address}
+	if err := p.Check(profile.Form, s.readEtc); err != nil {
 		return nil, err
 	}
 	if in.Lasthost == "" {
@@ -236,9 +141,9 @@ func (s *Server) SubmitRegForm(id uint32, in store.RegForm) (*RegFormView, error
 	if err != nil {
 		return nil, err
 	}
-	realname := truncateBig5(rf.Realname, recRealnameLen)
-	career := truncateBig5(rf.Career, recCareerLen)
-	address := truncateBig5(rf.Address, recAddressLen)
+	realname := truncateBig5(rf.Realname, profile.Account[profile.Realname])
+	career := truncateBig5(rf.Career, profile.Account[profile.Career])
+	address := truncateBig5(rf.Address, profile.Account[profile.Address])
 	justify := store.Text("<Manual>")
 	if _, _, err := s.ChangeRegistration(id, &store.RegistrationChange{
 		Realname: &realname,
@@ -247,15 +152,6 @@ func (s *Server) SubmitRegForm(id uint32, in store.RegForm) (*RegFormView, error
 		Justify:  &justify,
 	}, "regform submitted"); err != nil {
 		log.Printf("[person.svc] REGFORM_SUBMIT #%d: ChangeRegistration failed: %v", id, err)
-	}
-	if in.IsLivingInTW != nil {
-		c := &store.SettingsChange{UFlagClear: uflagForeign}
-		if !*in.IsLivingInTW {
-			c = &store.SettingsChange{UFlagSet: uflagForeign}
-		}
-		if err := s.ChangeSettings(id, c); err != nil {
-			log.Printf("[person.svc] REGFORM_SUBMIT #%d: %v", id, err)
-		}
 	}
 	v := s.regFormView(rf)
 	log.Printf("[person.svc] REGFORM_SUBMIT %s #%d: app #%d", f.UserID, id, rf.ID)
@@ -305,9 +201,9 @@ func (s *Server) ApproveRegForm(appID, adminID uint32, approve bool, denyReason 
 		adminName = p.Name
 	}
 	if approve {
-		realname := truncateBig5(rf.Realname, recRealnameLen)
-		career := truncateBig5(rf.Career, recCareerLen)
-		address := truncateBig5(rf.Address, recAddressLen)
+		realname := truncateBig5(rf.Realname, profile.Account[profile.Realname])
+		career := truncateBig5(rf.Career, profile.Account[profile.Career])
+		address := truncateBig5(rf.Address, profile.Account[profile.Address])
 		justify := store.Text(fmt.Sprintf("[%s] %s", adminName, time.Now().Format("01/02/2006 15:04:05 Mon")))
 		c := &store.RegistrationChange{
 			Realname: &realname,

@@ -65,6 +65,7 @@ import (
 	"time"
 
 	"pttbbs/person/legacyslots"
+	"pttbbs/person/profile"
 	"pttbbs/person/store"
 	"pttbbs/register/disposable"
 	"pttbbs/svcstats"
@@ -403,6 +404,10 @@ func replyErr(w io.Writer, reason string) { fmt.Fprintf(w, "ERR %s\n", reason) }
 
 // reason names err for the wire: the errors of store are Lemmy's names.
 func reason(err error) string {
+	var pe *profile.Error
+	if errors.As(err, &pe) {
+		return pe.Name
+	}
 	for _, e := range []error{store.ErrNotFound, store.ErrNameAmbiguous, store.ErrNameTaken,
 		store.ErrDeleted, store.ErrFull, store.ErrBadName, errTooManyUsers, errNotSame, errRegLimit,
 		store.ErrEmailTaken, store.ErrEmailBlocked, store.ErrBadVerification,
@@ -507,6 +512,23 @@ func (s *Server) handle(conn net.Conn) {
 	case "STATS":
 		b, _ := json.MarshalIndent(s.stats.Report(false), "", "  ")
 		reply(w, append(b, '\n'))
+	case "PROFILE":
+		id, ok := uint32(0), len(f) == 2
+		if ok {
+			id, ok = parseU32(f[1])
+		}
+		if !ok {
+			replyErr(w, "bad_request")
+			return
+		}
+		p, err := s.Profile(id)
+		if err != nil {
+			fail(line, err)
+			return
+		}
+		b, _ := json.Marshal(map[profile.Field]string{profile.Realname: p.Realname,
+			profile.Career: p.Career, profile.Address: p.Address})
+		reply(w, b)
 	case "PERSON":
 		id, ok := uint32(0), len(f) == 2
 		if ok {

@@ -132,6 +132,16 @@ int bofsvc_remove_posts(const char *user, const char *from,
 int bofsvc_set_contact_email(const char *user, const char *from,
                              const char *email, int accept);
 
+/* Whether a new account may have value as field (bbs_realname, bbs_career,
+ * bbs_address); if not, bofsvc_last_message() says why. */
+int bofsvc_check_profile(const char *from, const char *field,
+                         const char *value);
+
+/* Makes the account u (its texts, password hashes, uflag and over_18), whose
+ * email the person verified. *approved: see bof_bbs_create_account(). */
+int bofsvc_create_account(const char *from, const struct userec_t *u,
+                          int *person_id, int *approved);
+
 /* Approves or denies (with a reason) a registration form kept by person.svc,
  * and mails its person. */
 int bofsvc_review_regform(const char *user, const char *from, uint32_t app_id,

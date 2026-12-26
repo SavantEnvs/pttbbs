@@ -63,6 +63,14 @@ int shim_can_review_regform(const char *user);
  * before) for mbbsd to show. */
 int shim_regform_decided(const char *person, const char *rejection);
 
+/* account.c */
+/* fhash, bhash: of the password. *approved: see bof_bbs_create_account(). */
+int shim_create_account(const char *name, const char *from, const char *fhash,
+                        const char *bhash, const char *email, int over_18,
+                        uint32_t uflag, int *id, int *approved);
+int shim_save_profile(int id, const char *nickname, const char *realname,
+                      const char *career, const char *address);
+
 /* email.c */
 typedef struct shim_contact_t {
     char email[64];

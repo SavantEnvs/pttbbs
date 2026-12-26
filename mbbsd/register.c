@@ -32,9 +32,6 @@ typedef struct {
 
 #define FN_JOBSPOOL_DIR	"jobspool/"
 
-#define FN_REJECT_STR_NAME "etc/reg_reject_str.name"
-#define FN_REJECT_STR_ADDR "etc/reg_reject_str.addr"
-#define FN_REJECT_STR_CAREER "etc/reg_reject_str.career"
 
 
 // #define DBG_DISABLE_CHECK	// disable all input checks
@@ -75,38 +72,6 @@ register_record_email(uint32_t person, const char *email);
 ////////////////////////////////////////////////////////////////////////////
 // Value Validation
 ////////////////////////////////////////////////////////////////////////////
-static int
-HaveRejectStr(const char *s, const char *fn_db)
-{
-    FILE *fp = fopen(fn_db, "r");
-    char buf[256];
-    int ret = 0;
-
-    if (!fp)
-        return 0;
-
-    while (fgets(buf, sizeof(buf), fp) != NULL) {
-        // strip \n
-        buf[strlen(buf) - 1] = 0;
-        if (*buf && mbs_strcasestr(s, buf)) {
-            ret = 1;
-            break;
-        }
-    }
-    fclose(fp);
-    return ret;
-}
-
-static int
-strlen_without_space(const char *s)
-{
-    int i = 0;
-    while (*s)
-	if (*s++ != ' ') i++;
-    return i;
-}
-
-
 int
 bad_user_id(const char *userid)
 {
@@ -128,69 +93,33 @@ bad_user_id(const char *userid)
     return 0;
 }
 
-static char *
-isvalidname(char *rname)
+// Whether an account may have it; the rules are those of bof.svc, for the web
+// too. Returns why not.
+static const char *
+check_profile(const char *field, const void *value)
 {
-#ifdef DBG_DISABLE_CHECK
-    return NULL;
-#endif // DBG_DISABLE_CHECK
-
-    if (strlen_without_space(rname) < 4 ||
-        HaveRejectStr(rname, FN_REJECT_STR_NAME))
-	return "您的輸入似乎不正確";
-
-    return NULL;
+    if (bofsvc_check_profile(fromhost, field, value) == 0)
+	return NULL;
+    return *bofsvc_last_message() ? bofsvc_last_message() :
+	"系統錯誤，請稍後再試。";
 }
 
-static char *
-isvalidcareer(char *career)
+static const char *
+validate_realname(const vform_field_t *f GCC_UNUSED, const void *val, void *priv GCC_UNUSED)
 {
-#ifdef DBG_DISABLE_CHECK
-    return NULL;
-#endif // DBG_DISABLE_CHECK
-
-    if (strlen_without_space(career) < 6)
-	return "您的輸入似乎不正確";
-
-    if (HaveRejectStr(career, FN_REJECT_STR_CAREER))
-	return "您的輸入似乎有誤";
-
-    return NULL;
+    return check_profile("bbs_realname", val);
 }
 
-static char *
-isvalidaddr(char *addr, int isForeign)
+static const char *
+validate_career(const vform_field_t *f GCC_UNUSED, const void *val, void *priv GCC_UNUSED)
 {
-#ifdef DBG_DISABLE_CHECK
-    return NULL;
-#endif // DBG_DISABLE_CHECK
+    return check_profile("bbs_career", val);
+}
 
-    // addr[0] > 0: check if address is starting by Chinese.
-    if (mbs_strstr(addr, "信箱") != 0 ||
-        mbs_strstr(addr, "郵政") != 0)
-	return "抱歉我們不接受郵政信箱";
-
-    if (strlen_without_space(addr) < 15)
-	return "這個地址似乎並不完整";
-
-    if (!isForeign &&
-	((mbs_strstr(addr, "市") == 0 &&
-	  mbs_strstr(addr, "巿") == 0 &&
-	  mbs_strstr(addr, "縣") == 0 &&
-	  mbs_strstr(addr, "室") == 0) ||
-	 str_ends_with(addr, "段") ||
-	 str_ends_with(addr, "路") ||
-	 str_ends_with(addr, "巷") ||
-	 str_ends_with(addr, "弄") ||
-	 str_ends_with(addr, "區") ||
-	 str_ends_with(addr, "市") ||
-	 str_ends_with(addr, "街")))
-	return "這個地址似乎並不完整";
-
-    if (HaveRejectStr(addr, FN_REJECT_STR_ADDR))
-	return "這個地址似乎有誤";
-
-    return NULL;
+static const char *
+validate_address(const vform_field_t *f GCC_UNUSED, const void *val, void *priv GCC_UNUSED)
+{
+    return check_profile("bbs_address", val);
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -225,18 +154,18 @@ getfield(int line, const char *info, const char *notes_fn, const char *desc, cha
 
 // Says why there is no new account, and leaves.
 static void
-new_account_failed(bof_error_t err)
+new_account_failed(const char *err)
 {
-    if (err == BOF_ERR_USER_ALREADY_EXISTS)
+    if (strcmp(err, "user_already_exists") == 0)
         vmsg("手腳不夠快，別人已經搶走了！");
-    else if (err == BOF_ERR_BBS_REGISTRATION_LIMIT)
+    else if (strcmp(err, "bbs_registration_limit") == 0)
         vmsg("今日註冊人數已達上限，請明天再試。");
-    else if (err == BOF_ERR_EMAIL_ALREADY_EXISTS ||
-             err == BOF_ERR_BBS_EMAIL_BLOCKED)
+    else if (strcmp(err, "email_already_exists") == 0 ||
+             strcmp(err, "bbs_email_blocked") == 0)
         vmsg("此信箱已被其他帳號使用過或已被禁止，無法註冊。");
-    else if (err == BOF_ERR_BBS_TOO_MANY_USERS)
+    else if (strcmp(err, "bbs_too_many_users") == 0)
         vmsg("抱歉，本站使用者帳號總數已達上限，暫時無法註冊新帳號。");
-    else if (err == BOF_ERR_COULDNT_UPDATE_USER)
+    else if (strcmp(err, "couldnt_update_user") == 0)
         vmsg("抱歉，系統出錯，此帳號已鎖定。");
     else
         vmsg("註冊系統暫時無法使用，請稍後再試。");
@@ -252,7 +181,7 @@ setupnewuser(const userec_t *user)
     // The backend of the accounts (person.svc) makes it.
     bof_error_t err = bof_bbs_register(NULL, user, fromhost, &uid);
     if (err != BOF_OK)
-        new_account_failed(err);
+        new_account_failed(bof_error_name(err));
     log_usies("APPLY", TEMPFORMAT(32, "uid %d", uid));
     log_account_event("CREATE", uid, user, fromhost);
     return uid;
@@ -602,38 +531,11 @@ validate_newuser_nickname(const vform_field_t *f GCC_UNUSED, const void *val, vo
     return NULL;
 }
 
-static const char *
-validate_newuser_name(const vform_field_t *f GCC_UNUSED, const void *val, void *priv GCC_UNUSED)
-{
-    const char *s = (const char *)val;
-    if (!s || strlen(s) < 4)
-        return "真實姓名長度不足";
-    return isvalidname((char *)val);
-}
-
-static const char *
-validate_newuser_career(const vform_field_t *f GCC_UNUSED, const void *val, void *priv GCC_UNUSED)
-{
-    const char *s = (const char *)val;
-    if (!s || strlen(s) < 6)
-        return "服務單位/學歷職業長度不足";
-    return isvalidcareer((char *)val);
-}
-
-static const char *
-validate_newuser_addr(const vform_field_t *f GCC_UNUSED, const void *val, void *priv GCC_UNUSED)
-{
-    const char *s = (const char *)val;
-    if (!s || strlen(s) < 8)
-        return "聯絡地址長度不足";
-    return isvalidaddr((char *)val, 1);
-}
-
 static const vform_field_t newuser_profile_fields[] = {
     VFORM_FIELD_TEXT("綽號暱稱", "請輸入綽號或暱稱 (至少 2 字元)", NULL, userec_t, nickname, 0, validate_newuser_nickname),
-    VFORM_FIELD_TEXT("真實姓名", "請輸入真實中文姓名", NULL, userec_t, realname, 0, validate_newuser_name),
-    VFORM_FIELD_TEXT("服務單位", "請輸入服務單位或學校系所", NULL, userec_t, career, 0, validate_newuser_career),
-    VFORM_FIELD_TEXT("聯絡地址", "請輸入目前聯絡居住地址", NULL, userec_t, address, 0, validate_newuser_addr),
+    VFORM_FIELD_TEXT("真實姓名", "請輸入真實中文姓名", NULL, userec_t, realname, 0, validate_realname),
+    VFORM_FIELD_TEXT("服務單位", "請輸入服務單位或學校系所", NULL, userec_t, career, 0, validate_career),
+    VFORM_FIELD_TEXT("聯絡地址", "台灣的地址，含縣市及門牌；人在海外請填戶籍或親友地址", NULL, userec_t, address, 0, validate_address),
     VFORM_FIELD_BOOL("年滿 18 歲", "本站部份看板可能有限制級內容只適合成年人士閱讀", userec_t, over_18),
 };
 
@@ -764,10 +666,8 @@ new_register(void)
 #endif
 
     // Go on only as the account just made, not another of this name.
-    bof_error_t err = bof_bbs_create_account(NULL, &newuser, fromhost, &uid,
-                                             &approved);
-    if (err != BOF_OK)
-        new_account_failed(err);
+    if (bofsvc_create_account(fromhost, &newuser, &uid, &approved) < 0)
+        new_account_failed(bofsvc_last_error());
     if (uid <= 0 || initcuser(newuser.userid) != uid) {
 	vmsg("無法建立帳號");
 	exit(1);
@@ -1108,8 +1008,8 @@ create_regform_request()
 
     // Submit to person.svc queue (shared with web gateway).
     if (person_svc_regform_submit(cuser.person_id, cuser.realname, cuser.career,
-                                  cuser.address, cuser.email, cuser.lasthost,
-                                  !HasUserFlag(UF_FOREIGN)) < 0)
+                                  cuser.address, cuser.email,
+                                  cuser.lasthost) < 0)
         return 0;
 
     // save justify information
@@ -1354,40 +1254,18 @@ static reg_method_t prg_sms_reg_method_ops = {
 ////////////////////////////////////////////////////////////////////////////
 
 typedef struct {
-    bool is_living_in_tw;
     char rname[20];
     char career[40];
     char addr[50];
 } manual_reg_form_data_t;
 
-static const char *
-validate_manual_reg_name(const vform_field_t *f GCC_UNUSED, const void *val, void *priv GCC_UNUSED)
-{
-    return isvalidname((char *)val);
-}
-
-static const char *
-validate_manual_reg_career(const vform_field_t *f GCC_UNUSED, const void *val, void *priv GCC_UNUSED)
-{
-    return isvalidcareer((char *)val);
-}
-
-static const char *
-validate_manual_reg_addr(const vform_field_t *f GCC_UNUSED, const void *val, void *priv)
-{
-    const manual_reg_form_data_t *data = (const manual_reg_form_data_t *)priv;
-    return isvalidaddr((char *)val, data->is_living_in_tw ? 0 : 1);
-}
-
 static const vform_field_t manual_reg_fields[] = {
-    VFORM_FIELD_BOOL_NOTES("是否現在住在台灣", "若居住於海外請選否",
-                           REGNOTES_ROOT "foreign", manual_reg_form_data_t, is_living_in_tw),
     VFORM_FIELD_TEXT("真實姓名", "請用本名",
-                     REGNOTES_ROOT "name", manual_reg_form_data_t, rname, 0, validate_manual_reg_name),
+                     REGNOTES_ROOT "name", manual_reg_form_data_t, rname, 0, validate_realname),
     VFORM_FIELD_TEXT("服務單位", "(畢業)學校(含系所年級)或單位職稱",
-                     REGNOTES_ROOT "career", manual_reg_form_data_t, career, 0, validate_manual_reg_career),
-    VFORM_FIELD_TEXT("目前住址", "含縣市及門寢號碼(台北請加行政區)",
-                     REGNOTES_ROOT "address", manual_reg_form_data_t, addr, 0, validate_manual_reg_addr),
+                     REGNOTES_ROOT "career", manual_reg_form_data_t, career, 0, validate_career),
+    VFORM_FIELD_TEXT("聯絡地址", "台灣的地址，含縣市及門牌；人在海外請填戶籍或親友地址",
+                     REGNOTES_ROOT "address", manual_reg_form_data_t, addr, 0, validate_address),
 };
 
 static const vform_def_t manual_reg_form = {
@@ -1437,9 +1315,7 @@ u_manual_verification(void)
 	vmsg("註冊認證申請單只開放給需人工審核的帳號，請使用其他認證方式。");
 	return;
     }
-    manual_reg_form_data_t regdata = {
-	.is_living_in_tw = !HasUserFlag(UF_FOREIGN),
-    };
+    manual_reg_form_data_t regdata = { 0 };
     STRLCPY(regdata.rname, cuser.realname);
     STRLCPY(regdata.addr, cuser.address);
     STRLCPY(regdata.career, cuser.career);
@@ -1456,9 +1332,8 @@ u_manual_verification(void)
     if (!vform_run_wizard(&manual_reg_form, &regdata, &regdata))
 	return;
 
-    int isForeign = regdata.is_living_in_tw ? 0 : 1;
     // copy values to cuser
-    pwcuRegisterSetInfo(regdata.rname, regdata.addr, regdata.career, isForeign);
+    pwcuRegisterSetInfo(regdata.rname, regdata.addr, regdata.career);
 
     // Manual verification.
     if (!create_regform_request())

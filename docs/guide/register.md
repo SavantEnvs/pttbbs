@@ -27,6 +27,10 @@ See `sample/etc/reg.methods` for an example.
 The user fills a registration application (`etc/regnotes/`), which the
 account sysops approve or reject in (0)Admin -> (R)egister.
 
+New accounts and applications take the same texts (real name, school or
+employer, an address in Taiwan), checked by `service/person/profile` with the
+words of `etc/reg_reject_str.*`.
+
 ### `email` method
 
 Auto-approval by email: a verified email that `etc/email/auto_approve`

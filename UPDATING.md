@@ -16,6 +16,18 @@ This file is encoded in UTF-8.
 >   ```
 
 ---
+## feat(bof.svc): Create accounts for mbbsd and the web
+
+**bof: 註冊新帳號改由 bof.svc 處理，mbbsd 與網頁填一樣的資料、用一樣的規則**
+
+- 網頁註冊也要填真實姓名、學校系所或服務單位、聯絡地址。以前沒有問。
+- 註冊與註冊單都只收台灣的地址（要有縣市與門牌），不再問「是否住在台灣」；人在海外的填戶籍或親友地址。
+  已經註冊的帳號不受影響。沒有台灣地址的人要由站長在 (0)Admin 建立帳號。
+- 先換 person.svc、bof.svc，再換 mbbsd 與 gw-http。bof.svc 沒有執行時不能註冊。
+- 站上的 `etc/regnotes/front`、`etc/regnotes/address` 若提到國外地址請自行修改，範例在 `sample/etc/regnotes/`。
+- 用第三方 Lemmy App 不能註冊，因為 App 不會問這些資料。
+
+---
 ## feat(bof.svc): Audit what admins do on the web
 
 **網頁的權限變更、刪帳號、刪板改由 bof.svc 執行，並補上與 `mbbsd` 相同的紀錄**

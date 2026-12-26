@@ -354,3 +354,36 @@ bofsvc_remove_posts(const char *user, const char *from, const char *community,
     svcmsg_free(&reply);
     return removed;
 }
+
+int
+bofsvc_check_profile(const char *from, const char *field, const char *value)
+{
+    svcmsg_t m = request(STR_REGNEW, from);
+
+    svcmsg_add_str(&m, "field", field);
+    add_text(&m, "value", value);
+    return call("CHECK_PROFILE", &m, NULL);
+}
+
+int
+bofsvc_create_account(const char *from, const userec_t *u, int *person_id,
+                      int *approved)
+{
+    svcmsg_t m = request(u->userid, from), reply;
+
+    svcmsg_add_str(&m, "bbs_fhash", u->pw_fhash);
+    svcmsg_add_str(&m, "bbs_bhash", u->pw_bhash);
+    add_text(&m, "display_name", u->nickname);
+    add_text(&m, "bbs_realname", u->realname);
+    add_text(&m, "bbs_career", u->career);
+    add_text(&m, "bbs_address", u->address);
+    add_text(&m, "email", u->email);
+    svcmsg_add_int(&m, "show_nsfw", !!u->over_18);
+    svcmsg_add_int(&m, "bbs_uflag", u->uflag);
+    if (call("CREATE_ACCOUNT", &m, &reply) < 0)
+        return -1;
+    *person_id = (int)svcmsg_get_int(&reply, "person_id", 0);
+    *approved = (int)svcmsg_get_int(&reply, "bbs_approved", 0);
+    svcmsg_free(&reply);
+    return 0;
+}

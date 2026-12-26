@@ -268,8 +268,7 @@ pwcuRegSetTemporaryJustify(const char *justify)
 
 int pwcuRegisterSetInfo (const char *rname,
 			 const char *addr,
-			 const char *career,
-			 uint8_t     is_foreign)
+			 const char *career)
 {
     bof_bbs_set_registration_t r = { .set = BOF_BBS_REG_REALNAME |
     BOF_BBS_REG_ADDRESS | BOF_BBS_REG_CAREER,
@@ -279,12 +278,7 @@ int pwcuRegisterSetInfo (const char *rname,
     STRLCPY(cuser.realname, rname);
     STRLCPY(cuser.address, addr);
     STRLCPY(cuser.career, career);
-    bof_bbs_save_settings_t s = { 0 };
-    if (is_foreign)
-	s.uflag_set = UF_FOREIGN;
-    else
-	s.uflag_clear = UF_FOREIGN;
-    return pwcu_settings(&s);
+    return 0;
 }
 
 int pwcuSetUserAgreementVersion(uint8_t version)

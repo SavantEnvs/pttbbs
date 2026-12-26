@@ -413,8 +413,7 @@ int  person_svc_ping(void);
 /* Registration forms (PERM_ACCEPTED manual review) kept by person.svc. */
 int  person_svc_regform_submit(uint32_t person_id, const char *realname,
                                const char *career, const char *address,
-                               const char *email, const char *lasthost,
-                               int living_in_tw);
+                               const char *email, const char *lasthost);
 int  person_svc_regform_count(void);
 int  person_svc_regform_pending(uint32_t person_id);
 typedef struct {

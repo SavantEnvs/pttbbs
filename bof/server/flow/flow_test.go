@@ -13,6 +13,7 @@ import (
 
 type bbs struct {
 	postBBS
+	accountBBS
 	log      []string
 	title    string
 	body     string
