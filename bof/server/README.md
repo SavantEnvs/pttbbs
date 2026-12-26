@@ -25,7 +25,7 @@ screens or the protocol. `mbbsd` calls it through
 
 It grows a flow at a time, as mbbsd moves onto it. Now: petitions, polls,
 muting, moderators, deleting and removing posts (also many at once), their titles,
-reviewing registration forms.
+reviewing registration forms, contact emails.
 
 ## Layout
 

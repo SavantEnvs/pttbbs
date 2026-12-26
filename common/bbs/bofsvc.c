@@ -313,6 +313,17 @@ bofsvc_remove_post(const char *user, const char *from,
 }
 
 int
+bofsvc_set_contact_email(const char *user, const char *from,
+                         const char *email, int accept)
+{
+    svcmsg_t m = request(user, from);
+
+    add_text(&m, "email", email);
+    svcmsg_add_int(&m, "accept", !!accept);
+    return call("SET_CONTACT_EMAIL", &m, NULL);
+}
+
+int
 bofsvc_review_regform(const char *user, const char *from, uint32_t app_id,
                       int approve, const char *reason)
 {

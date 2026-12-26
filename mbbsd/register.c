@@ -1219,6 +1219,17 @@ register_record_email(uint32_t person, const char *email)
     return REGISTER_OK;
 }
 
+static void
+registered_exit(void)
+{
+    outs("\n帳號認證完成，重新上站後將取得完整權限\n"
+	   "請按下任一鍵跳離後重新上站~ :)");
+    pressanykey();
+    u_exit("registed");
+    exit(0);
+    assert(!"unreached");
+}
+
 void register_mail_complete_and_exit() {
     mail_muser(cuser, "[帳號認證通過]", FN_REG_ACCEPTED);
 #if FOREIGN_REG_DAY > 0
@@ -1226,12 +1237,7 @@ void register_mail_complete_and_exit() {
 	mail_muser(cuser, "[出入境管理局]", "etc/foreign_welcome");
 #endif
 
-    outs("\n帳號認證完成，重新上站後將取得完整權限\n"
-	   "請按下任一鍵跳離後重新上站~ :)");
-    pressanykey();
-    u_exit("registed");
-    exit(0);
-    assert(!"unreached");
+    registered_exit();
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -1254,26 +1260,6 @@ disk_email(char *buf, size_t size)
     }
     strlcpy(buf, u.email, size);
     return 0;
-}
-
-static int notify_email_change(const char *userid, const char *email)
-{
-    int ret = bsmtp("etc/emailchanged",
-		    TEMPFORMAT(128, " %s - %s (%s) - 聯絡信箱已變更",
-			       BBSNAME, userid, fromhost),
-		    email, "non-exist");
-
-    return ret < 0 ? -1 : 0;
-}
-
-// Logs a change of the contact email and tells the old address.
-static void
-contact_email_changed(const char *tag, const char *oldemail, const char *email)
-{
-    log_user_security(cuser.userid, "%s (%s) %s -> %s\n", fromhost, tag,
-		      oldemail, email);
-    if (is_valid_email(oldemail))
-	notify_email_change(cuser.userid, oldemail);
 }
 
 // Whether a listed email may approve this account now: not approved,
@@ -1301,29 +1287,12 @@ may_register_by_email(void)
 // Approves the account by email, verified and in the allow list, as its
 // contact email; ends the session (the new permissions need a login).
 static void
-register_by_email(const char *email, const char *oldemail)
+register_by_email(const char *email)
 {
-    char justify[sizeof(cuser.justify)];
-
-    log_user_security(cuser.userid, "%s (EmailVerify) %s -> %s\n", fromhost,
-		      oldemail, email);
-    if (register_record_email((uint32_t)usernum, email) != REGISTER_OK) {
-	log_user_security(cuser.userid, "%s (EmailVerify) recording %s failed\n",
-			  fromhost, email);
+    if (bofsvc_set_contact_email(cuser.userid, fromhost, email, 1) < 0)
 	return; // still the contact email
-    }
-    SNPRINTF(justify, "<E-Mail>: %s", Cdate4(&now));
-    if (pwcuRegCompleteEmailJustify(email, justify) != 0) {
-	log_user_security(cuser.userid,
-			  "%s (EmailVerify) saving %s to passwd failed\n",
-			  fromhost, email);
-	vmsg("信箱自動認證設定失敗，請重新上站。");
-	u_exit("regfail");
-	exit(0);
-    }
-    if (strcmp(oldemail, email) != 0 && is_valid_email(oldemail))
-	notify_email_change(cuser.userid, oldemail);
-    register_mail_complete_and_exit();
+    pwcuEmailChanged(email);
+    registered_exit();
 }
 
 // The email verification of the registration menu: an email in the allow
@@ -1356,7 +1325,7 @@ u_email_verification(void)
 	return;
     if (strcasecmp(email, oldemail) != 0 && confirm_current_email() != 0)
 	return;
-    register_by_email(email, oldemail);
+    register_by_email(email);
     vmsg("信箱自動認證設定失敗，請稍後至 (U) -> (R) 再試一次。");
 }
 
@@ -1632,19 +1601,13 @@ change_contact_email(bool skip_same_email_check)
     }
     // An email in the auto-approve list approves the account too, as at sign-up.
     if (ein.is_trusted && may_register_by_email())
-	register_by_email(email, oldemail);
-    if (pwcuSetEmail(email) != 0) {
-	log_user_security(cuser.userid,
-			  "%s (ContactEmail) saving %s to passwd failed\n",
-			  fromhost, email);
+	register_by_email(email);
+    if (bofsvc_set_contact_email(cuser.userid, fromhost, email, 0) < 0) {
 	vmsg("聯絡信箱更新失敗，請重新上站。");
 	u_exit("emailfail");
 	exit(0);
     }
-    // Compare with the address on disk, which another session may have
-    // set to this one already: then nothing changed to log or tell.
-    if (strcmp(oldemail, email) != 0)
-	contact_email_changed("ContactEmail", oldemail, email);
+    pwcuEmailChanged(email);
     // How it verified itself, for /recover and the sysops.
     if (ein.is_trusted)
 	register_record_email((uint32_t)usernum, email);

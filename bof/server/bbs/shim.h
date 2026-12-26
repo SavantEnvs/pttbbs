@@ -63,6 +63,19 @@ int shim_can_review_regform(const char *user);
  * before) for mbbsd to show. */
 int shim_regform_decided(const char *person, const char *rejection);
 
+/* email.c */
+typedef struct shim_contact_t {
+    char email[64];
+    int may_accept; /* by an email */
+} shim_contact_t;
+int shim_contact(const char *user, shim_contact_t *out);
+int shim_email_accepts(const char *email, int *accepts);
+/* A justify ("": none) also accepts the account. */
+int shim_set_contact(const char *user, const char *from, const char *email,
+                     const char *justify);
+int shim_contact_changed(const char *user, const char *from, const char *tag,
+                         const char *old, const char *email);
+
 /* mute.c */
 int shim_muted_until(const char *person, const char *board, int64_t *until);
 /* until 0: no longer. action is for the modlog. */

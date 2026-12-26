@@ -237,16 +237,11 @@ pwcuSetLoginView(unsigned int bits)
     return pwcu_settings(&s);
 }
 
-int
-pwcuSetEmail(const char *email)
+// By bof.svc.
+void
+pwcuEmailChanged(const char *email)
 {
-    // Verified (change_contact_email()): the account's for good.
-    bof_bbs_set_registration_t r = { .set = BOF_BBS_REG_EMAIL |
-    BOF_BBS_REG_EMAIL_VERIFIED, .email = email };
-    if (pwcu_registration(&r) < 0)
-	return -1;
     STRLCPY(cuser.email, email);
-    return 0;
 }
 
 int
@@ -256,20 +251,6 @@ pwcuRegCompleteJustify(const char *justify)
     .perm_set = PERM_POST | PERM_ACCEPTED };
     if (pwcu_registration(&r) < 0)
 	return -1;
-    STRLCPY(cuser.justify, justify);
-    return 0;
-}
-
-int
-pwcuRegCompleteEmailJustify(const char *email, const char *justify)
-{
-    bof_bbs_set_registration_t r = { .set = BOF_BBS_REG_EMAIL | BOF_BBS_REG_JUSTIFY |
-    BOF_BBS_REG_EMAIL_VERIFIED,
-    .email = email, .justify = justify,
-    .perm_set = PERM_POST | PERM_ACCEPTED };
-    if (pwcu_registration(&r) < 0)
-	return -1;
-    STRLCPY(cuser.email, email);
     STRLCPY(cuser.justify, justify);
     return 0;
 }

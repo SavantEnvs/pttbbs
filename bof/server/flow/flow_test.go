@@ -82,13 +82,17 @@ func (b *bbs) Modlog(_ Actor, _ string, r ModRecord) error {
 	b.record = r
 	return nil
 }
-func (b *bbs) PersonName(id uint64) (string, error)  { return "abc", nil }
-func (b *bbs) CanReviewRegForm(Actor) error          { return nil }
-func (b *bbs) RegFormDecided(_, _ string) error      { return nil }
-func (b *bbs) ReadRegFile(string) string             { return "" }
-func (b *bbs) LogRegReview(string) error             { return nil }
-func (b *bbs) IsModerator(board, userid string) bool { return userid == "Mod" }
-func (b *bbs) SetNpolls(_ string, n int) error       { b.npolls = n; return nil }
+func (b *bbs) PersonName(id uint64) (string, error)               { return "abc", nil }
+func (b *bbs) CanReviewRegForm(Actor) error                       { return nil }
+func (b *bbs) RegFormDecided(_, _ string) error                   { return nil }
+func (b *bbs) ReadRegFile(string) string                          { return "" }
+func (b *bbs) LogRegReview(string) error                          { return nil }
+func (b *bbs) Contact(string) (Contact, error)                    { return Contact{}, nil }
+func (b *bbs) EmailAccepts(string) (bool, error)                  { return false, nil }
+func (b *bbs) SetContact(Actor, string, string) error             { return nil }
+func (b *bbs) ContactChanged(Actor, string, string, string) error { return nil }
+func (b *bbs) IsModerator(board, userid string) bool              { return userid == "Mod" }
+func (b *bbs) SetNpolls(_ string, n int) error                    { b.npolls = n; return nil }
 func (b *bbs) CreatePetitionPost(_ Actor, _, title, body string) (string, error) {
 	b.log = append(b.log, "post")
 	b.title, b.body = title, body

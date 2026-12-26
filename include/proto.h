@@ -1169,8 +1169,7 @@ int pwcuSetNickname	(const char *nickname);
 int pwcuChessResult	(int sigType, ChessGameResult);
 int pwcuSetChessEloRating(uint16_t elo_rating);
 int pwcuSaveUserFlags	(void);
-int pwcuSetEmail        (const char *email);
-int pwcuRegCompleteEmailJustify(const char *email, const char *justify);
+void pwcuEmailChanged(const char *email);
 int pwcuRegCompleteJustify    (const char *justify);
 int pwcuRegSetTemporaryJustify(const char *justify);
 int pwcuRegisterSetInfo (const char *rname,

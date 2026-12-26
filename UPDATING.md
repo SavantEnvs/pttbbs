@@ -16,6 +16,16 @@ This file is encoded in UTF-8.
 >   ```
 
 ---
+## feat(bof.svc): Share contact email changes
+
+**bof: 變更聯絡信箱與信箱自動認證改由 bof.svc 處理（mbbsd 與網頁共用）**
+
+- 先換 person.svc、bof.svc，再換 mbbsd 與 gw-http。bof.svc 沒有執行時不能換信箱；
+  沒有聯絡信箱的帳號登入時要先補，所以也會上不了站。
+- 網頁開始遵守 `etc/reg.methods` 與 `REGISTER_MIN_ACCOUNT_DAYS`。沒有 `etc/reg.methods` 的站，
+  網頁會跟 mbbsd 一樣不開放任何認證方式；範例在 `sample/etc/reg.methods`。
+
+---
 ## feat(bof.svc): Review registration forms
 
 **bof: 審核註冊單改由 bof.svc 處理（mbbsd 與網頁共用）**

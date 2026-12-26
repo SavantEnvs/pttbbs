@@ -127,6 +127,11 @@ int bofsvc_remove_posts(const char *user, const char *from,
                         const char *community, const char *const *files, int n,
                         const char *reason, int *notified);
 
+/* Makes email, which the user proved to read, the contact email; accept: also
+ * accepts the account by it. Logs it, and mails the email before. */
+int bofsvc_set_contact_email(const char *user, const char *from,
+                             const char *email, int accept);
+
 /* Approves or denies (with a reason) a registration form kept by person.svc,
  * and mails its person. */
 int bofsvc_review_regform(const char *user, const char *from, uint32_t app_id,
