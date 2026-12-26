@@ -768,12 +768,10 @@ new_register(void)
                                              &approved);
     if (err != BOF_OK)
         new_account_failed(err);
-    log_usies("APPLY", TEMPFORMAT(32, "uid %d", uid));
     if (uid <= 0 || initcuser(newuser.userid) != uid) {
 	vmsg("無法建立帳號");
 	exit(1);
     }
-    log_usies("REGISTER", fromhost);
 
     if (approved < 0)
         vmsg("信箱自動認證設定失敗，請稍後至 (U) -> (R) 再試一次。");

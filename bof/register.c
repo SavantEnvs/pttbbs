@@ -86,8 +86,18 @@ bof_bbs_create_account(const bof_actor_t *actor, const userec_t *u,
     if (person_id)
         *person_id = id;
     log_account_event("CREATE", id, u, ip);
+    // uquery.svc takes the address of new accounts from REGISTER.
+    file_appendf(FN_USIES, "%s APPLY %-12s uid %d\n", Cdate(time(NULL)),
+                 u->userid, id);
+    file_appendf(FN_USIES, "%s REGISTER %-12s %s\n", Cdate(time(NULL)),
+                 u->userid, ip ? ip : "");
     if ((err = clear_old_home(actor, u->userid, id)) != BOF_OK)
         return err;
+    // For the logs in it, before the first login to mbbsd.
+    char home[PATHLEN];
+    sethomepath(home, u->userid);
+    if (!dashd(home))
+        Mkdir(home);
 
     // Only some mails approve an account; the others are to write to it.
     if (!u->email[0] ||
