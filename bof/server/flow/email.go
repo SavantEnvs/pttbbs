@@ -47,7 +47,7 @@ func (f *Flows) SetContactEmail(a Actor, email string, accept bool) error {
 		if ok, err := f.BBS.EmailAccepts(email); err != nil {
 			return err
 		} else if !ok {
-			return &Error{Name: "bbs_email_not_allowed"}
+			return &Error{Name: "bbs_email_not_auto_approved"}
 		}
 		p, err := f.BBS.Person(a.Name)
 		if err != nil {
