@@ -20,6 +20,7 @@ import (
 
 	"bof/lib/bbs"
 	"bof/lib/svcconf"
+	"bof/lib/svcrpc"
 	"bof/service/utmp/daemon"
 )
 
@@ -150,7 +151,7 @@ func main() {
 	socketPath := filepath.Join(bbsHome, "run", "utmp.svc.sock")
 
 	if *daemonize {
-		if daemon.IsSocketOccupied(socketPath) {
+		if svcrpc.IsSocketOccupied(socketPath) {
 			fmt.Fprintf(os.Stderr, "[utmp.svc] Error: UNIX domain socket %s is already occupied by another instance\n", socketPath)
 			os.Exit(1)
 		}
