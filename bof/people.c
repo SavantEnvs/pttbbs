@@ -17,7 +17,6 @@
 // The board cache (shared memory), defined by the programs of the BBS
 // (mbbsd/var.c) and attached by them; bof does not take the rest of var.h.
 extern SHM_t *SHM;
-extern boardheader_t *bcache;
 
 // Boards the system keeps read only, whatever their attributes.
 static int

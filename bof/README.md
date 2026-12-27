@@ -288,9 +288,10 @@ files and SHM), `bof_perm.h` (permissions) and `bof_common.h` (names of
 files, constants). `pttstruct.h`, `perm.h` and `common.h` in `include/` add
 what only the screens of mbbsd use.
 
-BoF sources are plain ASCII C (Big5 texts are macros in
-`include/common.h`); they use the shared headers in `include/` and the
-libraries in `common/`, through `bof_int.h`. They do not include the
+BoF sources are plain ASCII C; the texts that people see are in
+`bof_strings.h`, defined by the site (`common/bbs/bof_strings.c`). They use
+the shared headers in `include/` and the libraries in `common/`, through
+`bof_int.h`. They do not include the
 headers of mbbsd (`bbs.h`, `proto.h`, `var.h`), so they cannot use the
 globals of a session (the current user, board, SHM): callers pass what
 BoF needs. The exception is the read marks (`readmarks.c`),

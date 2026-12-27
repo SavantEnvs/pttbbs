@@ -20,31 +20,6 @@
 #ifndef STR_SAFEREMOVE_TITLE
 #define STR_SAFEREMOVE_TITLE "(本文已被移除)"
 #endif
-// The label of the reason appended to a deleted post (bof keeps its sources
-// ASCII, so its Big5 text is here).
-#define STR_DELETE_REASON   "刪除原因"
-// The marks of comments (push, boo, arrow) in the files of posts, and what
-// is left of a removed comment (by, of whom, reason) and noted in the
-// revision of the post kept before it (when, by, reason, of whom, comment).
-#define STR_COMMENT_PUSH    "推"
-#define STR_COMMENT_BOO     "噓"
-#define STR_COMMENT_ARROW   "→"
-#define STR_COMMENT_REMOVED_BY   " 移除 "
-#define STR_COMMENT_REMOVED_BY_OLD " 刪除 "  /* in notes written before */
-#define STR_COMMENT_REMOVED_OF   " 的推文: "
-#define STR_COMMENT_REMOVED_LINE \
-    "(%s" STR_COMMENT_REMOVED_BY "%s" STR_COMMENT_REMOVED_OF "%s)"
-#define STR_COMMENT_REMOVED_NOTE "移除推文: %s %s理由: %s\n推文內容: %s: %s\n"
-// Noted in the revision kept when a comment is edited (when, by, of whom,
-// what it said).
-#define STR_COMMENT_EDITED_NOTE "修改推文: %s %s\n原推文: %s: %s\n"
-// What replaces a masked line of a post, the note appended (by, when,
-// reason) and the pattern noted in the revision kept.
-#define STR_MASKED_LINE     "[部份違規文字已刪除]"
-#define STR_MASK_NOTE       "%s 於 %s 刪除部份違規文字,原因: %s\n"
-#define STR_MASK_PATTERN    "違規文字樣式: %s\n"
-// The note at the end of a post whose score was reset (by, when).
-#define STR_SCORE_RESET_NOTE "%s 於 %s 將推薦值歸零\n"
 // The kinds of reports (as Lemmy's clients offer them), the reason's words
 // before ": ", or the whole reason.
 #define REPORT_KIND_RULES   "違反板規"
@@ -115,7 +90,6 @@
 #define STR_AUTHOR2     "發信人:"
 #define STR_POST1       "看板:"
 #define STR_POST2       "站內:"
-#define STR_HIDDEN_POST_BODY "※ 本文已被隱藏，無法檢視內容。"
 // The lines of the header of a post and its origin line (bof writes them
 // as the editor does).
 #define STR_POST_TITLE  "標題:"

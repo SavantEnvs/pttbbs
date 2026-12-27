@@ -45,7 +45,6 @@
 
 // The board cache (site-wide), as people.c reads it.
 extern SHM_t *SHM;
-extern boardheader_t *bcache;
 
 #define RDMK_MAX_RANGES   (96)
 #define RDMK_MAX_RECENT   (80)

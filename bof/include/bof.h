@@ -1544,7 +1544,7 @@ bof_error_t bof_bbs_set_post_modes(const bof_actor_t *actor,
  * removed. Not Lemmy's LockPost, which only closes a post to comments.
  * Hiding keeps the content as a revision (moderators read it in the edit
  * history) and leaves the header with FN_HIDDEN_POST or
- * STR_HIDDEN_POST_BODY; the record keeps its name and gets FILE_HIDE.
+ * bof_str_hidden_body; the record keeps its name and gets FILE_HIDE.
  * Showing pops that revision back. Hiding is for admins (PERM_SYSOP,
  * PERM_POLICE), showing for moderators. Hiding a hidden post does
  * nothing. */

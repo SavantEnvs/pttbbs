@@ -128,7 +128,7 @@ static int parse_comment_line(const char *line, bof_comment_t *c,
                               size_t *coff, size_t *clen);
 
 // Where the comments of the file of a post begin: after its origin line
-// (STR_POST_MARK STR_POST_ORIGIN, as the BBS writes it under the body),
+// (bof_str_post_origin, as the BBS writes it under the body),
 // the last one, as a crosspost copies another post whole, its comments
 // too, and adds its own. Lines of the body that look like comments (quoted,
 // copied, or a summary of comments) are not comments. Returns the offset
@@ -137,10 +137,14 @@ static int parse_comment_line(const char *line, bof_comment_t *c,
 static off_t
 comments_offset(FILE *fp)
 {
-    const char *origin = TEMP_MB_TO_STORAGE_SZ(64, STR_POST_MARK STR_POST_ORIGIN);
+    char origin[64];
     char buf[ANSILINELEN];
     off_t pos = 0, after = 0;
     int start = 1, in_origin = 0;
+
+    snprintf(origin, sizeof(origin), "%s%s", bof_str_post_mark,
+             bof_str_post_origin);
+    mb_to_storage(origin, origin, sizeof(origin));
 
     while (fgets(buf, sizeof(buf), fp)) {
         size_t n = strlen(buf);
@@ -222,8 +226,9 @@ remove_line(const char *line, FILE *out, void *vctx)
     // The reason is short (the UI asks for one of MODLOG_REASON_LEN).
     char note[ANSILINELEN * 2];
     snprintf(note, sizeof(note),
-             ANSI_COLOR(1;30) STR_COMMENT_REMOVED_LINE ANSI_RESET "\n",
-             c->remover, c->author, c->reason);
+             ANSI_COLOR(1;30) "(%s%s%s%s%s)" ANSI_RESET "\n",
+             c->remover, bof_str_comment_removed, c->author,
+             bof_str_comment_removed_of, c->reason);
     fputs(mb_to_storage(note, note, sizeof(note)), out);
     c->found = 1;
     return 1;
@@ -240,7 +245,7 @@ bof_fs_remove_comment(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     char path[PATHLEN], padded[IDLEN + 1], rev_note[ANSILINELEN * 2];
     time4_t now = time4(NULL);
     remove_ctx c = { .npatterns = 4 };
-    int type, i, matched;
+    int type, i, n, matched;
     bof_error_t err;
 
     // The line of a removed comment is gone: nothing to restore.
@@ -274,9 +279,10 @@ bof_fs_remove_comment(void *ctx GCC_UNUSED, const bof_actor_t *actor,
 
     setdirpath(path, post->bbs_dir, fh->filename);
     c.from = comments_offset_of(path);
-    snprintf(rev_note, sizeof(rev_note),
-             "\n" STR_POST_MARK STR_COMMENT_REMOVED_NOTE, Cdatelite4(&now),
-             actor->name, reason, req->bbs_author, req->bbs_content);
+    n = snprintf(rev_note, sizeof(rev_note), "\n%s", bof_str_post_mark);
+    bof_format_text(rev_note + n, sizeof(rev_note) - n,
+                    bof_str_note_comment_removed, Cdatelite4(&now),
+                    actor->name, reason, req->bbs_author, req->bbs_content);
     err = bof_files_rewrite_post(path, remove_line, &c, NULL, rev_note,
                                  &matched);
     if (err != BOF_OK)
@@ -301,7 +307,7 @@ static int
 comment_prefix_of(int type, char *buf, size_t sz)
 {
     static const char *const kinds[] = {
-        STR_COMMENT_PUSH, STR_COMMENT_BOO, STR_COMMENT_ARROW,
+        bof_str_comment_push, bof_str_comment_boo, bof_str_comment_arrow,
     };
     static const char *const attrs[] = {
         ANSI_COLOR(1;37), ANSI_COLOR(1;31), ANSI_COLOR(1;31),
@@ -352,9 +358,9 @@ parse_comment_line(const char *line, bof_comment_t *c, size_t *coff,
     // The note of a removed comment: "(remover BY creator OF reason)".
     p = ANSI_COLOR(1;30) "(";
     if (strncmp(line, p, strlen(p)) == 0) {
-        const char *s_by = TEMP_MB_TO_STORAGE_SZ(32, STR_COMMENT_REMOVED_BY);
-        const char *s_old = TEMP_MB_TO_STORAGE_SZ(32, STR_COMMENT_REMOVED_BY_OLD);
-        const char *s_of = TEMP_MB_TO_STORAGE_SZ(32, STR_COMMENT_REMOVED_OF);
+        const char *s_by = TEMP_MB_TO_STORAGE_SZ(32, bof_str_comment_removed);
+        const char *s_old = TEMP_MB_TO_STORAGE_SZ(32, bof_str_comment_removed_old);
+        const char *s_of = TEMP_MB_TO_STORAGE_SZ(32, bof_str_comment_removed_of);
         const char *by = strstr(line, s_by);
         if (!by && (by = strstr(line, s_old)))
             by += strlen(s_old);
@@ -502,7 +508,7 @@ bof_fs_edit_comment(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     char path[PATHLEN], rev_note[ANSILINELEN * 2];
     time4_t now = time4(NULL);
     edit_ctx x = { .req = req };
-    int matched;
+    int matched, n;
     bof_error_t err;
 
     // bof_edit_comment() has checked the input (plain text that fits) and
@@ -521,9 +527,10 @@ bof_fs_edit_comment(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     x.req = &stored;
     setdirpath(path, post->bbs_dir, fh->filename);
     x.from = comments_offset_of(path);
-    snprintf(rev_note, sizeof(rev_note),
-             "\n" STR_POST_MARK STR_COMMENT_EDITED_NOTE, Cdatelite4(&now),
-             actor->name, req->bbs_creator, req->bbs_old_content);
+    n = snprintf(rev_note, sizeof(rev_note), "\n%s", bof_str_post_mark);
+    bof_format_text(rev_note + n, sizeof(rev_note) - n,
+                    bof_str_note_comment_edited, Cdatelite4(&now),
+                    actor->name, req->bbs_creator, req->bbs_old_content);
     err = bof_files_rewrite_post(path, edit_line, &x, NULL, rev_note,
                                  &matched);
     if (err != BOF_OK)

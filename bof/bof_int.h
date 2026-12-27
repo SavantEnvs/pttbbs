@@ -36,11 +36,15 @@
 #include "ansi.h"
 #include "bof_struct.h"
 #include "bof_perm.h"
-#include "common.h"
+#include "bof_common.h"
 #include "bof.h"
 #include "bof_strings.h"
 #include "bof_files.h"
 #include "fnv_hash.h"
+
+/* snprintf() with a format of bof_strings.h, all of whose arguments are
+ * strings (tests/test_modlog.c checks them). Returns buf. */
+char *bof_format_text(char *buf, size_t sz, const char *fmt, ...);
 
 /* Whether the account of p may be a moderator at all (verified), as
  * bof_bbs_is_moderator() and bof_bbs_is_moderator_at() check first. */

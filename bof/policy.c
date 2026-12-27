@@ -233,7 +233,7 @@ const char *
 bof_bbs_allowed_title(const bof_person_t *p, const bof_community_t *c,
                       const char *title)
 {
-    const size_t len = strlen(TN_ANNOUNCE);
+    const size_t len = strlen(bof_str_announce);
 
     if (bof_bbs_may_moderate(p, c) || bof_bbs_group_roles(p, c) ||
         has_perm(p, PERM_SYSOP | PERM_ACCOUNTS | PERM_BOARDS | PERM_BBSADM |
@@ -241,7 +241,7 @@ bof_bbs_allowed_title(const bof_person_t *p, const bof_community_t *c,
                  PERM_GROUP_OP))
         return title;
     // Again, so that a stacked prefix cannot leave one behind.
-    while (strncmp(title, TN_ANNOUNCE, len) == 0) {
+    while (strncmp(title, bof_str_announce, len) == 0) {
         title += len;
         title += strspn(title, " ");
     }
@@ -267,7 +267,7 @@ bof_bbs_removed_post_title(const fileheader_t *fh, const char *reason,
 {
     // As set_safedel_fhdr() makes it: b_quick_acl() of mbbsd takes the
     // author from it.
-    snprintf(buf, sz, "%s <%s>%s%s", STR_SAFEREMOVE_TITLE, fh->owner,
+    snprintf(buf, sz, "%s <%s>%s%s", bof_str_removed_title, fh->owner,
              *reason ? ": " : "", reason);
     mbs_safe_trim(buf);
 }

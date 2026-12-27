@@ -263,7 +263,19 @@ test_edit_post(void)
 static char *slurp(const char *path, char *buf, size_t sz);
 static void spit(const char *path, const char *text);
 
-#define HIDDEN_BODY STR_HIDDEN_POST_BODY "\n"
+// A line that a text of bof_strings.h makes, after before.
+static const char *
+text_line(const char *before, const char *text)
+{
+    static char buf[4][512];
+    static int i;
+    char *p = buf[i++ % 4];
+
+    snprintf(p, sizeof(buf[0]), "%s%s\n", before, text);
+    return p;
+}
+
+#define HIDDEN_BODY text_line("", bof_str_hidden_body)
 
 // The posts of test_hide_kept().
 static int
@@ -299,8 +311,8 @@ test_hide_kept(void)
     EXPECT(updated.filemode & FILE_HIDE);
     // The header stays.
     EXPECT_STR(slurp(BDIR "/M.1700000161.A.161", buf, sizeof(buf)),
-               STR_AUTHOR1 " pat (P) " STR_POST1 " " BOARD "\n"
-               "title: locked\n\n" HIDDEN_BODY);
+               text_line(STR_AUTHOR1 " pat (P) " STR_POST1 " " BOARD "\n"
+                         "title: locked\n\n", bof_str_hidden_body));
     EXPECT_INT(timecapsule_get_max_revision_number(BDIR "/M.1700000161.A.161"), 1);
     EXPECT(timecapsule_get_by_revision(BDIR "/M.1700000161.A.161", 1, rev,
                                        sizeof(rev)));
@@ -721,9 +733,10 @@ test_mask_post(void)
     };
     EXPECT_OK(bof_bbs_mask_post(&mod, &req, NULL));
     slurp(BDIR "/M.1700000041.A.041", buf, sizeof(buf));
-    EXPECT(strncmp(buf, "fine line\n" STR_POST_MARK STR_MASKED_LINE
-                   "\nanother fine\n", strlen("fine line\n" STR_POST_MARK
-                   STR_MASKED_LINE "\nanother fine\n")) == 0);
+    const char *want = text_line("fine line\n" STR_POST_MARK,
+                                 bof_str_masked_line);
+    EXPECT(strncmp(buf, want, strlen(want)) == 0);
+    EXPECT(strncmp(buf + strlen(want), "another fine\n", 13) == 0);
     EXPECT(strstr(buf, "boss") != NULL && strstr(buf, "rude") != NULL);
     EXPECT(strstr(buf, "bad") == NULL);
     EXPECT_INT(timecapsule_get_max_revision_number(
@@ -1070,7 +1083,7 @@ test_get_posts_read(void)
     rdmk_set_socket(NULL);
 }
 
-// Notes of removed comments written before they said STR_COMMENT_REMOVED_BY.
+// Notes of removed comments written before they said bof_str_comment_removed.
 static void
 test_old_removed_note(void)
 {
@@ -1081,9 +1094,9 @@ test_old_removed_note(void)
 
     make_post("M.1700000082.A.082", "kate", "old note", 0);
     n = read_dir(recs, 64);
-    snprintf(buf, sizeof(buf), "body\n" ANSI_COLOR(1;30) "(boss"
-             STR_COMMENT_REMOVED_BY_OLD "judy" STR_COMMENT_REMOVED_OF "spam)"
-             ANSI_RESET "\n");
+    snprintf(buf, sizeof(buf), "body\n" ANSI_COLOR(1;30)
+             "(boss%sjudy%sspam)" ANSI_RESET "\n",
+             bof_str_comment_removed_old, bof_str_comment_removed_of);
     spit(BDIR "/M.1700000082.A.082", buf);
     bof_get_comments_t get = { .post = ref(recs, n), .limit = 4 };
     bof_get_comments_response_t gres = { .comments = cs };

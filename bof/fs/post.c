@@ -152,8 +152,8 @@ bof_fs_edit_post(void *ctx GCC_UNUSED, const bof_actor_t *actor GCC_UNUSED,
         setdirpath(path, post->bbs_dir, post->bbs_header->filename);
         // The revision kept tells when the content it has was made.
         oldmt = dasht4(path);
-        snprintf(note, sizeof(note), "\n" STR_POST_MARK "Last modified: %s",
-                 Cdatelite4(&oldmt));
+        snprintf(note, sizeof(note), "\n%sLast modified: %s",
+                 bof_str_post_mark, Cdatelite4(&oldmt));
         err = bof_files_replace_post(path, req->bbs_body_path,
                                      req->bbs_body_version,
                                      !req->bbs_no_revision, note, &saved);
@@ -283,7 +283,7 @@ bof_fs_bbs_reset_post_score(void *ctx GCC_UNUSED, const bof_actor_t *actor,
 {
     const bof_post_ref_t *post = &req->post;
     fileheader_t updated;
-    char path[PATHLEN];
+    char path[PATHLEN], note[ANSILINELEN];
     time4_t now = time4(NULL);
 
     if (!valid_ref(post))
@@ -296,10 +296,12 @@ bof_fs_bbs_reset_post_score(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         *out->bbs_header = updated;
     // Readers of the post see who did it.
     setdirpath(path, post->bbs_dir, post->bbs_header->filename);
-    if (dashf(path))
-        file_appendf(path, STR_REF_MARK STR_SCORE_RESET_NOTE,
-                     actor && actor->name ? actor->name : "",
-                     Cdatelite4(&now));
+    if (dashf(path)) {
+        bof_format_text(note, sizeof(note), bof_str_note_score_reset,
+                        actor && actor->name ? actor->name : "",
+                        Cdatelite4(&now));
+        file_appendf(path, "%s%s", bof_str_ref_mark, note);
+    }
     return BOF_OK;
 }
 

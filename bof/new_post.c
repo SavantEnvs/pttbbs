@@ -7,7 +7,6 @@
  */
 
 #include "bof_int.h"
-#include "var.h"
 
 // Who logged in for fewer days is new: BN_NEWIDPOST lists their posts.
 #define NEWIDPOST_LIMIT_DAYS (14)

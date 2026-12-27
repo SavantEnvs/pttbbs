@@ -65,6 +65,45 @@ extern const char bof_str_role_board_admin[];
 extern const char bof_str_role_sysop[];
 extern const char bof_str_role_staff[];
 
+/* The header and the last lines of posts. */
+extern const char bof_str_site_name[];
+extern const char bof_str_post_author[];
+extern const char bof_str_post_author_mail[];  /* of posts that came by mail */
+extern const char bof_str_post_board[];
+extern const char bof_str_post_title[];
+extern const char bof_str_post_time[];
+extern const char bof_str_post_origin[];
+extern const char bof_str_post_from[];
+extern const char bof_str_post_url[];
+extern const char bof_str_post_mark[];      /* starts a line of the system */
+extern const char bof_str_ref_mark[];
+extern const char bof_str_announce[];       /* a title that users may not use */
+
+/* What is left of posts deleted (by the author), removed or hidden. */
+extern const char bof_str_deleted_title[];
+extern const char bof_str_removed_title[];
+extern const char bof_str_delete_reason[];
+extern const char bof_str_hidden_body[];
+
+/* Comments in the files of posts, and what is left of removed ones: "(<who>
+ * <removed> <creator> <removed_of> <reason>)". */
+extern const char bof_str_comment_push[];
+extern const char bof_str_comment_boo[];
+extern const char bof_str_comment_arrow[];
+extern const char bof_str_comment_removed[];
+extern const char bof_str_comment_removed_old[];  /* as notes once said */
+extern const char bof_str_comment_removed_of[];
+
+/* Lines with masked text say this. */
+extern const char bof_str_masked_line[];
+
+/* Notes, as formats of strings. */
+extern const char bof_str_note_comment_removed[];  /* when, by, reason, creator, content */
+extern const char bof_str_note_comment_edited[];   /* when, by, creator, old content */
+extern const char bof_str_note_masked[];           /* by, when, reason */
+extern const char bof_str_note_mask_pattern[];     /* pattern */
+extern const char bof_str_note_score_reset[];      /* by, when */
+
 /* Others. */
 extern const char bof_str_item[];
 extern const char bof_str_modlog_lquote[];  /* around what it is about */

@@ -45,6 +45,9 @@ const char* money_level(int money);
 bool is_valid_brdname(const char *brdname);
 bool is_valid_existing_brdname(const char *brdname);
 void brdname_community_name(char *buf, size_t size, const char *brdname);
+/* Of the program: how titles of replies and crossposts start. */
+extern char * const str_reply;
+extern char * const str_forward;
 const char *subject_ex(const char *title, int *ptype);
 const char *subject(const char *title);
 
@@ -93,6 +96,7 @@ BanIpList *free_banip_list(BanIpList *list);
 BanIpList *cached_banip_list(const char *basefile, const char *cachefile);
 
 /* cache.c */
+extern boardheader_t *bcache;
 #define getbcache(bid) (bcache + bid - 1)
 #define getbrt(bid) (&SHM->brt[(bid) - 1])
 /* Accounts are named by person ID (userec_t.person_id). */

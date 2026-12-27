@@ -257,14 +257,15 @@ bof_bbs_format_post_header(char *buf, size_t sz, const char *author,
         return -1;
     buf[0] = '\0';
     if (community)
-        snprintf(line, sizeof(line), "%s %s (%s) %s %s", STR_AUTHOR1,
-                 author ? author : "", nickname ? nickname : "", STR_POST1,
+        snprintf(line, sizeof(line), "%s %s (%s) %s %s", bof_str_post_author,
+                 author ? author : "", nickname ? nickname : "", bof_str_post_board,
                  community);
     else
-        snprintf(line, sizeof(line), "%s %s (%s)", STR_AUTHOR1,
+        snprintf(line, sizeof(line), "%s %s (%s)", bof_str_post_author,
                  author ? author : "", nickname ? nickname : "");
     len += snprintf(buf + len, sz > len ? sz - len : 0, "%s\n", line);
-    snprintf(line, sizeof(line), STR_POST_TITLE " %s", title ? title : "");
+    snprintf(line, sizeof(line), "%s %s", bof_str_post_title,
+             title ? title : "");
     len += snprintf(buf + len, sz > len ? sz - len : 0, "%s\n", line);
     if (!ctime_r(&t, tbuf))
         tbuf[0] = '\0';
@@ -273,7 +274,7 @@ bof_bbs_format_post_header(char *buf, size_t sz, const char *author,
         if (tl > 0 && tbuf[tl - 1] == '\n')
             tbuf[tl - 1] = '\0';
     }
-    snprintf(line, sizeof(line), STR_POST_TIME " %s", tbuf);
+    snprintf(line, sizeof(line), "%s %s", bof_str_post_time, tbuf);
     len += snprintf(buf + len, sz > len ? sz - len : 0, "%s\n", line);
     return len < sz ? (int)len : -1;
 }
@@ -285,8 +286,9 @@ bof_bbs_format_post_origin(char *buf, size_t sz, const char *from)
 
     if (!buf || !sz)
         return -1;
-    len = snprintf(buf, sz, STR_POST_MARK STR_POST_ORIGIN " " BBSNAME "("
-                   MYHOSTNAME "), " STR_POST_FROM " %s", from ? from : "");
+    len = snprintf(buf, sz, "%s%s %s(" MYHOSTNAME "), %s %s", bof_str_post_mark,
+                   bof_str_post_origin, bof_str_site_name, bof_str_post_from,
+                   from ? from : "");
     return len < sz ? (int)len : -1;
 }
 
@@ -306,8 +308,8 @@ bof_bbs_format_site_sig(char *buf, size_t sz, const char *from,
         len += snprintf(buf, sz, "%s\n", origin);
     }
     if (url && len < sz)
-        len += snprintf(buf + len, sz - len,
-                        STR_POST_MARK URL_DISPLAYNAME ": %s\n", url);
+        len += snprintf(buf + len, sz - len, "%s%s: %s\n", bof_str_post_mark,
+                        bof_str_post_url, url);
     return len < sz ? (int)len : -1;
 }
 
@@ -369,8 +371,8 @@ int
 bof_files_write_hidden(const char *src, const char *dest)
 {
     // The file is in the storage encoding.
-    const char *author1 = TEMP_MB_TO_STORAGE_SZ(32, STR_AUTHOR1);
-    const char *author2 = TEMP_MB_TO_STORAGE_SZ(32, STR_AUTHOR2);
+    const char *author1 = TEMP_MB_TO_STORAGE_SZ(32, bof_str_post_author);
+    const char *author2 = TEMP_MB_TO_STORAGE_SZ(32, bof_str_post_author_mail);
     char line[ANSILINELEN], head[ANSILINELEN * 8] = "";
     FILE *in = fopen(src, "r"), *out, *body;
     int bad, n, last = '\n';
@@ -405,7 +407,7 @@ bof_files_write_hidden(const char *src, const char *dest)
         if (last != '\n')
             fputc('\n', out);
     } else {
-        fputs(TEMP_MB_TO_STORAGE(STR_HIDDEN_POST_BODY "\n"), out);
+        fprintf(out, "%s\n", TEMP_MB_TO_STORAGE(bof_str_hidden_body));
     }
     if (body)
         fclose(body);

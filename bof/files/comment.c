@@ -17,7 +17,7 @@ bof_files_format_comment(char *buf, size_t szbuf, int type, const char *author,
                          int width, const char *content, const char *tail)
 {
     static const char *const kinds[] = {
-        STR_COMMENT_PUSH, STR_COMMENT_BOO, STR_COMMENT_ARROW,
+        bof_str_comment_push, bof_str_comment_boo, bof_str_comment_arrow,
     };
     // Slightly different from the colors of the marks in the list.
     static const char *const attrs[] = {

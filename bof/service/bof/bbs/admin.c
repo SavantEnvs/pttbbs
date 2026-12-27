@@ -203,7 +203,7 @@ mail_password_changed(const char *name, const char *from, const char *email)
 {
     char title[STRLEN * 2], stored[STRLEN * 2];
 
-    snprintf(title, sizeof(title), " %s - %s (%s) - 密碼已變更", BBSNAME, name,
+    snprintf(title, sizeof(title), " %s - %s (%s) - 密碼已變更", bof_str_site_name, name,
              from);
     mb_to_storage(title, stored, sizeof(stored));
     mail_internet("etc/passwdchanged", stored, email, "non-exist");

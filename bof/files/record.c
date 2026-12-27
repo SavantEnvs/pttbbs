@@ -150,19 +150,19 @@ bof_files_set_tombstone(fileheader_t *fhdr, const char *newtitle,
     {
         // Not putting the owner, as we can't tell if it was deleted by a
         // moderator or by the owner.
-        snprintf(title, sizeof(title), "%s", STR_SAFEDEL_TITLE);
+        snprintf(title, sizeof(title), "%s", bof_str_deleted_title);
     }
     else if (deleter && strcmp(fhdr->owner, deleter) == 0)
     {
         // Deleted by its owner.
         snprintf(title, sizeof(title), "%s [%s]",
-                 STR_SAFEDEL_TITLE, fhdr->owner);
+                 bof_str_deleted_title, fhdr->owner);
     }
     else
     {
         // Removed by a moderator, the system, a sysop or another service.
         snprintf(title, sizeof(title), "%s <%s>",
-                 STR_SAFEREMOVE_TITLE, fhdr->owner);
+                 bof_str_removed_title, fhdr->owner);
     }
     // The fields are rewritten whole: what was after the end of the new value
     // (the old title, file name and author) is cleared, as readers that take
@@ -224,10 +224,10 @@ bof_files_delete_content(const char *direct, const fileheader_t *fh,
         // FIXME maybe for non-board files we should do this by simply touching
         // file instead of full log.
         if (reason && *reason)
-            file_appendf(fpath, "\n" STR_POST_MARK STR_DELETE_REASON ": %s",
-                         reason);
-        file_appendf(fpath, "\n" STR_POST_MARK "Deleted by: %s (%s) %s\n",
-                     deleter ? deleter : "", host ? host : "",
+            file_appendf(fpath, "\n%s%s: %s", bof_str_post_mark,
+                         bof_str_delete_reason, reason);
+        file_appendf(fpath, "\n%sDeleted by: %s (%s) %s\n",
+                     bof_str_post_mark, deleter ? deleter : "", host ? host : "",
                      Cdatelite4(&now));
 
         // TODO or only memcpy(&backup, fh, sizeof(backup)); ?
@@ -506,8 +506,8 @@ bof_files_restore_content(const char *direct, const fileheader_t *ar,
         unlink(tmp);
         return RESTORE_FILE_CONTENT_FAILED;
     }
-    file_appendf(tmp, "\n" STR_POST_MARK "Restored by: %s (%s) %s\n",
-                 restorer ? restorer : "", host ? host : "",
+    file_appendf(tmp, "\n%sRestored by: %s (%s) %s\n",
+                 bof_str_post_mark, restorer ? restorer : "", host ? host : "",
                  Cdatelite4(&now));
     i = link(tmp, path);
     unlink(tmp);

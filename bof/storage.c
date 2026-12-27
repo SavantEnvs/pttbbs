@@ -16,7 +16,6 @@
 
 // The board cache of the BBS (each process attaches it).
 extern SHM_t *SHM;
-extern boardheader_t *bcache;
 
 // The one backend; NULL until set (or first used: the default one).
 static const bof_community_ops_t *backend;

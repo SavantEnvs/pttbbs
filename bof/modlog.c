@@ -51,6 +51,20 @@ static const char * const action_formats[BOF_MODLOG_NACTIONS] = {
 #undef X
 };
 
+char *
+bof_format_text(char *buf, size_t sz, const char *fmt, ...)
+{
+    va_list ap;
+
+    va_start(ap, fmt);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
+    vsnprintf(buf, sz, fmt, ap);
+#pragma GCC diagnostic pop
+    va_end(ap);
+    return buf;
+}
+
 bof_modlog_t *
 bof_modlog_init(bof_modlog_t *m, bof_modlog_action_t action, ...)
 {

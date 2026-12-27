@@ -87,6 +87,11 @@ test_formats(void)
     EXPECT_STR(format_args(bof_str_mod_##name, got), args);
     BOF_MODLOG_ACTIONS(X)
 #undef X
+    EXPECT_STR(format_args(bof_str_note_comment_removed, got), "sssss");
+    EXPECT_STR(format_args(bof_str_note_comment_edited, got), "ssss");
+    EXPECT_STR(format_args(bof_str_note_masked, got), "sss");
+    EXPECT_STR(format_args(bof_str_note_mask_pattern, got), "s");
+    EXPECT_STR(format_args(bof_str_note_score_reset, got), "ss");
 }
 
 static void

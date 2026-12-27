@@ -104,6 +104,39 @@ const char bof_str_role_board_admin[] = "看板總管";
 const char bof_str_role_sysop[] = "站長";
 const char bof_str_role_staff[] = "管理人員";
 
+const char bof_str_site_name[] = BBSNAME;
+const char bof_str_post_author[] = STR_AUTHOR1;
+const char bof_str_post_author_mail[] = STR_AUTHOR2;
+const char bof_str_post_board[] = STR_POST1;
+const char bof_str_post_title[] = STR_POST_TITLE;
+const char bof_str_post_time[] = STR_POST_TIME;
+const char bof_str_post_origin[] = STR_POST_ORIGIN;
+const char bof_str_post_from[] = STR_POST_FROM;
+const char bof_str_post_url[] = URL_DISPLAYNAME;
+const char bof_str_post_mark[] = STR_POST_MARK;
+const char bof_str_ref_mark[] = STR_REF_MARK;
+const char bof_str_announce[] = TN_ANNOUNCE;
+
+const char bof_str_deleted_title[] = STR_SAFEDEL_TITLE;
+const char bof_str_removed_title[] = STR_SAFEREMOVE_TITLE;
+const char bof_str_delete_reason[] = "刪除原因";
+const char bof_str_hidden_body[] = "※ 本文已被隱藏，無法檢視內容。";
+
+const char bof_str_comment_push[] = "推";
+const char bof_str_comment_boo[] = "噓";
+const char bof_str_comment_arrow[] = "→";
+const char bof_str_comment_removed[] = " 移除 ";
+const char bof_str_comment_removed_old[] = " 刪除 ";
+const char bof_str_comment_removed_of[] = " 的推文: ";
+
+const char bof_str_masked_line[] = "[部份違規文字已刪除]";
+
+const char bof_str_note_comment_removed[] = "移除推文: %s %s理由: %s\n推文內容: %s: %s\n";
+const char bof_str_note_comment_edited[] = "修改推文: %s %s\n原推文: %s: %s\n";
+const char bof_str_note_masked[] = "%s 於 %s 刪除部份違規文字,原因: %s\n";
+const char bof_str_note_mask_pattern[] = "違規文字樣式: %s\n";
+const char bof_str_note_score_reset[] = "%s 於 %s 將推薦值歸零\n";
+
 const char bof_str_item[] = "項目";
 const char bof_str_modlog_lquote[] = "「";
 const char bof_str_modlog_rquote[] = "」";

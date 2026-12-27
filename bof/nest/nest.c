@@ -899,10 +899,10 @@ drop_post(const bof_actor_t *actor, const bof_post_ref_t *post,
         time4_t now = time4(NULL);
 
         if (reason && *reason)
-            file_appendf(copy, "\n" STR_POST_MARK STR_DELETE_REASON ": %s",
-                         reason);
-        file_appendf(copy, "\n" STR_POST_MARK "Deleted by: %s (%s) %s\n",
-                     actor && actor->name ? actor->name : "",
+            file_appendf(copy, "\n%s%s: %s", bof_str_post_mark,
+                         bof_str_delete_reason, reason);
+        file_appendf(copy, "\n%sDeleted by: %s (%s) %s\n",
+                     bof_str_post_mark, actor && actor->name ? actor->name : "",
                      actor && actor->from ? actor->from : "",
                      Cdatelite4(&now));
         strlcpy(out->bbs_archived_path, copy, sizeof(out->bbs_archived_path));
@@ -1413,6 +1413,7 @@ nest_reset_post_score(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     fileheader_t updated = *post->bbs_header;
     char note[ANSILINELEN];
     time4_t now = time4(NULL);
+    int n;
 
     if (!valid(post) || post->bbs_index <= 0)
         return BOF_ERR_INVALID_BODY_FIELD;
@@ -1421,8 +1422,9 @@ nest_reset_post_score(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         return BOF_ERR_COULDNT_UPDATE_POST;
     // Readers of the post see who did it, as with the files backend
     // (bof_fs_bbs_reset_post_score()), but in the body kept by nest.svc.
-    snprintf(note, sizeof(note), STR_REF_MARK STR_SCORE_RESET_NOTE,
-             actor && actor->name ? actor->name : "", Cdatelite4(&now));
+    n = snprintf(note, sizeof(note), "%s", bof_str_ref_mark);
+    bof_format_text(note + n, sizeof(note) - n, bof_str_note_score_reset,
+                    actor && actor->name ? actor->name : "", Cdatelite4(&now));
     if (!note_body(actor, post, note))
         cache_failed("reset_post_score note", post->community,
                      post->bbs_header->filename, BOF_ERR_COULDNT_UPDATE_POST);
@@ -1494,7 +1496,7 @@ each_comment(const bof_post_ref_t *post, const char *creator,
 
 // Masks the lines of comments that have the pattern, as the files backend
 // masks every line of the file (bof_fs_bbs_mask_post()): each such line
-// of a comment says STR_MASKED_LINE instead, as an edit by the moderator
+// of a comment says bof_str_masked_line instead, as an edit by the moderator
 // (nest.svc keeps what it said in the revisions of the comment). If dry,
 // only counts them.
 typedef struct {
@@ -1524,7 +1526,7 @@ mask_comment(const bof_comment_t *c, void *vctx)
         if (p != c->content)
             strlcat(masked, "\n", sizeof(masked));
         if (mbs_strstr(text, m->pattern)) {
-            strlcat(masked, STR_MASKED_LINE, sizeof(masked));
+            strlcat(masked, bof_str_masked_line, sizeof(masked));
             n++;
         } else {
             strlcat(masked, line, sizeof(masked));
@@ -1548,6 +1550,7 @@ nest_mask_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
 {
     const bof_post_ref_t *post = &req->post;
     char src[PATHLEN], dst[PATHLEN], line[ANSILINELEN], text[ANSILINELEN];
+    char note[ANSILINELEN * 2];
     time4_t now = time4(NULL);
     mask_ctx m = { actor, post, req->pattern, 1, 0 };
     int64_t modified;
@@ -1569,7 +1572,9 @@ nest_mask_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     while (fgets(line, sizeof(line), in)) {
         strip_control_sequence(text, line);
         if (mbs_strstr(TEMP_STORAGE_TO_MB(text), req->pattern)) {
-            fputs(TEMP_MB_TO_STORAGE(STR_POST_MARK STR_MASKED_LINE "\n"), outf);
+            fprintf(outf, "%s%s\n",
+                    TEMP_MB_TO_STORAGE_SZ(8, bof_str_post_mark),
+                    TEMP_MB_TO_STORAGE_SZ(64, bof_str_masked_line));
             matched++;
         } else {
             fputs(line, outf);
@@ -1586,8 +1591,9 @@ nest_mask_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     }
     // The body with the note of who did it (even if only comments had
     // it), at the version read: if it changed meanwhile, nothing is done.
-    file_appendf(dst, STR_POST_MARK STR_MASK_NOTE, who(actor),
-                 Cdatelite4(&now), req->reason ? req->reason : "");
+    bof_format_text(note, sizeof(note), bof_str_note_masked, who(actor),
+                    Cdatelite4(&now), req->reason ? req->reason : "");
+    file_appendf(dst, "%s%s", bof_str_post_mark, note);
     ok = send_body(actor, post, dst, modified);
     unlink(dst);
     if (!ok)

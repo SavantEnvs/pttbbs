@@ -75,7 +75,7 @@ shim_contact_changed(const char *user, const char *from, const char *tag,
     log_user_security(user, "%s (%s) %s -> %s\n", from, tag, old, email);
     if (!strchr(old, '@'))
         return BOF_OK;
-    snprintf(title, sizeof(title), " %s - %s (%s) - 聯絡信箱已變更", BBSNAME,
+    snprintf(title, sizeof(title), " %s - %s (%s) - 聯絡信箱已變更", bof_str_site_name,
              user, from);
     mb_to_storage(title, stored, sizeof(stored));
     return mail_internet("etc/emailchanged", stored, old, "non-exist") < 0 ?
