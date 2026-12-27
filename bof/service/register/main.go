@@ -19,6 +19,7 @@ import (
 
 	"bof/lib/bbs"
 	"bof/lib/svcconf"
+	"bof/lib/svcrpc"
 	"bof/service/register/daemon"
 	"bof/service/register/disposable"
 	"bof/service/register/emaillist"
@@ -70,7 +71,7 @@ func main() {
 		*daemonize = false
 	}
 	if *daemonize {
-		if daemon.IsSocketOccupied(sock) {
+		if svcrpc.IsSocketOccupied(sock) {
 			fmt.Fprintf(os.Stderr, "[register.svc] %s is in use by another instance\n", sock)
 			os.Exit(1)
 		}
@@ -165,7 +166,7 @@ func forkDaemon(sock string) error {
 			return fmt.Errorf("exited before listening (%v); see the log", err)
 		case <-time.After(100 * time.Millisecond):
 		}
-		if daemon.IsSocketOccupied(sock) {
+		if svcrpc.IsSocketOccupied(sock) {
 			return nil
 		}
 	}

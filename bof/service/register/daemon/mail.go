@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"bof/service/person/client"
+	personproto "bof/service/person/protocol"
 	"bof/lib/wire"
 )
 
@@ -101,7 +102,7 @@ func mailerSend(socket, rcpt, from, subject string, body []byte) error {
 // verified an email.
 func PersonAccounts(socket string) func(email string) ([]Account, error) {
 	return func(email string) ([]Account, error) {
-		m, err := client.New(socket).Call("EMAIL_USERS", client.Fields("email", email))
+		m, err := client.New(socket).Call(personproto.CmdEmailUsers, client.Fields("email", email))
 		if err != nil {
 			return nil, err
 		}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"bof/service/person/client"
+	personproto "bof/service/person/protocol"
 )
 
 // SMSInsert gives a code to the site's SMS service, as register_sms.cc
@@ -52,7 +53,7 @@ const methodSMS = 2
 // even a deleted one, verified phone.
 func PersonPhoneUsed(socket string) func(phone string) (bool, error) {
 	return func(phone string) (bool, error) {
-		m, err := client.New(socket).Call("VERIFIED_BY", client.Fields("method", methodSMS, "key", phone))
+		m, err := client.New(socket).Call(personproto.CmdVerifiedBy, client.Fields("method", methodSMS, "key", phone))
 		return len(m) > 0, err
 	}
 }
