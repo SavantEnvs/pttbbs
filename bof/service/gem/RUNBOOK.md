@@ -81,7 +81,7 @@ bin/gem.ctl.new extract-backup -o /tmp/x Test /v/gem-try               # 抽幾�
 升級期間舊版 gem.svc 照常讀取，只是全部鎖成唯讀：
 
 ```
-bin/gem.ctl.new lock -all upgrading            # 用新版 gem.ctl，舊版 gem.svc 也懂
+gem.ctl lock -all upgrading                    # 用和執行中的 gem.svc 同一版的 gem.ctl
 gem.ctl backup before-upgrade
 bin/gem.ctl.new upgrade -to db/gem.db.new db/gem.db/backup/before-upgrade
 gem.ctl stop                                   # 從這裡起精華區停幾秒
@@ -198,7 +198,7 @@ gem.ctl verify
 
 ### convert-apply 怎麼套用
 
-gem.svc 在跑就由它套用（`APPLY`）；沒在跑（`gem.ctl stop` 之後）就由 gem.ctl 直接改
+gem.svc 在跑就由它套用（`APPLY_PATCH`）；沒在跑（`gem.ctl stop` 之後）就由 gem.ctl 直接改
 `db/gem.db`（或給的目錄），做法一樣，結束時自己 verify。
 
 一個區一個區做，大區依目錄切成每份最多 `-max-entries`（預設 20000）個 entry。每份先在

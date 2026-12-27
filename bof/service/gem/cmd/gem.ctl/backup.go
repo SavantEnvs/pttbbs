@@ -17,6 +17,7 @@ import (
 	"bof/lib/svcctl"
 	"bof/service/gem/config"
 	"bof/service/gem/legacy"
+	"bof/service/gem/protocol"
 	"bof/service/gem/storage"
 )
 
@@ -89,12 +90,12 @@ func dailyBackup(bbsHome string, args []string) (rc int) {
 	defer func() { end(rc) }()
 
 	start := time.Now()
-	w, err := cl.Simple("BACKUP " + name)
-	if err != nil || len(w) == 0 {
+	m, err := cl.Call(protocol.CmdBackup, "name", name)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "daily-backup: %v\n", err)
 		return 1
 	}
-	checkpoint := w[0]
+	checkpoint := m.Text("path")
 	fmt.Printf("Checkpoint %s taken in %v.\n", checkpoint, time.Since(start).Round(time.Millisecond))
 
 	if *dest != "" {

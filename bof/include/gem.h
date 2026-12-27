@@ -35,7 +35,7 @@
 #define GEM_ROOT_SIZE  (IDLEN + 16)  /* ["trash:"] "board:" or "user:" and a name */
 
 /* An entry, its texts in the BBS encodings (gem.svc speaks UTF-8, which
- * the calls below convert; bof/service/gem/protocol). */
+ * the calls below convert). */
 typedef struct gem_entry_t {
     bof_post_t header;
     uint8_t  kind;          /* GEM_KIND_* */

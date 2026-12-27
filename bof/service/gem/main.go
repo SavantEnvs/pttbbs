@@ -27,6 +27,7 @@ import (
 
 	"bof/lib/bbs"
 	"bof/lib/filecache"
+	"bof/lib/svcrpc"
 	"bof/service/gem/config"
 	"bof/service/gem/daemon"
 	"bof/service/gem/storage"
@@ -136,7 +137,7 @@ func main() {
 	}
 
 	if *flagDaemon {
-		if daemon.IsSocketOccupied(cfg.UnixSocket) {
+		if svcrpc.IsSocketOccupied(cfg.UnixSocket) {
 			fmt.Fprintf(os.Stderr, "[gem.svc] %s is already served by another instance\n", cfg.UnixSocket)
 			os.Exit(1)
 		}

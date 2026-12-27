@@ -16,7 +16,7 @@ import (
 func TestCClient(t *testing.T) {
 	c, _, st := startStore(t, storage.Limits{})
 	cgem.SetSocket(c.Socket)
-	if _, err := c.Simple("CREATE_ROOT board:Test"); err != nil {
+	if _, err := c.Call("BBS_CREATE_GEM_AREA", "bbs_gem_area", "board:Test"); err != nil {
 		t.Fatal(err)
 	}
 	title := "\xbc\xd0\xc3D \xff"             // a title in Big5 and a bad byte

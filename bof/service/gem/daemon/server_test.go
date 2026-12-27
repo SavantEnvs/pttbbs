@@ -13,6 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"bof/lib/big5uao"
+	"bof/lib/svcmsg"
+	"bof/lib/svcrpc"
+	"bof/lib/wire"
 	"bof/service/gem/client"
 	"bof/service/gem/protocol"
 	"bof/service/gem/storage"
@@ -51,12 +55,6 @@ func meta(name, title string) storage.Meta {
 	return storage.Meta{Name: name, Title: title}
 }
 
-// add sends ADD with a meta as raw words, for errors.
-func addLine(line string, m storage.Meta, data []byte) (string, []byte) {
-	b := protocol.AppendMeta(nil, &m)
-	return fmt.Sprintf("%s %d %d", line, len(b), len(data)), append(b, data...)
-}
-
 func hdr(name, title string) storage.Header {
 	var h storage.Header
 	h.SetFilename(name)
@@ -67,7 +65,7 @@ func hdr(name, title string) storage.Header {
 func code(err error) string {
 	var ce *client.Error
 	if errors.As(err, &ce) {
-		return ce.Code()
+		return ce.Name
 	}
 	return fmt.Sprint(err)
 }
@@ -89,7 +87,7 @@ func TestProtocol(t *testing.T) {
 	if err := os.Symlink("/x/y", filepath.Join(in, "L1")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Simple("IMPORT Test " + in); err != nil {
+	if _, err := c.Call("BBS_IMPORT_GEM_AREA", "bbs_gem_area", "Test", "dir", in); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.List("Nope", nil, 0, -1); code(err) != storage.ErrNoRoot.Code {
@@ -123,21 +121,19 @@ func TestProtocol(t *testing.T) {
 	if _, err := c.Get("Test", nil, 0, "L1"); code(err) != storage.ErrNotFile.Code {
 		t.Fatalf("get link: %v", err)
 	}
-	if r, err := c.Do("GET Test " + dname + " 0 M.1.A"); err != nil || r.Int(0) != 1000 || r.Int(1) == 0 {
-		t.Fatalf("get: mtime in the reply: %v", err)
-	} else {
-		r.Close()
+	if m, err := c.Call("BBS_GET_GEM_CONTENT", client.Of("Test", []string{dname}, 0, "M.1.A", "")...); err != nil || m.Int("bbs_changed_at") == 0 {
+		t.Fatalf("get: when it changed: %v", err)
 	}
 
 	// Copy the directory twice (shared), then change one copy.
 	h := meta("Dcopy", "copy")
-	if _, _, err := c.CopyOrMove("COPY", storage.Ref{Root: "Test", Index: 1, Name: dname}, "Test", nil, -1, &h); err != nil {
+	if _, _, err := c.Copy(storage.Ref{Root: "Test", Index: 1, Name: dname}, "Test", nil, -1, &h); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := c.CopyOrMove("COPY", storage.Ref{Root: "Test", Index: 1, Name: dname}, "Test", nil, -1, nil); code(err) != storage.ErrExists.Code {
+	if _, _, err := c.Copy(storage.Ref{Root: "Test", Index: 1, Name: dname}, "Test", nil, -1, nil); code(err) != storage.ErrExists.Code {
 		t.Fatalf("copy over the same name: %v", err)
 	}
-	if _, err := c.Simple("PUT Test Dcopy 0 M.1.A 3", []byte("new")); err != nil {
+	if _, err := c.Call("BBS_SET_GEM_CONTENT", "bbs_gem_area", "Test", "bbs_path", "Dcopy", "bbs_index", 0, "bbs_gem_file", "M.1.A", "content", "new"); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := c.Get("Test", []string{dname}, 0, "M.1.A"); !bytes.Equal(got, body) {
@@ -146,13 +142,13 @@ func TestProtocol(t *testing.T) {
 	if _, _, err := c.Add("file", "Test", nil, -1, meta("M.2.A", ""), nil); code(err) != storage.ErrQuota.Code {
 		t.Fatalf("width quota: %v", err)
 	}
-	if w, err := c.Simple("STAT Test"); err != nil || w[0] != "2" || w[1] != "2" || w[2] != "1" {
-		t.Fatalf("stat: %v %v", w, err)
+	if m, err := c.Call("BBS_STAT_GEM_AREA", "bbs_gem_area", "Test"); err != nil || m.Int("files") != 2 || m.Int("dirs") != 2 || m.Int("links") != 1 {
+		t.Fatalf("stat: %q %v", m, err)
 	}
-	if _, err := c.Simple("REORDER Test . 2 Dcopy 0"); err != nil {
+	if _, err := c.Call("BBS_REORDER_GEM", "bbs_gem_area", "Test", "bbs_path", "", "bbs_index", 2, "bbs_gem_file", "Dcopy", "pos", 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Simple("REMOVE Test . 0 Dcopy"); err != nil {
+	if _, err := c.Call("BBS_REMOVE_GEM", "bbs_gem_area", "Test", "bbs_path", "", "bbs_index", 0, "bbs_gem_file", "Dcopy"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.SetHeader("Test", nil, -1, "L1", meta("", "new title")); err != nil {
@@ -164,10 +160,10 @@ func TestProtocol(t *testing.T) {
 
 	// Export, import back as another board, compare.
 	out := filepath.Join(home, "out")
-	if _, err := c.Simple("EXPORT Test " + out); err != nil {
+	if _, err := c.Call("BBS_EXPORT_GEM_AREA", "bbs_gem_area", "Test", "dir", out); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Simple("IMPORT Copy " + out); err != nil {
+	if _, err := c.Call("BBS_IMPORT_GEM_AREA", "bbs_gem_area", "Copy", "dir", out); err != nil {
 		t.Fatal(err)
 	}
 	a, _ := c.List("Test", nil, 0, -1)
@@ -175,76 +171,76 @@ func TestProtocol(t *testing.T) {
 	if fmt.Sprint(a) != fmt.Sprint(b) {
 		t.Fatalf("roundtrip:\n%+v\n%+v", a, b)
 	}
-	r, err := c.Do("VERIFY")
-	if err != nil {
-		t.Fatal(err)
-	}
-	problems, _ := r.Lines(int(r.Int(6)))
-	r.Close()
-	if r.Int(0) != 1 {
-		t.Fatalf("verify: %v %v", r.Words, problems)
+	if m, err := c.Call("VERIFY"); err != nil || m.Int("ok") != 1 {
+		t.Fatalf("verify: %q %v", m, err)
 	}
 	// L1 (in Test and in Copy) points out of the gem areas: missing.
-	if _, err := c.Simple("RESOLVE_LINKS x"); code(err) != "bbs_gem_bad_request" {
+	if _, err := c.Call("BBS_RESOLVE_GEM_LINKS", "old_home", "x"); code(err) != "bbs_gem_bad_request" {
 		t.Fatalf("relative old home: %v", err)
 	}
-	r, err = c.Do("RESOLVE_LINKS")
-	if err != nil {
-		t.Fatal(err)
-	}
-	problems, _ = r.Lines(int(r.Int(5)))
-	r.Close()
-	if strings.Join(r.Words, " ") != "0 0 0 2 0 2" || len(problems) != 2 {
-		t.Fatalf("resolve links: %v %q", r.Words, problems)
+	if m, err := c.Call("BBS_RESOLVE_GEM_LINKS"); err != nil || m.Int("broken") != 2 || m.Int("dirs")+m.Int("files")+m.Int("indexes")+m.Int("loops") != 0 || len(m.Texts("problem")) != 2 {
+		t.Fatalf("resolve links: %q %v", m, err)
 	}
 	if l, _ := c.List("Test", nil, 0, -1); l.Records[0].Kind != storage.KindMissing {
 		t.Fatalf("L1 is a %s", l.Records[0].Kind)
 	}
-	for _, c2 := range [][2]string{
-		{"PRUNE_MISSING * SYSOP dry", "board:Copy/L1 board:Test/L1"},
-		{"PRUNE_MISSING Test SYSOP", "board:Test/L1"},
-	} {
-		line, want := c2[0], c2[1]
-		r, err := c.Do(line)
+	prune := func(area string, dry bool) string {
+		m, err := c.Call("BBS_PRUNE_MISSING_GEMS", "bbs_gem_area", area, "bbs_deleted_by", "SYSOP", "dry", dry)
 		if err != nil {
 			t.Fatal(err)
 		}
-		refs, _ := r.Lines(int(r.Int(0)))
-		r.Close()
-		if got := strings.Join(refs, " "); got != want {
-			t.Fatalf("%s: %q", line, got)
-		}
+		return strings.Join(m.Texts("entry"), " ")
+	}
+	if got := prune("*", true); got != "board:Copy/L1 board:Test/L1" {
+		t.Fatalf("missing: %q", got)
+	}
+	if got := prune("Test", false); got != "board:Test/L1" {
+		t.Fatalf("pruned: %q", got)
 	}
 	if l, _ := c.List("Test", nil, 0, -1); l.Count != 0 && l.Records[0].Meta.Name == "L1" {
 		t.Fatalf("L1 not pruned: %+v", l.Records[0])
 	}
-	if w, err := c.Simple("PRUNE_MISSING Test SYSOP"); err != nil || w[0] != "0" {
-		t.Fatalf("prune again: %v %v", w, err)
+	if got := prune("Test", false); got != "" {
+		t.Fatalf("prune again: %q", got)
 	}
-	if _, err := c.Simple("BACKUP snap"); err != nil {
+	if _, err := c.Call("BACKUP", "name", "snap"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(home, "db", "gem.db", "backup", "snap")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Simple("FROB"); code(err) != "bbs_gem_bad_request" {
+	if _, err := c.Call("FROB"); code(err) != "unknown_command" {
 		t.Fatalf("unknown command: %v", err)
+	}
+}
+
+// Renders are in Big5, which must come as it is.
+func TestRenderBig5(t *testing.T) {
+	c, _ := start(t, storage.Limits{})
+	if _, err := c.Call("BBS_CREATE_GEM", "kind", "dir", "bbs_gem_area", "Test", "bbs_path", "", "pos", -1, "name", "精華目錄"); err != nil {
+		t.Fatal(err)
+	}
+	want := big5uao.Encode("精華目錄")
+	for _, cmd := range []string{"BBS_RENDER_GEMS", "BBS_GET_GEM_INDEX"} {
+		if b, err := c.Content(cmd, "bbs_gem_area", "Test"); err != nil || !bytes.Contains(b, want) {
+			t.Errorf("%s = %q, %v", cmd, b, err)
+		}
 	}
 }
 
 func TestTrashProtocol(t *testing.T) {
 	c, _ := start(t, storage.Limits{})
-	if _, err := c.Simple("CREATE_ROOT Test"); err != nil {
+	if _, err := c.Call("BBS_CREATE_GEM_AREA", "bbs_gem_area", "Test"); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := c.Add("file", "Test", nil, -1, meta("M.1.A", "first"), []byte("body")); err != nil {
 		t.Fatal(err)
 	}
-	w, err := c.Simple("DELETE Test . 0 M.1.A alice")
+	w, err := c.Call("BBS_DELETE_GEM", "bbs_gem_area", "Test", "bbs_path", "", "bbs_index", 0, "bbs_gem_file", "M.1.A", "bbs_deleted_by", "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := w[0]
+	name := w.Text("bbs_gem_file")
 	if l, _ := c.List("Test", nil, 0, -1); l.Count != 0 {
 		t.Fatalf("still listed: %+v", l)
 	}
@@ -256,38 +252,41 @@ func TestTrashProtocol(t *testing.T) {
 	if got, err := c.Get("trash:board:Test", nil, 0, name); err != nil || string(got) != "body" {
 		t.Fatalf("get from the trash: %q %v", got, err)
 	}
-	r, err := c.Do("TRASH Test")
+	r, err := c.Call("BBS_GET_DELETED_GEMS", "bbs_gem_area", "Test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines, _ := r.Lines(int(r.Int(0)))
-	r.Close()
-	if len(lines) != 1 || !strings.HasPrefix(lines[0], name+" file ") || !strings.HasSuffix(lines[0], " alice 0 M.1.A .\tfirst") {
-		t.Fatalf("trash: %q", lines)
+	ds, err := wire.List[protocol.Deleted](r, "bbs_gem_file")
+	if err != nil || len(ds) != 1 || ds[0].DeletedAt == 0 {
+		t.Fatalf("trash: %+v %v", ds, err)
 	}
-	if _, err := c.Simple(addLine("ADD file trash:board:Test . -1", meta("", "x"), nil)); code(err) != "bbs_gem_bad_request" {
+	ds[0].DeletedAt = 0
+	if ds[0] != (protocol.Deleted{Name: name, Kind: "file", By: "alice", OldName: "M.1.A", Title: "first"}) {
+		t.Fatalf("trash: %+v", ds[0])
+	}
+	if _, _, err := c.Add("file", "trash:board:Test", nil, -1, meta("", "x"), nil); code(err) != "bbs_gem_bad_request" {
 		t.Fatalf("add to the trash: %v", err)
 	}
-	if _, err := c.Simple("MOVE trash:board:Test . 0 " + name + " Test . -1 0"); code(err) != "bbs_gem_bad_request" {
+	if _, _, err := c.Move(storage.Ref{Root: "trash:board:Test", Name: name}, "Test", nil, -1, nil); code(err) != "bbs_gem_bad_request" {
 		t.Fatalf("move out of the trash: %v", err)
 	}
-	if w, err := c.Simple("RESTORE Test " + name); err != nil || w[0] != "0" || w[1] != "M.1.A" {
+	if w, err := c.Call("BBS_RESTORE_GEM", "bbs_gem_area", "Test", "bbs_gem_file", name); err != nil || w.Text("bbs_index") != "0" || w.Text("bbs_gem_file") != "M.1.A" {
 		t.Fatalf("restore: %v %v", w, err)
 	}
-	if w, err := c.Simple("DELETE Test . 0 M.1.A bob"); err != nil {
+	if w, err := c.Call("BBS_DELETE_GEM", "bbs_gem_area", "Test", "bbs_path", "", "bbs_index", 0, "bbs_gem_file", "M.1.A", "bbs_deleted_by", "bob"); err != nil {
 		t.Fatal(err)
-	} else if _, err := c.Simple("PURGE 30"); err != nil {
+	} else if _, err := c.Call("BBS_PURGE_OLD_GEMS", "days", 30); err != nil {
 		t.Fatal(err)
-	} else if _, err := c.Simple("PURGE Test " + w[0]); err != nil {
+	} else if _, err := c.Call("BBS_PURGE_GEM", "bbs_gem_area", "Test", "bbs_gem_file", w.Text("bbs_gem_file")); err != nil {
 		t.Fatal(err)
-	} else if _, err := c.Simple("RESTORE Test " + w[0]); code(err) != storage.ErrNotFound.Code {
+	} else if _, err := c.Call("BBS_RESTORE_GEM", "bbs_gem_area", "Test", "bbs_gem_file", w.Text("bbs_gem_file")); code(err) != storage.ErrNotFound.Code {
 		t.Fatalf("restore what was purged: %v", err)
 	}
 }
 
 func TestPublicRole(t *testing.T) {
 	c, _ := start(t, storage.Limits{})
-	if _, err := c.Simple("CREATE_ROOT board:Test"); err != nil {
+	if _, err := c.Call("BBS_CREATE_GEM_AREA", "bbs_gem_area", "board:Test"); err != nil {
 		t.Fatal(err)
 	}
 	add := func(kind string, path []string, name string, mode uint16) {
@@ -306,12 +305,8 @@ func TestPublicRole(t *testing.T) {
 	add("file", []string{"D2"}, "M.4.A", 0)
 
 	list := func(path, role string) (int, int, error) {
-		r, err := c.Do("LIST Test " + path + " 0 -1 " + role)
-		if err != nil {
-			return 0, 0, err
-		}
-		r.Close()
-		return int(r.Int(0)), int(r.Int(1)), nil
+		m, err := c.Call("BBS_GET_GEMS", "bbs_gem_area", "Test", "bbs_path", path, "role", role)
+		return int(m.Int("total")), len(m.Texts("kind")), err
 	}
 	if count, n, err := list(".", "all"); err != nil || count != 2 || n != 2 {
 		t.Fatalf("all: %d %d %v", count, n, err)
@@ -329,35 +324,26 @@ func TestPublicRole(t *testing.T) {
 		t.Fatalf("bad role: %v", err)
 	}
 	// Indexes are those the role lists: M.3.A is the second in public.
-	r, err := c.Do("ENTRY Test D1 -1 M.3.A public")
-	if err != nil || r.Int(0) != 1 {
+	r, err := c.Call("BBS_GET_GEM", "bbs_gem_area", "Test", "bbs_path", "D1", "bbs_index", -1, "bbs_gem_file", "M.3.A", "role", "public")
+	if err != nil || r.Int("bbs_index") != 1 {
 		t.Fatalf("public entry index: %v", err)
 	}
-	r.Close()
-	if r, err := c.Do("GET Test D1 -1 M.2.A public"); code(err) != storage.ErrNotFound.Code {
-		if r != nil {
-			r.Close()
-		}
+	if _, err := c.Call("BBS_GET_GEM_CONTENT", "bbs_gem_area", "Test", "bbs_path", "D1", "bbs_index", -1, "bbs_gem_file", "M.2.A", "role", "public"); code(err) != storage.ErrNotFound.Code {
 		t.Fatalf("public get of a hidden file: %v", err)
 	}
-	if r, err := c.Do("GET Test D2 -1 M.4.A public"); code(err) != storage.ErrNotFound.Code {
-		if r != nil {
-			r.Close()
-		}
+	if _, err := c.Call("BBS_GET_GEM_CONTENT", "bbs_gem_area", "Test", "bbs_path", "D2", "bbs_index", -1, "bbs_gem_file", "M.4.A", "role", "public"); code(err) != storage.ErrNotFound.Code {
 		t.Fatalf("public get below a hidden dir: %v", err)
 	}
-	if r, err := c.Do("GET Test D1 -1 M.1.A public"); err != nil || r.Int(0) != 1 || r.Int(1) == 0 {
+	if r, err := c.Call("BBS_GET_GEM_CONTENT", "bbs_gem_area", "Test", "bbs_path", "D1", "bbs_index", -1, "bbs_gem_file", "M.1.A", "role", "public"); err != nil || r.Text("content") != "x" || r.Int("bbs_changed_at") == 0 {
 		t.Fatalf("public get: %v", err)
-	} else {
-		r.Close()
 	}
-	if _, err := c.Simple("LIST trash:board:Test . 0 -1 public"); code(err) != storage.ErrNoRoot.Code {
+	if _, err := c.ListAs("public", "trash:board:Test", nil, 0, -1); code(err) != storage.ErrNoRoot.Code {
 		t.Fatalf("public trash: %v", err)
 	}
-	if _, err := c.Simple("CREATE_ROOT user:someone"); err != nil {
+	if _, err := c.Call("BBS_CREATE_GEM_AREA", "bbs_gem_area", "user:someone"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Simple("LIST user:someone . 0 -1 public"); code(err) != storage.ErrNoRoot.Code {
+	if _, err := c.ListAs("public", "user:someone", nil, 0, -1); code(err) != storage.ErrNoRoot.Code {
 		t.Fatalf("public mail folder: %v", err)
 	}
 }
@@ -367,7 +353,7 @@ func TestPublicRole(t *testing.T) {
 func TestLockProtocol(t *testing.T) {
 	c, home := start(t, storage.Limits{})
 	for _, r := range []string{"Test", "Other"} {
-		if _, err := c.Simple("CREATE_ROOT " + r); err != nil {
+		if _, err := c.Call("BBS_CREATE_GEM_AREA", "bbs_gem_area", r); err != nil {
 			t.Fatal(err)
 		}
 		if _, _, err := c.Add("file", r, nil, -1, meta("M.1.A", "first"), []byte("body")); err != nil {
@@ -377,28 +363,28 @@ func TestLockProtocol(t *testing.T) {
 	if _, _, err := c.Add("file", "Test", nil, -1, meta("M.3.A", "third"), []byte("three")); err != nil {
 		t.Fatal(err)
 	}
-	w, err := c.Simple("DELETE Test . 0 M.1.A alice")
+	w, err := c.Call("BBS_DELETE_GEM", "bbs_gem_area", "Test", "bbs_path", "", "bbs_index", 0, "bbs_gem_file", "M.1.A", "bbs_deleted_by", "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
-	trashed := w[0]
-	if _, err := c.Simple("LOCK_ROOT Test sysop restoring it"); err != nil {
+	trashed := w.Text("bbs_gem_file")
+	if _, err := c.Call("BBS_LOCK_GEM_AREA", "bbs_gem_area", "Test", "locked_by", "sysop", "reason", "restoring it"); err != nil {
 		t.Fatal(err)
 	}
 	locked := "bbs_gem_area_locked"
 	if _, _, err := c.Add("file", "Test", nil, -1, meta("M.2.A", "second"), []byte("x")); code(err) != locked {
 		t.Errorf("ADD: %v", err)
 	}
-	if _, err := c.Simple("RESTORE Test " + trashed); code(err) != locked {
+	if _, err := c.Call("BBS_RESTORE_GEM", "bbs_gem_area", "Test", "bbs_gem_file", trashed); code(err) != locked {
 		t.Errorf("RESTORE: %v", err)
 	}
-	if _, err := c.Simple("MOVE Other . 0 M.1.A Test . -1 0"); code(err) != locked {
+	if _, _, err := c.Move(storage.Ref{Root: "Other", Name: "M.1.A"}, "Test", nil, -1, nil); code(err) != locked {
 		t.Errorf("MOVE into it: %v", err)
 	}
-	if _, err := c.Simple("COPY Test . 0 M.3.A Other . -1 0"); err != nil {
+	if _, _, err := c.Copy(storage.Ref{Root: "Test", Name: "M.3.A"}, "Other", nil, -1, nil); err != nil {
 		t.Errorf("COPY out of it: %v", err)
 	}
-	if _, err := c.Simple("DELETE_ROOT Test"); code(err) != locked {
+	if _, err := c.Call("BBS_DELETE_GEM_AREA", "bbs_gem_area", "Test"); code(err) != locked {
 		t.Errorf("DELETE_ROOT: %v", err)
 	}
 	if got, err := c.Get("Test", nil, 0, "M.3.A"); err != nil || string(got) != "three" {
@@ -407,10 +393,10 @@ func TestLockProtocol(t *testing.T) {
 	if l, err := c.List("Test", nil, 0, -1); err != nil || l.Count != 1 {
 		t.Errorf("LIST: %+v %v", l, err)
 	}
-	if _, err := c.Simple("PURGE 0"); err != nil {
+	if _, err := c.Call("BBS_PURGE_OLD_GEMS", "days", 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Simple("TRASH_ENTRY Test " + trashed); err != nil {
+	if _, err := c.Call("BBS_GET_DELETED_GEM", "bbs_gem_area", "Test", "bbs_gem_file", trashed); err != nil {
 		t.Errorf("PURGE took the trash of a locked area: %v", err)
 	}
 	in := filepath.Join(home, "in")
@@ -424,19 +410,15 @@ func TestLockProtocol(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(in, "M.9.A"), []byte("nine"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Simple("IMPORT Test replace " + in); err != nil {
+	if _, err := c.Call("BBS_IMPORT_GEM_AREA", "bbs_gem_area", "Test", "dir", in, "replace", true); err != nil {
 		t.Errorf("IMPORT replace into a locked area: %v", err)
 	}
-	r, err := c.Do("LOCKS")
-	if err != nil {
-		t.Fatal(err)
+	m, err := c.Call("BBS_GEM_AREA_LOCKS")
+	if err != nil || len(m.Texts("bbs_gem_area")) != 1 || m.Text("bbs_gem_area") != "board:Test" || m.Text("locked_by") != "sysop" ||
+		m.Int("locked_at") == 0 || m.Text("reason") != "restoring it" {
+		t.Errorf("locks: %q %v", m, err)
 	}
-	lines, _ := r.Lines(int(r.Int(0)))
-	r.Close()
-	if len(lines) != 1 || !strings.HasPrefix(lines[0], "board:Test sysop ") || !strings.HasSuffix(lines[0], "\trestoring it") {
-		t.Errorf("LOCKS: %q", lines)
-	}
-	if w, err := c.Simple("UNLOCK_ROOT Test"); err != nil || w[0] != "1" {
+	if w, err := c.Call("BBS_UNLOCK_GEM_AREA", "bbs_gem_area", "Test"); err != nil || w.Int("unlocked") != 1 {
 		t.Fatalf("UNLOCK_ROOT: %v %v", w, err)
 	}
 	if _, _, err := c.Add("file", "Test", nil, -1, meta("M.2.A", "second"), []byte("x")); err != nil {
@@ -446,14 +428,17 @@ func TestLockProtocol(t *testing.T) {
 
 func TestRunning(t *testing.T) {
 	s := New(Config{}, nil)
+	run := func(cmd string, since time.Time, kv ...any) {
+		s.running[&request{cmd: cmd, Request: &svcrpc.Request{Msg: svcmsg.Fields(kv...)}}] = since
+	}
 	if got := s.Running(); got != "" {
 		t.Fatalf("idle: %q", got)
 	}
 	long := strings.Repeat("x", 100)
-	s.running[&request{args: []string{"VERIFY", "fix"}}] = time.Now().Add(-time.Minute)
-	s.running[&request{args: []string{"GET", long}}] = time.Now()
+	run("VERIFY", time.Now().Add(-time.Minute))
+	run("BBS_GET_GEM", time.Now(), "bbs_gem_area", long)
 	got := s.Running()
-	if !strings.HasPrefix(got, "2 commands: VERIFY fix (1m0s), GET x") || !strings.Contains(got, "...") {
+	if !strings.HasPrefix(got, "2 commands: VERIFY (1m0s), BBS_GET_GEM x") || !strings.Contains(got, "...") {
 		t.Fatalf("got %q", got)
 	}
 }

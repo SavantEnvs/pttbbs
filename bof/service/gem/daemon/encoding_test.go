@@ -5,8 +5,6 @@ package daemon
 
 import (
 	"bytes"
-	"fmt"
-	"io"
 	"strings"
 	"testing"
 
@@ -55,12 +53,8 @@ func TestEncodingProtocol(t *testing.T) {
 	}
 
 	// RENDER: the .DIR from the fields, in Big5.
-	r, err := c.Do("RENDER Test .")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir, err := io.ReadAll(io.LimitReader(r.R, r.Int(0)))
-	r.Close()
+	r, err := c.Call("BBS_RENDER_GEMS", "bbs_gem_area", "Test")
+	dir, _ := r.Get("content")
 	e, _, _ := st.Stat("board:Test", nil, -1, name)
 	h := e.Meta.Header(c0)
 	if err != nil || !bytes.Equal(dir, h[:]) {
@@ -82,7 +76,7 @@ func TestEncodingProtocol(t *testing.T) {
 	if _, _, err := c.Add("file", "Test", nil, -1, meta("", "\xbc\xd0"), []byte("x")); code(err) != storage.ErrEncoding.Code {
 		t.Fatalf("Big5 title: %v", err)
 	}
-	if _, err := c.Simple(fmt.Sprintf("PUT Test . -1 %s 2", name), []byte("\xa4\xa4")); code(err) != storage.ErrEncoding.Code {
+	if _, err := c.Call("BBS_SET_GEM_CONTENT", "bbs_gem_area", "Test", "bbs_gem_file", name, "content", "\xa4\xa4"); code(err) != storage.ErrEncoding.Code {
 		t.Fatalf("Big5 put: %v", err)
 	}
 	if data, _ := c.Get("Test", nil, -1, name); !bytes.Equal(data, body) {
