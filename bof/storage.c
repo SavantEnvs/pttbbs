@@ -34,15 +34,13 @@ bof_community_reset(void)
     bof_community_set(NULL, NULL);
 }
 
-// The backend when none was set: BOF_DEFAULT_COMMUNITY (config.h), the
-// files backend unless pttbbs.conf names another (a bof_community_ops_t
-// declared in bof_storage.h).
-
+// The backend when none was set: that of the site, or nest.svc's.
 static const bof_community_ops_t *
 get_backend(void)
 {
     if (!backend)
-        bof_community_set(&BOF_DEFAULT_COMMUNITY, NULL);
+        bof_community_set(bof_site.community ? bof_site.community :
+                          &bof_community_nest, NULL);
     return backend;
 }
 

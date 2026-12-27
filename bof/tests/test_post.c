@@ -525,9 +525,9 @@ test_remove_comment(void)
 
     memset(&fh, 0, sizeof(fh));
     strlcpy(fh.filename, "M.1700000021.A.021", sizeof(fh.filename));
-    bof_files_format_comment(push, sizeof(push), RECTYPE_GOOD, "ivan", 20,
+    bof_format_comment_line(push, sizeof(push), RECTYPE_GOOD, "ivan", 20,
                              "nice", " 01/01 00:00");
-    bof_files_format_comment(boo, sizeof(boo), RECTYPE_BAD, "judy", 20,
+    bof_format_comment_line(boo, sizeof(boo), RECTYPE_BAD, "judy", 20,
                              "bad", " 01/01 00:01");
     fp = fopen(BDIR "/M.1700000021.A.021", "w");
     char stored[1024];
@@ -1118,11 +1118,11 @@ test_edit_comment(void)
 
     make_post("M.1700000081.A.081", "kate", "comments", 0);
     n = read_dir(recs, 64);
-    bof_files_format_comment(l1, sizeof(l1), RECTYPE_GOOD, "ivan", 20,
+    bof_format_comment_line(l1, sizeof(l1), RECTYPE_GOOD, "ivan", 20,
                              "first", " 01/01 00:00");
-    bof_files_format_comment(l2, sizeof(l2), RECTYPE_ARROW, "judy", 20,
+    bof_format_comment_line(l2, sizeof(l2), RECTYPE_ARROW, "judy", 20,
                              "second", " 01/01 00:01");
-    bof_files_format_comment(l3, sizeof(l3), RECTYPE_GOOD, "ivan", 20,
+    bof_format_comment_line(l3, sizeof(l3), RECTYPE_GOOD, "ivan", 20,
                              "third", " 01/01 00:02");
     snprintf(buf, sizeof(buf), "body\n%s%s%s", l1, l2, l3);
     spit(BDIR "/M.1700000081.A.081", buf);
@@ -1714,9 +1714,9 @@ test_comments_after_origin(void)
 
     make_post("M.1700000801.A.801", "kate", "crossposted", 0);
     n = read_dir(recs, 64);
-    bof_files_format_comment(copied, sizeof(copied), RECTYPE_GOOD, "zed", 20,
+    bof_format_comment_line(copied, sizeof(copied), RECTYPE_GOOD, "zed", 20,
                              "copied", " 01/01 00:00");
-    bof_files_format_comment(mine, sizeof(mine), RECTYPE_GOOD, "ivan", 20,
+    bof_format_comment_line(mine, sizeof(mine), RECTYPE_GOOD, "ivan", 20,
                              "real", " 01/02 00:00");
     snprintf(origin, sizeof(origin), "%s",
              STR_POST_MARK STR_POST_ORIGIN " " BBSNAME "(" MYHOSTNAME ")");
@@ -1894,7 +1894,7 @@ test_gateway_actor(void)
     EXPECT_STR(cs[0].creator, "lin");
 
     // EditComment: only one's own, as the file has it.
-    bof_files_format_comment(line, sizeof(line), RECTYPE_GOOD, "kate", 20,
+    bof_format_comment_line(line, sizeof(line), RECTYPE_GOOD, "kate", 20,
                              "by kate", " 01/01 00:00");
     snprintf(buf, sizeof(buf), "body\n%s", line);
     spit(BDIR "/M.1700000901.A.901", buf);

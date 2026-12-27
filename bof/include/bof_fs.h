@@ -79,11 +79,9 @@ int bof_fs_write_modlog(void *ctx, const char *community,
 int bof_fs_note_modlog_edit(void *ctx, const char *community,
                             const bof_actor_t *actor);
 /* Appends the records of an action to the modlog files of community (the
- * public one only if msg is not empty), and the record of an edit of the
- * public modlog by actor (to free()); for the nest backend too. */
+ * public one only if msg is not empty). */
 void bof_fs_append_modlog(const char *community, const char *msg,
                           const char *amsg);
-char *bof_fs_modlog_edit_record(const bof_actor_t *actor);
 bof_error_t bof_fs_get_posts(void *ctx, const bof_get_posts_t *req,
                              bof_get_posts_response_t *out);
 bof_error_t bof_fs_get_post(void *ctx, const bof_get_post_t *req,

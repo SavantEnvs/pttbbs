@@ -208,13 +208,64 @@ typedef struct bof_community_ops_t {
 } bof_community_ops_t;
 
 /* The backend of the files of a classic BBS (.DIR, boards/, the time
- * capsule). It is used when no other was set, unless pttbbs.conf defines
- * BOF_DEFAULT_COMMUNITY as another backend. */
+ * capsule), for sites without nest.svc. */
 extern const bof_community_ops_t bof_community_files;
 
+/* The files of the boards as nest.svc's backend keeps them, its cache: the
+ * files as a backend, and what changes single records. The lists (dir) are
+ * .DIR files, whose records count from 1. */
+typedef struct bof_files_ops_t {
+    const bof_community_ops_t *community;
+
+    /* Gives an open list to close(), or -1; then its records in turn (1, or
+     * 0 at the end). */
+    int (*open_list)(const char *dir);
+    int (*next_record)(int fd, struct fileheader_t *fh);
+    /* The record at index: 1, or 0 or less if there is none. */
+    int (*read_record)(const char *dir, int index, struct fileheader_t *fh);
+    /* The index of the record of the post named file, or 0 or less. */
+    int (*find_record)(const char *dir, const char *file,
+                       struct fileheader_t *fh);
+    /* These return 0, or not 0 if the record at index is not that post. */
+    int (*update_record)(const char *dir, int index, const char *file,
+                         void (*change)(struct fileheader_t *fh,
+                                        const void *ctx),
+                         const void *ctx, struct fileheader_t *out);
+    int (*replace_record)(const char *dir, const struct fileheader_t *from,
+                          const struct fileheader_t *to, int index);
+    int (*drop_record)(const char *dir, const struct fileheader_t *fh,
+                         int index);
+    int (*tombstone)(const char *dir, int index,
+                     const struct fileheader_t *fh, const char *title,
+                     const char *deleter);
+    /* The others are those of bof_files.h and bof_fs.h. */
+    int (*prune)(const char *dir, uint16_t keep_modes, int keep_records,
+                 int durable,
+                 int (*selected)(const struct fileheader_t *fh, int index,
+                                 void *ctx),
+                 void (*removed)(const struct fileheader_t *fh, void *ctx),
+                 void *ctx, const char *deleter);
+    int (*put_back_record)(const char *dir, const struct fileheader_t *fh);
+    bof_error_t (*hide_record)(const bof_post_ref_t *post, int hidden,
+                               bof_post_response_t *out);
+    /* Names a new post, whose empty file takes the name. */
+    bof_error_t (*name_post)(const char *community, struct fileheader_t *fh);
+    void (*append_modlog)(const char *community, const char *msg,
+                          const char *amsg);
+} bof_files_ops_t;
+
+/* The backends that the site registers, as it links with bof: defined next
+ * to its files backend, so that no program goes without. */
+typedef struct bof_site_t {
+    const bof_community_ops_t *community;  /* NULL: bof_community_nest */
+    const struct bof_mailbox_ops_t *mailbox;  /* NULL: bof_mailbox_svc */
+    const bof_files_ops_t *files;          /* the cache of nest.svc's */
+} bof_site_t;
+extern const bof_site_t bof_site;
+
 /* The backend of nest.svc (bof/nest/): nest.svc keeps the posts and
- * comments, and the files of the board are a cache of it, written with the
- * files backend (bof_fs.h), so that reading needs no IPC. */
+ * comments, and the files of the board are a cache of it, written with
+ * bof_site.files, so that reading needs no IPC. */
 extern const bof_community_ops_t bof_community_nest;
 
 /* Where the nest.svc backend finds nest.svc (a unix socket); NULL: its
@@ -222,12 +273,42 @@ extern const bof_community_ops_t bof_community_nest;
 void bof_nest_set_socket(const char *path);
 
 /* Sets the backend of the communities, with the context its operations
- * get; NULL: the default one (BOF_DEFAULT_COMMUNITY, or the files backend)
- * again, when something is called. */
+ * get; NULL: that of bof_site again, when something is called. */
 void bof_community_set(const bof_community_ops_t *ops, void *ctx);
 
 /* As bof_community_set(NULL, NULL). */
 void bof_community_reset(void);
+
+/* What the backends share (bof/post_text.c, bof/modlog.c). */
+
+/* snprintf() with a format of bof_strings.h, all of whose arguments are
+ * strings (tests/test_modlog.c checks them). Returns buf. */
+char *bof_format_text(char *buf, size_t sz, const char *fmt, ...);
+
+/* Writes the file of a new post at path from its body alone, as the
+ * editor of the BBS writes posts: the header (bof_bbs_format_post_header()),
+ * a blank line, the body, and the origin line after "--". Returns 0 or -1. */
+int bof_write_post_file(const char *path, const char *author,
+                         const char *nickname, const char *community,
+                         const char *title, int64_t when, const char *body,
+                         const char *from);
+
+/* The site signature of a new post into buf: the origin line (if from)
+ * and the line of its web address (if url), each ending with a newline;
+ * "" if neither. Returns the length, or -1 if it does not fit. */
+int bof_bbs_format_site_sig(char *buf, size_t sz, const char *from,
+                            const char *url);
+
+/* Formats the line of a comment of type (RECTYPE_*) by author saying
+ * content (padded to width) followed by tail (e.g. where from and when),
+ * as it is written into the file of the post. */
+void bof_format_comment_line(char *buf, size_t szbuf, int type,
+                              const char *author, int width,
+                              const char *content, const char *tail);
+
+/* The record in the audit modlog of an edit of the public one by actor, to
+ * free(). */
+char *bof_modlog_edit_record(const bof_actor_t *actor);
 
 /* The mailboxes (private messages) have backends of their own, chosen
  * apart from that of the boards: the files of the mailbox (home/<c>/<id>/
@@ -296,7 +377,7 @@ extern const bof_mailbox_ops_t bof_mailbox_files;
 extern const bof_mailbox_ops_t bof_mailbox_svc;
 
 /* Sets the backend of the mailboxes; NULL: the default one again
- * (bof_mailbox_svc with CONFIG_MAILBOX, else bof_mailbox_files). */
+ * (that of bof_site). */
 void bof_mailbox_set(const bof_mailbox_ops_t *ops, void *ctx);
 
 /* The operations of a backend of the accounts: the changes of

@@ -14,7 +14,7 @@
  * user (Reddit's crosspost_parent) is a new post and not handled here.
  */
 
-#include "../bof_int.h"
+#include "bof_int.h"
 
 int
 bof_bbs_is_aggregate(const char *community)

@@ -14,12 +14,6 @@
 #include "bof_int.h"
 #include "bof_storage.h"
 
-#if IS_ENABLED(CONFIG_MAILBOX)
-#define DEFAULT_MAILBOX bof_mailbox_svc
-#else
-#define DEFAULT_MAILBOX bof_mailbox_files
-#endif
-
 // The backend; NULL until set (or first used: the default one).
 static const bof_mailbox_ops_t *backend;
 static void *backend_ctx;
@@ -35,7 +29,8 @@ const bof_mailbox_ops_t *
 bof_mailbox_get(void **ctx)
 {
     if (!backend)
-        bof_mailbox_set(&DEFAULT_MAILBOX, NULL);
+        bof_mailbox_set(bof_site.mailbox ? bof_site.mailbox :
+                        &bof_mailbox_svc, NULL);
     *ctx = backend_ctx;
     return backend;
 }

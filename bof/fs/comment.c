@@ -12,6 +12,7 @@
 
 #include "../bof_int.h"
 #include "bof_fs.h"
+#include "bof_storage.h"
 
 // Appends text to path, under an exclusive lock if lock (trying again a few
 // times while someone else holds it). Returns 0 and the size after, or a
@@ -270,7 +271,7 @@ bof_fs_remove_comment(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     // comments of old versions) without the space after the colon.
     snprintf(padded, sizeof(padded), "%-*s", IDLEN, req->bbs_author);
     for (i = 0; i < c.npatterns; i++) {
-        bof_files_format_comment(c.patterns[i], sizeof(c.patterns[i]), type,
+        bof_format_comment_line(c.patterns[i], sizeof(c.patterns[i]), type,
                                  (i % 2) ? padded : req->bbs_author, 0,
                                  req->bbs_content, "");
         mb_to_storage(c.patterns[i], c.patterns[i], sizeof(c.patterns[i]));
@@ -302,7 +303,7 @@ bof_fs_remove_comment(void *ctx GCC_UNUSED, const bof_actor_t *actor,
  * ------------------------------------------------------------------------ */
 
 // The marks a comment line starts with, by type (see
-// bof_files_format_comment()), up to the color of the author.
+// bof_format_comment_line()), up to the color of the author.
 static int
 comment_prefix_of(int type, char *buf, size_t sz)
 {

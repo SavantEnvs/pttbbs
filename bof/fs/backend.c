@@ -5,8 +5,8 @@
  * SPDX-License-Identifier: MIT
  *
  * bof_community_files keeps everything in the files of a classic BBS (.DIR,
- * boards/, the time capsule). It is the backend when no other is set
- * (see bof_storage.h).
+ * boards/, the time capsule). bof_site gives it to bof: as the backend, or
+ * as the cache of nest.svc.
  */
 
 #include "../bof_int.h"
@@ -75,4 +75,52 @@ const bof_community_ops_t bof_community_files = {
     .create_community_link = bof_fs_create_community_link,
     .delete_community_link = bof_fs_delete_community_link,
     .remove_community_links = bof_fs_remove_community_links,
+};
+
+static int
+open_list(const char *dir)
+{
+    return open(dir, O_RDONLY);
+}
+
+static int
+read_record(const char *dir, int index, fileheader_t *fh)
+{
+    return get_fileheader(dir, fh, index);
+}
+
+static int
+replace_record(const char *dir, const fileheader_t *from,
+               const fileheader_t *to, int index)
+{
+    return substitute_fileheader(dir, from, to, index);
+}
+
+static int
+drop_record(const char *dir, const fileheader_t *fh, int index)
+{
+    return delete_fileheader(dir, fh, index);
+}
+
+static const bof_files_ops_t files_ops = {
+    .community = &bof_community_files,
+    .open_list = open_list,
+    .next_record = read_fileheader,
+    .read_record = read_record,
+    .find_record = search_dir_by_filename,
+    .update_record = bof_files_update_record,
+    .replace_record = replace_record,
+    .drop_record = drop_record,
+    .tombstone = bof_files_tombstone,
+    .prune = bof_files_prune,
+    .put_back_record = bof_files_put_back_record,
+    .hide_record = bof_fs_bbs_hide_record,
+    .name_post = bof_bbs_name_post,
+    .append_modlog = bof_fs_append_modlog,
+};
+
+const bof_site_t bof_site = {
+    .community = &BOF_DEFAULT_COMMUNITY,
+    .mailbox = IS_ENABLED(CONFIG_MAILBOX) ? NULL : &bof_mailbox_files,
+    .files = &files_ops,
 };

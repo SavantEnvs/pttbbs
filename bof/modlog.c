@@ -357,3 +357,17 @@ bof_modlog_format(const bof_actor_t *actor, const char *reason,
     }
     return 0;
 }
+
+char *
+bof_modlog_edit_record(const bof_actor_t *actor)
+{
+    char *s = NULL;
+    time_t now = time(NULL);
+
+    if (asprintf(&s, "%s %s %s\n" MODLOG_INDENT "%s: %s (%s)\n",
+                 CdateHM(now), actor->bbs_role ? actor->bbs_role : "",
+                 bof_str_modlog_edited, bof_str_by, actor->name ? actor->name : "",
+                 actor->from ? actor->from : "") < 0)
+        return NULL;
+    return s;
+}

@@ -190,38 +190,15 @@ int bof_files_rewrite_post(const char *path,
                            void *ctx, const char *tail, const char *rev_note,
                            int *matched);
 
-/* Writes the file of a new post at path from its body alone, as the
- * editor of the BBS writes posts: the header (bof_bbs_format_post_header()),
- * a blank line, the body, and the origin line after "--". Returns 0 or -1. */
-int bof_files_write_post(const char *path, const char *author,
-                         const char *nickname, const char *community,
-                         const char *title, int64_t when, const char *body,
-                         const char *from);
-
 /* Writes what a hidden post shows at dest: the header lines of the post at
  * src (if any), a blank line, and FN_HIDDEN_POST (or bof_str_hidden_body).
  * Returns 0 or -1. */
 int bof_files_write_hidden(const char *src, const char *dest);
 
-/* The site signature of a new post into buf: the origin line (if from)
- * and the line of its web address (if url), each ending with a newline;
- * "" if neither. Returns the length, or -1 if it does not fit. */
-int bof_bbs_format_site_sig(char *buf, size_t sz, const char *from,
-                            const char *url);
-
 /* Appends the site signature of a new post to its file at path, after
  * "--" (nothing if neither from nor url). Returns 0 or -1. */
 int bof_files_append_site_sig(const char *path, const char *from,
                               const char *url);
-
-/* Comments in the files of posts (bof/files/comment.c). */
-
-/* Formats the line of a comment of type (RECTYPE_*) by author saying
- * content (padded to width) followed by tail (e.g. where from and when),
- * as it is written into the file of the post. */
-void bof_files_format_comment(char *buf, size_t szbuf, int type,
-                              const char *author, int width,
-                              const char *content, const char *tail);
 
 #ifdef __cplusplus
 }

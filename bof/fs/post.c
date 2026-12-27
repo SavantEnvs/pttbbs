@@ -11,6 +11,7 @@
 
 #include "../bof_int.h"
 #include "bof_fs.h"
+#include "bof_storage.h"
 
 // What DeletePost and RemovePost share: the record is dropped (or replaced
 // by a tombstone, titled by default after whether deleter is its owner),
@@ -351,7 +352,7 @@ bof_fs_create_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     if (req->bbs_content_path || req->body) {
         snprintf(tmp, sizeof(tmp), "%s.new%d", path, (int)getpid());
         if (req->body ?
-            bof_files_write_post(tmp, fh.owner, req->bbs_nickname,
+            bof_write_post_file(tmp, fh.owner, req->bbs_nickname,
                                  req->community,
                                  req->name && *req->name ? req->name :
                                  fh.title, time4(NULL),
