@@ -11,7 +11,7 @@
 // are for mbbsd only.
 static int
 enter(shim_ctx_t *x, const char *user, const char *from, int32_t id,
-      bof_post_ref_t *ref, fileheader_t *fh)
+      bof_post_ref_t *ref, bof_post_t *fh)
 {
     int err = shim_enter_post(x, user, from, id, ref, fh);
 
@@ -84,7 +84,7 @@ shim_create_post(const char *user, const char *from, const char *board,
                  char *file, size_t fsz)
 {
     shim_ctx_t x;
-    fileheader_t fh = { 0 }, listed = { 0 };
+    bof_post_t fh = { 0 }, listed = { 0 };
     char dir[PATHLEN], *stored;
     int err;
 
@@ -104,8 +104,8 @@ shim_create_post(const char *user, const char *from, const char *board,
     // BBS text is for the file; Markdown stays, and nest.svc renders it.
     if (!(stored = markdown ? strdup(body) : to_storage(body)))
         return BOF_ERR_COULDNT_CREATE_POST;
-    strlcpy(fh.owner, x.person.name, sizeof(fh.owner));
-    strlcpy(fh.title, title, sizeof(fh.title));
+    strlcpy(fh.creator_name, x.person.name, sizeof(fh.creator_name));
+    strlcpy(fh.name, title, sizeof(fh.name));
     setbfile(dir, x.board.name, FN_DIR);
     bof_create_post_t req = {
         .community = x.board.name, .bbs_dir = dir, .name = title,
@@ -115,7 +115,7 @@ shim_create_post(const char *user, const char *from, const char *board,
     };
     bof_post_response_t res = { .bbs_header = &listed };
     if ((err = bof_create_post(&x.actor, &req, &res)) == BOF_OK) {
-        strlcpy(file, listed.filename, fsz);
+        strlcpy(file, listed.bbs_post_file, fsz);
         setbtotal(x.board.bbs_board_id);
         log_post(x.person.name, x.board.name, title);
         // The copies are files of the BBS, also of a Markdown post.
@@ -137,7 +137,7 @@ shim_edit_post(const char *user, const char *from, int32_t post,
                const char *title, const char *body)
 {
     shim_ctx_t x;
-    fileheader_t fh;
+    bof_post_t fh;
     bof_edit_post_t req = { .name = title, .body = body };
     bof_post_response_t res = { 0 };
     char mark[WRAPMARGIN], ts[32];
@@ -151,10 +151,10 @@ shim_edit_post(const char *user, const char *from, int32_t post,
         return BOF_ERR_NO_POST_EDIT_ALLOWED;
     if ((err = bof_bbs_can_post(&x.person, &x.board, NULL)) != BOF_OK)
         return err;
-    if ((x.board.bbs_attr & BRD_PETITION) || (fh.filemode & FILE_PETITION))
+    if ((x.board.bbs_attr & BRD_PETITION) || (fh.bbs_modes & FILE_PETITION))
         return BOF_ERR_BBS_NOT_ALLOWED;
     // A title it has already may stay.
-    if (title && *title && strcmp(title, fh.title) != 0) {
+    if (title && *title && strcmp(title, fh.name) != 0) {
         req.name = bof_bbs_allowed_title(&x.person, &x.board, title);
         if (!*req.name)
             return BOF_ERR_INVALID_BODY_FIELD;
@@ -175,7 +175,7 @@ int
 shim_like_post(const char *user, const char *from, int32_t post, int score)
 {
     shim_ctx_t x;
-    fileheader_t fh;
+    bof_post_t fh;
     bof_create_post_like_t req = { .score = score };
     bof_post_like_response_t res = { 0 };
     int err = enter(&x, user, from, post, &req.post, &fh);
@@ -187,7 +187,7 @@ int
 shim_check_comment(const char *user, int32_t post)
 {
     shim_ctx_t x;
-    fileheader_t fh;
+    bof_post_t fh;
     bof_post_ref_t ref;
     int err = enter(&x, user, "", post, &ref, &fh);
 
@@ -199,7 +199,7 @@ shim_create_comment(const char *user, const char *from, int32_t post,
                     const char *text, int vote, int *floor)
 {
     shim_ctx_t x;
-    fileheader_t fh;
+    bof_post_t fh;
     bof_create_comment_t req = { .bbs_text = text, .bbs_vote = vote, .bbs_lock = 1 };
     bof_comment_response_t res = { 0 };
     int err;
@@ -208,12 +208,12 @@ shim_create_comment(const char *user, const char *from, int32_t post,
     if ((err = enter(&x, user, from, post, &req.post, &fh)) != BOF_OK)
         return err;
     // Petitions are signed, which is another flow.
-    if ((x.board.bbs_attr & BRD_PETITION) || (fh.filemode & FILE_PETITION))
+    if ((x.board.bbs_attr & BRD_PETITION) || (fh.bbs_modes & FILE_PETITION))
         return BOF_ERR_BBS_NOT_ALLOWED;
     if ((err = bof_create_comment(&x.actor, &req, &res)) != BOF_OK)
         return err;
     *floor = res.bbs_floor;
-    log_comment(x.person.name, x.board.name, fh.filename, text);
+    log_comment(x.person.name, x.board.name, fh.bbs_post_file, text);
     // Only moderators get here if the board takes no comments.
     if (x.board.bbs_attr & BRD_NO_COMMENTS) {
         bof_modlog_t m;
@@ -229,7 +229,7 @@ shim_create_comment(const char *user, const char *from, int32_t post,
 // pvcm_allowed(); BoF checks that it is user's own.
 static int
 enter_comment(shim_ctx_t *x, const char *user, const char *from, int32_t post,
-              int floor, bof_post_ref_t *ref, fileheader_t *fh,
+              int floor, bof_post_ref_t *ref, bof_post_t *fh,
               bof_comment_t *now)
 {
     int err;
@@ -259,7 +259,7 @@ shim_edit_comment(const char *user, const char *from, int32_t post, int floor,
                   const char *content)
 {
     shim_ctx_t x;
-    fileheader_t fh;
+    bof_post_t fh;
     bof_comment_t now;
     bof_edit_comment_t req = { .bbs_floor = floor, .content = content };
     bof_comment_response_t res = { 0 };
@@ -277,7 +277,7 @@ int
 shim_delete_comment(const char *user, const char *from, int32_t post, int floor)
 {
     shim_ctx_t x;
-    fileheader_t fh;
+    bof_post_t fh;
     bof_comment_t now;
     bof_delete_comment_t req = { .bbs_floor = floor, .deleted = 1 };
     bof_comment_response_t res = { 0 };
@@ -299,7 +299,7 @@ shim_remove_comment(const char *user, const char *from, int32_t post,
                     const char *content, int removed, const char *reason)
 {
     shim_ctx_t x;
-    fileheader_t fh;
+    bof_post_t fh;
     bof_modlog_t m;
     bof_remove_comment_t req = {
         .removed = removed, .bbs_floor = floor, .bbs_vote = vote,

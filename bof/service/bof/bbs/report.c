@@ -32,7 +32,7 @@ shim_create_report(const char *user, const char *from, int32_t post, int floor,
     bof_create_report_t req = { .bbs_floor = floor, .bbs_comment_text = comment,
                                 .reason = reason };
     bof_report_t r = { 0 };
-    fileheader_t fh;
+    bof_post_t fh;
     shim_ctx_t x;
     int err;
 
@@ -78,7 +78,7 @@ shim_feature_post(const char *user, const char *from, int32_t post, int featured
 {
     bof_feature_post_t req = { .featured = featured };
     bof_post_response_t res = { 0 };
-    fileheader_t fh;
+    bof_post_t fh;
     shim_ctx_t x;
     int err = shim_enter_post(&x, user, from, post, &req.post, &fh);
 
@@ -90,7 +90,7 @@ shim_lock_post(const char *user, const char *from, int32_t post, int locked)
 {
     bof_lock_post_t req = { .locked = locked };
     bof_post_response_t res = { 0 };
-    fileheader_t fh;
+    bof_post_t fh;
     shim_ctx_t x;
     int err = shim_enter_post(&x, user, from, post, &req.post, &fh);
 
@@ -122,7 +122,7 @@ shim_set_post_modes(const char *user, const char *from, int32_t post,
 {
     bof_bbs_set_post_modes_t req = { 0 };
     bof_post_response_t res = { 0 };
-    fileheader_t fh;
+    bof_post_t fh;
     shim_ctx_t x;
     int err;
 

@@ -95,7 +95,7 @@ shim_enter(shim_ctx_t *x, const char *user, const char *from, const char *board)
 
 int
 shim_enter_key(shim_ctx_t *x, const char *user, const char *from,
-               const shim_key_t *post, bof_post_ref_t *ref, fileheader_t *fh)
+               const shim_key_t *post, bof_post_ref_t *ref, bof_post_t *fh)
 {
     static bof_post_key_t key;      // one call at a time
     static bof_found_post_t found;
@@ -125,7 +125,7 @@ shim_enter_key(shim_ctx_t *x, const char *user, const char *from,
 
 int
 shim_enter_post(shim_ctx_t *x, const char *user, const char *from, int32_t post,
-                bof_post_ref_t *ref, fileheader_t *fh)
+                bof_post_ref_t *ref, bof_post_t *fh)
 {
     const shim_key_t key = { .id = post };
 
@@ -156,14 +156,14 @@ shim_board(const char *user, const char *board, shim_board_t *out)
 int
 shim_post_id(const char *board, const char *file, int32_t *id)
 {
-    fileheader_t fh = { 0 };
+    bof_post_t fh = { 0 };
     bof_post_ref_t ref = { .community = board, .bbs_header = &fh };
     bof_post_id_t pid = 0;
     int err;
 
     if (!bof_bbs_valid_post_file(file))
         return BOF_ERR_COULDNT_FIND_POST;
-    strlcpy(fh.filename, file, sizeof(fh.filename));
+    strlcpy(fh.bbs_post_file, file, sizeof(fh.bbs_post_file));
     if ((err = bof_bbs_get_post_id(&ref, &pid)) != BOF_OK)
         return err;
     *id = pid;
@@ -175,7 +175,7 @@ shim_system_post(shim_ctx_t *x, const char *owner, uint16_t modes,
                  const char *title, const char *body, char *file,
                  size_t sz_file)
 {
-    fileheader_t fh, listed;
+    bof_post_t fh, listed;
     char dir[PATHLEN], *stored;
     size_t sz = strlen(body) + 1;
     int err;
@@ -183,9 +183,9 @@ shim_system_post(shim_ctx_t *x, const char *owner, uint16_t modes,
     if (!title || !*title)
         return BOF_ERR_INVALID_BODY_FIELD;
     memset(&fh, 0, sizeof(fh));
-    strlcpy(fh.owner, owner, sizeof(fh.owner));
-    strlcpy(fh.title, title, sizeof(fh.title));
-    fh.filemode |= modes;
+    strlcpy(fh.creator_name, owner, sizeof(fh.creator_name));
+    strlcpy(fh.name, title, sizeof(fh.name));
+    fh.bbs_modes |= modes;
     setbfile(dir, x->board.name, FN_DIR);
     if (!(stored = malloc(sz)))
         return BOF_ERR_COULDNT_CREATE_POST;
@@ -201,7 +201,7 @@ shim_system_post(shim_ctx_t *x, const char *owner, uint16_t modes,
     err = bof_create_post(&x->actor, &req, &res);
     free(stored);
     if (err == BOF_OK) {
-        strlcpy(file, listed.filename, sz_file);
+        strlcpy(file, listed.bbs_post_file, sz_file);
         setbtotal(x->board.bbs_board_id);
     }
     return err;

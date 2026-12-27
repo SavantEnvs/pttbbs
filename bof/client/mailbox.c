@@ -238,14 +238,13 @@ read_record(reply_t *r, mail_entry_t *out)
     if (!out)
         goto out;
     memset(out, 0, sizeof(*out));
-    strlcpy(out->header.filename, t[0], sizeof(out->header.filename));
-    SERVICE_TO_MB(t[1], out->header.date, sizeof(out->header.date));
-    SERVICE_TO_MB(t[2], out->header.owner, sizeof(out->header.owner));
-    SERVICE_TO_MB(t[3], out->header.title, sizeof(out->header.title));
-    out->header.modified =
-        time_to_time4(w.updated > w.published ? w.updated : w.published);
-    out->header.money = (int)w.multi;
-    out->header.filemode = w.filemode;
+    strlcpy(out->header.bbs_post_file, t[0], sizeof(out->header.bbs_post_file));
+    SERVICE_TO_MB(t[1], out->header.bbs_date, sizeof(out->header.bbs_date));
+    SERVICE_TO_MB(t[2], out->header.creator_name, sizeof(out->header.creator_name));
+    SERVICE_TO_MB(t[3], out->header.name, sizeof(out->header.name));
+    out->header.updated_at = w.updated > w.published ? w.updated : w.published;
+    out->header.bbs_money = (int)w.multi;
+    out->header.bbs_modes = w.filemode;
     out->id = w.id;
     out->bytes = w.bytes;
     out->published = w.published;
@@ -277,16 +276,16 @@ entry_call(const char *hdr, const void *p1, size_t l1, const void *p2,
 // "<filemode> <multi> <owner bytes> <title bytes> <content bytes or -1>"
 // in w, owner and title in *head and content in *body (to free()).
 static int
-texts_to_service(const fileheader_t *h, const void *content, size_t len,
+texts_to_service(const bof_post_t *h, const void *content, size_t len,
                  char *w, size_t wsz, char **head, size_t *headlen,
                  char **body, size_t *bodylen)
 {
-    char owner[sizeof(h->owner) * 4 + 1], title[sizeof(h->title) * 4 + 1];
+    char owner[sizeof(h->creator_name) * 4 + 1], title[sizeof(h->name) * 4 + 1];
 
     *body = NULL;
     *bodylen = 0;
-    MB_TO_SERVICE(h->owner, owner, sizeof(owner));
-    MB_TO_SERVICE(h->title, title, sizeof(title));
+    MB_TO_SERVICE(h->creator_name, owner, sizeof(owner));
+    MB_TO_SERVICE(h->name, title, sizeof(title));
     if (content) {
         if (!(*body = malloc(len * 4 + 1))) {
             set_error("bbs_mailbox_unavailable out of memory");
@@ -302,8 +301,8 @@ texts_to_service(const fileheader_t *h, const void *content, size_t len,
         return -1;
     }
     snprintf(*head, *headlen + 1, "%s%s", owner, title);
-    snprintf(w, wsz, "%u %u %zu %zu %lld", (unsigned)h->filemode,
-             (unsigned)h->money, strlen(owner), strlen(title),
+    snprintf(w, wsz, "%u %u %zu %zu %lld", (unsigned)h->bbs_modes,
+             (unsigned)h->bbs_money, strlen(owner), strlen(title),
              content ? (long long)*bodylen : -1LL);
     return 0;
 }
@@ -339,7 +338,7 @@ opt_word(const char *s)
 
 int
 mailbox_create(const char *mailbox, const char *creator,
-               const char *recipient, const fileheader_t *header,
+               const char *recipient, const bof_post_t *header,
                const void *content, size_t len, const char *copy_mailbox,
                const char *copy_file, mail_entry_t *out)
 {
@@ -375,7 +374,7 @@ mailbox_create(const char *mailbox, const char *creator,
 
 int
 mailbox_edit(const char *mailbox, const char *filename,
-             const fileheader_t *header, const void *content, size_t len,
+             const bof_post_t *header, const void *content, size_t len,
              mail_entry_t *out)
 {
     char hdr[256], w[96], *head, *body;

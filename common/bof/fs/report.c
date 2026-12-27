@@ -203,14 +203,14 @@ bof_fs_create_report(void *ctx GCC_UNUSED, const bof_actor_t *actor,
                      const bof_create_report_t *req, bof_report_t *out)
 {
     const bof_post_ref_t *post = &req->post;
-    const fileheader_t *fh = post->bbs_header;
+    const bof_post_t *fh = post->bbs_header;
     char path[PATHLEN];
     bof_report_t r, old;
     struct stat st;
     int fd, src;
     int32_t n;
 
-    if (!post->community || !post->bbs_dir || !fh || !fh->filename[0] ||
+    if (!post->community || !post->bbs_dir || !fh || !fh->bbs_post_file[0] ||
         !actor || !actor->name || !*actor->name || !req->reason ||
         !*req->reason || req->bbs_floor < 0 ||
         (req->bbs_floor > 0 && !req->bbs_comment_text))
@@ -222,8 +222,8 @@ bof_fs_create_report(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     r.bbs_floor = req->bbs_floor;
     r.violates_instance_rules = req->violates_instance_rules ? 1 : 0;
     strlcpy(r.creator, actor->name, sizeof(r.creator));
-    strlcpy(r.bbs_post_file, fh->filename, sizeof(r.bbs_post_file));
-    strlcpy(r.original_post_name, fh->title, sizeof(r.original_post_name));
+    strlcpy(r.bbs_post_file, fh->bbs_post_file, sizeof(r.bbs_post_file));
+    strlcpy(r.original_post_name, fh->name, sizeof(r.original_post_name));
     if (req->bbs_comment_text)
         strlcpy(r.original_comment_text, req->bbs_comment_text,
                 sizeof(r.original_comment_text));
@@ -238,7 +238,7 @@ bof_fs_create_report(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     strlcpy(r.bbs_community, post->community, sizeof(r.bbs_community));
 
     // The post as reported, by the version of its content.
-    setdirpath(path, post->bbs_dir, fh->filename);
+    setdirpath(path, post->bbs_dir, fh->bbs_post_file);
     if ((src = open(path, O_RDONLY)) < 0)
         return BOF_ERR_COULDNT_FIND_POST;
     bof_post_version_t ver = { 0 };

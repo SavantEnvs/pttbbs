@@ -23,9 +23,9 @@ bof_fs_bbs_get_post_body(void *ctx GCC_UNUSED, const bof_post_ref_t *post,
     bof_error_t err = BOF_OK;
 
     if (!post->bbs_dir || !post->bbs_header ||
-        !post->bbs_header->filename[0] || !dest_path || !ver)
+        !post->bbs_header->bbs_post_file[0] || !dest_path || !ver)
         return BOF_ERR_INVALID_BODY_FIELD;
-    setdirpath(path, post->bbs_dir, post->bbs_header->filename);
+    setdirpath(path, post->bbs_dir, post->bbs_header->bbs_post_file);
     if ((fd_src = open(path, O_RDONLY)) < 0)
         return BOF_ERR_COULDNT_FIND_POST;
     if ((fd_dest = OpenCreate(dest_path, O_WRONLY | O_TRUNC)) < 0) {
@@ -79,10 +79,10 @@ bof_fs_bbs_mask_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     bof_error_t err;
 
     if (!post->bbs_dir || !post->bbs_header ||
-        !post->bbs_header->filename[0] || !req->pattern ||
+        !post->bbs_header->bbs_post_file[0] || !req->pattern ||
         strlen(req->pattern) < 2 || !actor || !actor->name)
         return BOF_ERR_INVALID_BODY_FIELD;
-    setdirpath(path, post->bbs_dir, post->bbs_header->filename);
+    setdirpath(path, post->bbs_dir, post->bbs_header->bbs_post_file);
     n = snprintf(note, sizeof(note), "%s", bof_str_post_mark);
     bof_format_text(note + n, sizeof(note) - n, bof_str_note_masked,
                     actor->name, Cdatelite4(&now), reason);
@@ -106,7 +106,7 @@ bof_fs_post_version_matches(void *ctx GCC_UNUSED, const bof_post_ref_t *post,
 
     if (!post->bbs_dir || !post->bbs_header || !ver)
         return 0;
-    setdirpath(path, post->bbs_dir, post->bbs_header->filename);
+    setdirpath(path, post->bbs_dir, post->bbs_header->bbs_post_file);
     return bof_files_version_matches(path, ver);
 }
 
@@ -118,6 +118,6 @@ bof_fs_refresh_post(void *ctx GCC_UNUSED, const bof_post_ref_t *post)
     // The files are the posts: nothing to do but to tell if it is there.
     if (!post->bbs_dir || !post->bbs_header)
         return BOF_ERR_INVALID_BODY_FIELD;
-    setdirpath(path, post->bbs_dir, post->bbs_header->filename);
+    setdirpath(path, post->bbs_dir, post->bbs_header->bbs_post_file);
     return dashf(path) ? BOF_OK : BOF_ERR_COULDNT_FIND_POST;
 }

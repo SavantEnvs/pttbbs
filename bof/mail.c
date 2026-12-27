@@ -58,20 +58,20 @@ valid_mailbox(const char *mailbox)
 
 int
 bof_find_mail_record(const bof_private_message_ref_t *pm, char *dir,
-                     size_t dirsz, fileheader_t *fh)
+                     size_t dirsz, bof_post_t *fh)
 {
     char d[PATHLEN];
     int fd = -1, i, n;
 
     sethomedir(d, pm->bbs_mailbox);
     strlcpy(dir, d, dirsz);
-    if (pm->bbs_index > 0 && get_fileheaders(d, fh, pm->bbs_index, 1) == 1 &&
-        strcmp(fh->filename, pm->bbs_filename) == 0)
+    if (pm->bbs_index > 0 && bof_host_read_posts(d, fh, pm->bbs_index, 1, NULL) == 1 &&
+        strcmp(fh->bbs_post_file, pm->bbs_filename) == 0)
         return pm->bbs_index;
-    n = get_num_records(d, sizeof(fileheader_t));
+    n = bof_host_count_posts(d);
     for (i = n; i >= 1; i--) {
-        if (get_fileheaders_keep(d, fh, i, 1, &fd) == 1 &&
-            strcmp(fh->filename, pm->bbs_filename) == 0) {
+        if (bof_host_read_posts(d, fh, i, 1, &fd) == 1 &&
+            strcmp(fh->bbs_post_file, pm->bbs_filename) == 0) {
             close(fd);
             return i;
         }
@@ -208,7 +208,7 @@ bof_error_t
 bof_bbs_set_private_message_modes(const bof_actor_t *actor,
                                   const bof_private_message_ref_t *pm,
                                   uint16_t set, uint16_t clear,
-                                  struct fileheader_t *bbs_header)
+                                  bof_post_t *bbs_header)
 {
     if (!valid_ref(pm))
         return BOF_ERR_INVALID_BODY_FIELD;
@@ -230,8 +230,8 @@ bof_delete_private_message(const bof_actor_t *actor,
 bof_error_t
 bof_bbs_delete_private_messages(
     const bof_actor_t *actor, const char *mailbox, uint16_t bbs_keep_modes,
-    int (*bbs_selected)(const fileheader_t *fh, int index, void *ctx),
-    void (*bbs_removed)(const fileheader_t *fh, void *ctx), void *ctx,
+    int (*bbs_selected)(const bof_post_t *fh, int index, void *ctx),
+    void (*bbs_removed)(const bof_post_t *fh, void *ctx), void *ctx,
     int *deleted)
 {
     if (deleted)

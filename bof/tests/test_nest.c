@@ -8,6 +8,7 @@
 
 #include "bbs.h"
 #include "bof_test.h"
+#include "records.h"
 #include "bof_files.h"
 #include "bof_storage.h"
 
@@ -205,37 +206,37 @@ start_server(void)
  * The board
  * ------------------------------------------------------------------------ */
 
-static fileheader_t
+static bof_post_t
 make_post(const char *filename)
 {
-    fileheader_t fh;
+    bof_post_t fh;
     char path[PATHLEN];
     FILE *fp;
 
     memset(&fh, 0, sizeof(fh));
-    strlcpy(fh.filename, filename, sizeof(fh.filename));
-    strlcpy(fh.owner, "alice", sizeof(fh.owner));
-    strlcpy(fh.title, "hello", sizeof(fh.title));
-    strlcpy(fh.date, " 1/01", sizeof(fh.date));
+    strlcpy(fh.bbs_post_file, filename, sizeof(fh.bbs_post_file));
+    strlcpy(fh.creator_name, "alice", sizeof(fh.creator_name));
+    strlcpy(fh.name, "hello", sizeof(fh.name));
+    strlcpy(fh.bbs_date, " 1/01", sizeof(fh.bbs_date));
     snprintf(path, sizeof(path), BDIR "/%s", filename);
     fp = fopen(path, "w");
     fprintf(fp, "the content of %s\n", filename);
     fclose(fp);
     fp = fopen(DIRPATH, "a");
-    fwrite(&fh, sizeof(fh), 1, fp);
+    write_records(fp, &fh, 1);
     fclose(fp);
     return fh;
 }
 
 static int
-read_dir(fileheader_t *recs, int max)
+read_dir(bof_post_t *recs, int max)
 {
     FILE *fp = fopen(DIRPATH, "r");
     int n;
 
     if (!fp)
         return 0;
-    n = fread(recs, sizeof(fileheader_t), max, fp);
+    n = read_records(fp, recs, max);
     fclose(fp);
     return n;
 }
@@ -251,15 +252,15 @@ static const bof_actor_t alice = {
 static void
 test_create_post(void)
 {
-    fileheader_t fh, recs[4];
+    bof_post_t fh, recs[4];
     FILE *fp = fopen("draft.tmp", "w");
 
     fprintf(fp, "a new post\n");
     fclose(fp);
     memset(&fh, 0, sizeof(fh));
-    strlcpy(fh.filename, "M.100.A.AAA", sizeof(fh.filename));
-    strlcpy(fh.owner, "alice", sizeof(fh.owner));
-    strlcpy(fh.title, "new", sizeof(fh.title));
+    strlcpy(fh.bbs_post_file, "M.100.A.AAA", sizeof(fh.bbs_post_file));
+    strlcpy(fh.creator_name, "alice", sizeof(fh.creator_name));
+    strlcpy(fh.name, "new", sizeof(fh.name));
 
     bof_create_post_t req = {
         .community = BOARD, .bbs_dir = DIRPATH, .bbs_header = &fh,
@@ -279,10 +280,10 @@ test_create_post(void)
     EXPECT(received("CREATE_POST " BOARD " M.100.A.AAA alice 9223372036854775850 "));
     EXPECT(received_ending("CREATE_POST " BOARD " M.100.A.AAA ", " - bbs"));
     EXPECT_INT(read_dir(recs, 4), 1);
-    EXPECT_STR(recs[0].filename, "M.100.A.AAA");
+    EXPECT_STR(recs[0].bbs_post_file, "M.100.A.AAA");
 
     // A crosspost names where it came from.
-    strlcpy(fh.filename, "M.101.A.BBB", sizeof(fh.filename));
+    strlcpy(fh.bbs_post_file, "M.101.A.BBB", sizeof(fh.bbs_post_file));
     req.bbs_crosspost_community = "Other";
     req.bbs_crosspost_file = "M.99.A.CCC";
     reply("CROSSPOST", "OK");
@@ -291,14 +292,14 @@ test_create_post(void)
     EXPECT(received_ending("CROSSPOST Other M.99.A.CCC " BOARD " M.101.A.BBB alice 9223372036854775850 ", " 0"));
 
     // An exempt one says so.
-    strlcpy(fh.filename, "M.102.A.DDD", sizeof(fh.filename));
+    strlcpy(fh.bbs_post_file, "M.102.A.DDD", sizeof(fh.bbs_post_file));
     req.bbs_crosspost_exempt = 1;
     forget();
     EXPECT_OK(bof_create_post(&alice, &req, NULL));
     EXPECT(received_ending("CROSSPOST Other M.99.A.CCC " BOARD " M.102.A.DDD alice 9223372036854775850 ", " 1"));
 
     // The site signature goes apart from the content, in hex.
-    strlcpy(fh.filename, "M.103.A.EEE", sizeof(fh.filename));
+    strlcpy(fh.bbs_post_file, "M.103.A.EEE", sizeof(fh.bbs_post_file));
     req.bbs_crosspost_community = req.bbs_crosspost_file = NULL;
     req.bbs_crosspost_exempt = 0;
     req.bbs_url = "u";
@@ -326,16 +327,16 @@ keep_request(const char *req, char *resp GCC_UNUSED, size_t sz GCC_UNUSED)
 static void
 test_create_post_dual_color(void)
 {
-    fileheader_t fh;
+    bof_post_t fh;
     FILE *fp = fopen("draft.tmp", "w");
 
     // Big5 "\xa7\xda" is U+6211.
     fprintf(fp, "body\n--\n\x1b[33m\xa7\x1b[1;31m\xda\x1b[m\xa7\x1b[32m\xda\n");
     fclose(fp);
     memset(&fh, 0, sizeof(fh));
-    strlcpy(fh.filename, "M.110.A.AAA", sizeof(fh.filename));
-    strlcpy(fh.owner, "alice", sizeof(fh.owner));
-    strlcpy(fh.title, "dual", sizeof(fh.title));
+    strlcpy(fh.bbs_post_file, "M.110.A.AAA", sizeof(fh.bbs_post_file));
+    strlcpy(fh.creator_name, "alice", sizeof(fh.creator_name));
+    strlcpy(fh.name, "dual", sizeof(fh.name));
 
     bof_create_post_t req = {
         .community = BOARD, .bbs_dir = DIRPATH, .bbs_header = &fh,
@@ -362,15 +363,15 @@ test_system_owner_names(void)
 #if MB_IS_BIG5
 #define SYS_BIG5 "[\xa8\x74\xb2\xce]"
 #define SYS_UTF8 "[\xe7\xb3\xbb\xe7\xb5\xb1]"
-    fileheader_t fh;
+    bof_post_t fh;
     FILE *fp = fopen("draft.tmp", "w");
 
     fprintf(fp, "a system post\n");
     fclose(fp);
     memset(&fh, 0, sizeof(fh));
-    strlcpy(fh.filename, "M.120.A.AAA", sizeof(fh.filename));
-    strlcpy(fh.owner, SYS_BIG5, sizeof(fh.owner));
-    strlcpy(fh.title, "sys", sizeof(fh.title));
+    strlcpy(fh.bbs_post_file, "M.120.A.AAA", sizeof(fh.bbs_post_file));
+    strlcpy(fh.creator_name, SYS_BIG5, sizeof(fh.creator_name));
+    strlcpy(fh.name, "sys", sizeof(fh.name));
 
     bof_create_post_t req = {
         .community = BOARD, .bbs_dir = DIRPATH, .bbs_header = &fh,
@@ -383,7 +384,7 @@ test_system_owner_names(void)
     EXPECT(received("CREATE_POST " BOARD " M.120.A.AAA " SYS_UTF8 " 0 "));
     unlink("draft.tmp");
 
-    fileheader_t post = make_post("M.121.A.AAA"), recs[8];
+    bof_post_t post = make_post("M.121.A.AAA"), recs[8];
     bof_crosspost_t cps[1];
     bof_list_crossposts_t lreq = {
         .post = {
@@ -407,7 +408,7 @@ test_system_owner_names(void)
 static void
 test_comments(void)
 {
-    fileheader_t fh = make_post("M.200.A.AAA"), updated, recs[8];
+    bof_post_t fh = make_post("M.200.A.AAA"), updated, recs[8];
     int n = read_dir(recs, 8);
     bof_create_comment_t req = {
         .post = {
@@ -426,7 +427,7 @@ test_comments(void)
     EXPECT_INT(res.bbs_floor, 3);
     EXPECT_INT(res.bbs_merged, 0);
     EXPECT_INT(updated.comments, 1);
-    EXPECT_INT(updated.modified, 1700000000);
+    EXPECT_INT(updated.updated_at, 1700000000);
     read_dir(recs, 8);
     EXPECT_INT(recs[n - 1].comments, 1);
 
@@ -436,7 +437,7 @@ test_comments(void)
     EXPECT_OK(bof_create_comment(&alice, &req, &res));
     EXPECT_INT(res.bbs_merged, 1);
     EXPECT_INT(updated.comments, 1);
-    EXPECT_INT(updated.modified, 1700000001);
+    EXPECT_INT(updated.updated_at, 1700000001);
 
     // nest.svc fails: the record stays.
     fh = updated;
@@ -444,7 +445,7 @@ test_comments(void)
     EXPECT_INT(bof_create_comment(&alice, &req, &res),
                BOF_ERR_COULDNT_CREATE_COMMENT);
     read_dir(recs, 8);
-    EXPECT_INT(recs[n - 1].modified, 1700000001);
+    EXPECT_INT(recs[n - 1].updated_at, 1700000001);
 }
 
 // A write to a locked community fails with its own error, also kept as
@@ -452,7 +453,7 @@ test_comments(void)
 static void
 test_community_locked(void)
 {
-    fileheader_t fh = make_post("M.250.A.AAA"), updated, recs[8];
+    bof_post_t fh = make_post("M.250.A.AAA"), updated, recs[8];
     int n = read_dir(recs, 8);
     bof_create_comment_t req = {
         .post = {
@@ -483,7 +484,7 @@ test_community_locked(void)
 static void
 test_votes(void)
 {
-    fileheader_t fh = make_post("M.300.A.AAA"), updated, recs[8];
+    bof_post_t fh = make_post("M.300.A.AAA"), updated, recs[8];
     int n = read_dir(recs, 8);
     bof_create_post_like_t req = {
         .post = {
@@ -501,8 +502,8 @@ test_votes(void)
                     " M.300.A.AAA alice 9223372036854775850 1 127.0.0.1 "));
     EXPECT_INT(res.bbs_upvote_delta, 1);
     EXPECT_INT(res.bbs_downvote_delta, 0);
-    EXPECT_INT(updated.upvote, 1);
-    EXPECT_INT(updated.downvote, 0);
+    EXPECT_INT(updated.upvotes, 1);
+    EXPECT_INT(updated.downvotes, 0);
 
     // The same vote again changes nothing.
     fh = updated;
@@ -511,7 +512,7 @@ test_votes(void)
     EXPECT_INT(res.bbs_upvote_delta, 0);
     EXPECT_INT(res.bbs_downvote_delta, 0);
     read_dir(recs, 8);
-    EXPECT_INT(FHDR_SCORE(&recs[n - 1]), 1);
+    EXPECT_INT(bof_post_score(&recs[n - 1]), 1);
 
     // Changed to a boo: one up less, one down more.
     reply("CREATE_POST_LIKE_FILE", "OK -1 1");
@@ -520,15 +521,15 @@ test_votes(void)
     EXPECT_INT(res.bbs_upvote_delta, -1);
     EXPECT_INT(res.bbs_downvote_delta, 1);
     read_dir(recs, 8);
-    EXPECT_INT(recs[n - 1].upvote, 0);
-    EXPECT_INT(recs[n - 1].downvote, 1);
-    EXPECT_INT(FHDR_SCORE(&recs[n - 1]), -1);
+    EXPECT_INT(recs[n - 1].upvotes, 0);
+    EXPECT_INT(recs[n - 1].downvotes, 1);
+    EXPECT_INT(bof_post_score(&recs[n - 1]), -1);
 }
 
 static void
 test_list_post_likes(void)
 {
-    fileheader_t fh = make_post("M.310.A.AAA"), recs[8];
+    bof_post_t fh = make_post("M.310.A.AAA"), recs[8];
     int n = read_dir(recs, 8);
     bof_post_like_t likes[2];
     bof_list_post_likes_t req = {
@@ -591,7 +592,7 @@ test_list_post_likes(void)
 static void
 test_list_crossposts(void)
 {
-    fileheader_t fh = make_post("M.311.A.AAA"), recs[8];
+    bof_post_t fh = make_post("M.311.A.AAA"), recs[8];
     int n = read_dir(recs, 8);
     bof_crosspost_t cps[2];
     bof_list_crossposts_t req = {
@@ -633,7 +634,7 @@ test_list_crossposts(void)
 static void
 test_check_crosspost(void)
 {
-    fileheader_t fh = make_post("M.312.A.AAA"), recs[8];
+    bof_post_t fh = make_post("M.312.A.AAA"), recs[8];
     int n = read_dir(recs, 8);
     bof_check_crosspost_t req = {
         .post = {
@@ -687,7 +688,7 @@ test_check_crosspost(void)
 static void
 test_crosspost_parent(void)
 {
-    fileheader_t fh = make_post("M.311.A.AAA"), recs[8];
+    bof_post_t fh = make_post("M.311.A.AAA"), recs[8];
     int n = read_dir(recs, 8);
     bof_get_crosspost_parent_t req = {
         .post = {
@@ -718,7 +719,7 @@ test_crosspost_parent(void)
 static void
 test_body_and_refresh(void)
 {
-    fileheader_t fh = make_post("M.400.A.AAA");
+    bof_post_t fh = make_post("M.400.A.AAA");
     bof_post_ref_t post = {
         .community = BOARD, .bbs_dir = DIRPATH, .bbs_header = &fh,
     };
@@ -750,7 +751,7 @@ test_body_and_refresh(void)
 static void
 test_comment_lines_and_revisions(void)
 {
-    fileheader_t fh = make_post("M.600.A.AAA");
+    bof_post_t fh = make_post("M.600.A.AAA");
     bof_comment_t cs[4];
     bof_comment_revision_t revs[4];
     bof_get_comments_t req = {
@@ -795,15 +796,15 @@ test_comment_lines_and_revisions(void)
 }
 
 static int
-select_500(const fileheader_t *fh, int index GCC_UNUSED, void *ctx GCC_UNUSED)
+select_500(const bof_post_t *fh, int index GCC_UNUSED, void *ctx GCC_UNUSED)
 {
-    return strncmp(fh->filename, "M.500.", 6) == 0;
+    return strncmp(fh->bbs_post_file, "M.500.", 6) == 0;
 }
 
 static void
 test_purge(void)
 {
-    fileheader_t recs[16];
+    bof_post_t recs[16];
     bof_actor_t sys = { .name = "system" };
     int n, count;
 
@@ -830,7 +831,7 @@ test_purge(void)
 static void
 test_delete_and_remove(void)
 {
-    fileheader_t recs[16];
+    bof_post_t recs[16];
     bof_actor_t mod = { .name = "boss", .bbs_local_user = 7 };
     bof_post_result_t res;
     int n;
@@ -871,7 +872,7 @@ test_delete_and_remove(void)
 static void
 test_create_named_and_from_body(void)
 {
-    fileheader_t fh, got;
+    bof_post_t fh, got;
     bof_post_response_t res = { .bbs_header = &got };
     char path[PATHLEN], buf[1024];
     FILE *fp;
@@ -880,8 +881,8 @@ test_create_named_and_from_body(void)
     // No name yet and only the body (a Lemmy client): named by bof,
     // written as a post of the BBS, sent to nest.svc by that name.
     memset(&fh, 0, sizeof(fh));
-    strlcpy(fh.owner, "alice", sizeof(fh.owner));
-    strlcpy(fh.title, "from the web", sizeof(fh.title));
+    strlcpy(fh.creator_name, "alice", sizeof(fh.creator_name));
+    strlcpy(fh.name, "from the web", sizeof(fh.name));
     bof_create_post_t req = {
         .community = BOARD, .bbs_dir = DIRPATH, .bbs_header = &fh,
         .body = "line one",
@@ -889,11 +890,11 @@ test_create_named_and_from_body(void)
     forget();
     reply("CREATE_POST", "OK 2");
     EXPECT_OK(bof_create_post(&alice, &req, &res));
-    EXPECT(strncmp(got.filename, "M.", 2) == 0);
+    EXPECT(strncmp(got.bbs_post_file, "M.", 2) == 0);
     snprintf(buf, sizeof(buf), "CREATE_POST " BOARD " %s alice 9223372036854775850 ",
-             got.filename);
+             got.bbs_post_file);
     EXPECT(received(buf));
-    snprintf(path, sizeof(path), BDIR "/%s", got.filename);
+    snprintf(path, sizeof(path), BDIR "/%s", got.bbs_post_file);
     fp = fopen(path, "r");
     n = fp ? fread(buf, 1, sizeof(buf) - 1, fp) : 0;
     if (fp)
@@ -932,15 +933,15 @@ render_file(const char *req, char *resp GCC_UNUSED, size_t sz GCC_UNUSED)
 static void
 test_create_markdown(void)
 {
-    fileheader_t fh, got;
+    bof_post_t fh, got;
     bof_post_response_t res = { .bbs_header = &got };
     char path[PATHLEN], buf[256] = "";
     bof_actor_t from = alice;
     FILE *fp;
 
     memset(&fh, 0, sizeof(fh));
-    strlcpy(fh.owner, "alice", sizeof(fh.owner));
-    strlcpy(fh.title, "md", sizeof(fh.title));
+    strlcpy(fh.creator_name, "alice", sizeof(fh.creator_name));
+    strlcpy(fh.name, "md", sizeof(fh.name));
     from.from = "10.0.0.9";
     bof_create_post_t req = {
         .community = BOARD, .bbs_dir = DIRPATH, .bbs_header = &fh,
@@ -958,7 +959,7 @@ test_create_markdown(void)
     // The origin of the actor is in the site signature.
     EXPECT(!received_ending("CREATE_POST " BOARD " ", " - markdown"));
     EXPECT(received("RENDER_FILE " BOARD " "));
-    snprintf(path, sizeof(path), BDIR "/%s", got.filename);
+    snprintf(path, sizeof(path), BDIR "/%s", got.bbs_post_file);
     if ((fp = fopen(path, "r"))) {
         if (!fgets(buf, sizeof(buf), fp))
             buf[0] = '\0';
@@ -973,8 +974,8 @@ test_create_markdown(void)
     fputs("# From a file\n", dfp);
     fclose(dfp);
     memset(&fh, 0, sizeof(fh));
-    strlcpy(fh.owner, "alice", sizeof(fh.owner));
-    strlcpy(fh.title, "md2", sizeof(fh.title));
+    strlcpy(fh.creator_name, "alice", sizeof(fh.creator_name));
+    strlcpy(fh.name, "md2", sizeof(fh.name));
     req.body = NULL;
     req.bbs_content_path = "draft.tmp";
     forget();
@@ -983,7 +984,7 @@ test_create_markdown(void)
     effect = NULL;
     EXPECT(received_ending("CREATE_POST " BOARD " ", " markdown"));
     EXPECT(strstr(last_request, "\nmd2# From a file\n") != NULL);
-    snprintf(path, sizeof(path), BDIR "/%s", got.filename);
+    snprintf(path, sizeof(path), BDIR "/%s", got.bbs_post_file);
     EXPECT(dashs(path) > 0);
     EXPECT(dashf("draft.tmp"));
     unlink("draft.tmp");
@@ -1005,7 +1006,7 @@ test_create_markdown(void)
 static void
 test_markdown_body_and_preview(void)
 {
-    fileheader_t fh = make_post("M.430.A.AAA"), recs[64];
+    bof_post_t fh = make_post("M.430.A.AAA"), recs[64];
     bof_post_ref_t post = {
         .community = BOARD, .bbs_dir = DIRPATH,
         .bbs_index = read_dir(recs, 64), .bbs_header = &fh,
@@ -1085,7 +1086,7 @@ test_markdown_body_and_preview(void)
 static void
 test_ids_and_revisions(void)
 {
-    fileheader_t fh = make_post("M.700.A.AAA");
+    bof_post_t fh = make_post("M.700.A.AAA");
     bof_post_ref_t post = {
         .community = BOARD, .bbs_dir = DIRPATH, .bbs_index = 1,
         .bbs_header = &fh,
@@ -1149,7 +1150,7 @@ test_ids_and_revisions(void)
 static void
 test_cache_failure_pages_and_addresses(void)
 {
-    fileheader_t fh, got;
+    bof_post_t fh, got;
     bof_post_response_t res = { .bbs_header = &got };
     bof_comment_t cs[4];
 
@@ -1157,8 +1158,8 @@ test_cache_failure_pages_and_addresses(void)
     // record is still given, as nest.svc has it.
     mkdir(BDIR "/broken.DIR", 0755);
     memset(&fh, 0, sizeof(fh));
-    strlcpy(fh.owner, "alice", sizeof(fh.owner));
-    strlcpy(fh.title, "cached later", sizeof(fh.title));
+    strlcpy(fh.creator_name, "alice", sizeof(fh.creator_name));
+    strlcpy(fh.name, "cached later", sizeof(fh.name));
     bof_create_post_t req = {
         .community = BOARD, .bbs_dir = BDIR "/broken.DIR", .bbs_header = &fh,
         .body = "text", .bbs_from = "127.0.0.1",
@@ -1169,12 +1170,12 @@ test_cache_failure_pages_and_addresses(void)
     EXPECT_OK(bof_create_post(&alice, &req, &res));
     // The body has its site signature: not given again apart (in hex).
     EXPECT(!received("e280bb"));
-    EXPECT(strncmp(got.filename, "M.", 2) == 0);
-    EXPECT_STR(got.title, "cached later");
+    EXPECT(strncmp(got.bbs_post_file, "M.", 2) == 0);
+    EXPECT_STR(got.name, "cached later");
     EXPECT(access(BOF_STORAGE_LOG, F_OK) == 0);    // to bring in step
 
     // Comments by page: of all, from the floor; of one person, counted.
-    fileheader_t p = make_post("M.700.A.AAA");
+    bof_post_t p = make_post("M.700.A.AAA");
     bof_get_comments_t get = {
         .post = { .community = BOARD, .bbs_dir = DIRPATH, .bbs_header = &p },
         .page = 3, .limit = 2,
@@ -1272,7 +1273,7 @@ like_nest(const char *req, char *resp, size_t sz)
 static void
 test_version_only(void)
 {
-    fileheader_t fh = make_post("M.410.A.AAA");
+    bof_post_t fh = make_post("M.410.A.AAA");
     bof_post_ref_t post = {
         .community = BOARD, .bbs_dir = DIRPATH, .bbs_header = &fh,
     };
@@ -1288,13 +1289,13 @@ test_version_only(void)
 }
 
 static int
-find_record(const char *filename, fileheader_t *out)
+find_record(const char *filename, bof_post_t *out)
 {
-    fileheader_t recs[64];
+    bof_post_t recs[64];
     int n = read_dir(recs, 64);
 
     for (int i = 0; i < n; i++)
-        if (strcmp(recs[i].filename, filename) == 0) {
+        if (strcmp(recs[i].bbs_post_file, filename) == 0) {
             if (out)
                 *out = recs[i];
             return i + 1;
@@ -1311,7 +1312,7 @@ static void
 test_recycle_bin_and_restore(void)
 {
     bof_actor_t mod = { .name = "boss", .bbs_local_user = 7 };
-    fileheader_t fh, kept, ar;
+    bof_post_t fh, kept, ar;
     bof_post_result_t res;
     int i, archived;
 
@@ -1320,7 +1321,7 @@ test_recycle_bin_and_restore(void)
     reply("REMOVE_POST_FILE", "OK 1");
     make_post("M.520.A.AAA");
     i = find_record("M.520.A.AAA", &fh);
-    archived = timecapsule_get_max_archive_number(DIRPATH, sizeof(fh));
+    archived = timecapsule_get_max_archive_number(DIRPATH, sizeof(fileheader_t));
 
     // nest.svc fails: all stays.
     fail_file = "M.520.A.AAA";
@@ -1347,15 +1348,15 @@ test_recycle_bin_and_restore(void)
                   "the content of M.520.A.AAA") != NULL);
     EXPECT(strstr(slurp(res.bbs_archived_path), "Deleted by: alice") != NULL);
     EXPECT(strstr(slurp(res.bbs_archived_path), "[deleted]") == NULL);
-    EXPECT_INT(timecapsule_get_max_archive_number(DIRPATH, sizeof(fh)),
+    EXPECT_INT(timecapsule_get_max_archive_number(DIRPATH, sizeof(fileheader_t)),
                archived);
     EXPECT(timecapsule_get_max_revision_number(BDIR "/M.520.A.AAA") <= 0);
 
     // Neither nest.svc nor the time capsule has it: the note left by an
     // older version stays.
     ar = fh;
-    ar.filemode = FILE_MARKED;
-    ar.money = 30;
+    ar.bbs_modes = FILE_MARKED;
+    ar.bbs_money = 30;
     bof_bbs_restore_post_t rs = {
         .community = BOARD, .bbs_dir = DIRPATH, .bbs_archived = &ar,
     };
@@ -1374,11 +1375,11 @@ test_recycle_bin_and_restore(void)
     // Taken back: the record as listed (its marks and money), and the
     // article as nest.svc writes it.
     EXPECT_OK(bof_bbs_restore_post(&mod, &rs, &pres));
-    EXPECT_STR(kept.filename, "M.520.A.AAA");
+    EXPECT_STR(kept.bbs_post_file, "M.520.A.AAA");
     EXPECT(find_record("M.520.A.AAA", &kept) > 0);
-    EXPECT_INT(kept.filemode, FILE_MARKED);
-    EXPECT_INT(kept.money, 30);
-    EXPECT_STR(kept.owner, "alice");
+    EXPECT_INT(kept.bbs_modes, FILE_MARKED);
+    EXPECT_INT(kept.bbs_money, 30);
+    EXPECT_STR(kept.creator_name, "alice");
     EXPECT_STR(slurp(BDIR "/M.520.A.AAA"), "rendered by nest.svc\n");
     // Restored already.
     EXPECT_INT(bof_bbs_restore_post(&mod, &rs, &pres),
@@ -1399,7 +1400,7 @@ test_recycle_bin_and_restore(void)
     EXPECT_INT(res.bbs_record_kept, 1);
     EXPECT(find_record("M.520.A.AAA", NULL) == 0);
     EXPECT(access(BDIR "/M.520.A.AAA", F_OK) != 0);
-    EXPECT_INT(timecapsule_get_max_archive_number(DIRPATH, sizeof(fh)),
+    EXPECT_INT(timecapsule_get_max_archive_number(DIRPATH, sizeof(fileheader_t)),
                archived);
     effect = NULL;
 }
@@ -1415,7 +1416,7 @@ static void
 test_list_archived_posts(void)
 {
     bof_actor_t mod = { .name = "boss", .bbs_local_user = 7 };
-    fileheader_t posts[4], fh, kept;
+    bof_post_t posts[4], fh, kept;
     bof_bbs_list_archived_posts_t req = {
         .community = TBOARD, .bbs_dir = TDIRPATH, .limit = 2,
     };
@@ -1433,25 +1434,27 @@ test_list_archived_posts(void)
     EXPECT(received("GET_DELETED_POSTS_FILE " TBOARD " 0 2"));
     EXPECT_INT(res.bbs_total, 5);
     EXPECT_INT(res.count, 2);
-    EXPECT_STR(posts[0].filename, "M.600.A.AAA");
-    EXPECT_STR(posts[0].owner, "bob");
-    EXPECT_STR(posts[0].title, "one");
-    EXPECT_INT(posts[0].filemode, 2);
-    EXPECT_INT(posts[0].money, 10);
-    EXPECT(posts[0].date[0] != '\0');
-    EXPECT_STR(posts[1].filename, "M.601.A.AAA");
+    EXPECT_STR(posts[0].bbs_post_file, "M.600.A.AAA");
+    EXPECT_STR(posts[0].creator_name, "bob");
+    EXPECT_STR(posts[0].name, "one");
+    EXPECT_INT(posts[0].bbs_modes, 2);
+    EXPECT_INT(posts[0].bbs_money, 10);
+    EXPECT(posts[0].bbs_date[0] != '\0');
+    EXPECT_STR(posts[1].bbs_post_file, "M.601.A.AAA");
 
     // One archived by the time capsule before.
     memset(&fh, 0, sizeof(fh));
-    strlcpy(fh.filename, "M.590.A.AAA", sizeof(fh.filename));
-    strlcpy(fh.owner, "carol", sizeof(fh.owner));
-    strlcpy(fh.title, "legacy", sizeof(fh.title));
-    strlcpy(fh.date, " 1/01", sizeof(fh.date));
-    snprintf(path, sizeof(path), TDIR "/%s", fh.filename);
+    strlcpy(fh.bbs_post_file, "M.590.A.AAA", sizeof(fh.bbs_post_file));
+    strlcpy(fh.creator_name, "carol", sizeof(fh.creator_name));
+    strlcpy(fh.name, "legacy", sizeof(fh.name));
+    strlcpy(fh.bbs_date, " 1/01", sizeof(fh.bbs_date));
+    snprintf(path, sizeof(path), TDIR "/%s", fh.bbs_post_file);
     fp = fopen(path, "w");
     fputs("the legacy post\n", fp);
     fclose(fp);
-    EXPECT(timecapsule_archive_new_revision(path, &fh, sizeof(fh), NULL, 0));
+    fileheader_t stored = stored_record(&fh);
+    EXPECT(timecapsule_archive_new_revision(path, &stored, sizeof(stored), NULL,
+                                            0));
     unlink(path);
 
     res.count = 0;
@@ -1459,15 +1462,15 @@ test_list_archived_posts(void)
     EXPECT_OK(bof_bbs_list_archived_posts(&req, &res));
     EXPECT_INT(res.bbs_total, 6);
     EXPECT_INT(res.count, 2);
-    EXPECT_STR(posts[0].filename, "M.590.A.AAA");
-    EXPECT_STR(posts[1].filename, "M.600.A.AAA");
+    EXPECT_STR(posts[0].bbs_post_file, "M.590.A.AAA");
+    EXPECT_STR(posts[1].bbs_post_file, "M.600.A.AAA");
     EXPECT(received("GET_DELETED_POSTS_FILE " TBOARD " 0 1"));
     req.start = 2;
     res.count = 0;
     forget();
     EXPECT_OK(bof_bbs_list_archived_posts(&req, &res));
     EXPECT(received("GET_DELETED_POSTS_FILE " TBOARD " 1 2"));
-    EXPECT_STR(posts[0].filename, "M.600.A.AAA");
+    EXPECT_STR(posts[0].bbs_post_file, "M.600.A.AAA");
 
     // nest.svc does not answer: the time capsule only.
     reply("GET_DELETED_POSTS_FILE", "ERR down");
@@ -1487,23 +1490,23 @@ test_list_archived_posts(void)
     bof_post_response_t pres = { .bbs_header = &kept };
     EXPECT_OK(bof_bbs_restore_post(&mod, &rs, &pres));
     EXPECT_INT(recover_fails_next, 0);
-    EXPECT_STR(kept.filename, "M.590.A.AAA");
-    EXPECT_STR(kept.owner, "carol");
+    EXPECT_STR(kept.bbs_post_file, "M.590.A.AAA");
+    EXPECT_STR(kept.creator_name, "carol");
     EXPECT_STR(slurp(path), "rendered by nest.svc\n");
     effect = NULL;
 }
 
 static int
-select_53x(const fileheader_t *fh, int index GCC_UNUSED, void *ctx)
+select_53x(const bof_post_t *fh, int index GCC_UNUSED, void *ctx)
 {
     (*(int *)ctx)++;
-    return strncmp(fh->filename, "M.53", 4) == 0;
+    return strncmp(fh->bbs_post_file, "M.53", 4) == 0;
 }
 
 static int removed_53x;
 
 static void
-count_removed(const fileheader_t *fh GCC_UNUSED, void *ctx)
+count_removed(const bof_post_t *fh GCC_UNUSED, void *ctx)
 {
     if (ctx)
         removed_53x++;
@@ -1541,7 +1544,7 @@ test_remove_posts(void)
 static void
 test_comment_checks(void)
 {
-    fileheader_t fh = make_post("M.540.A.AAA"), updated;
+    bof_post_t fh = make_post("M.540.A.AAA"), updated;
     int i = find_record("M.540.A.AAA", NULL);
     bof_post_ref_t post = {
         .community = BOARD, .bbs_dir = DIRPATH, .bbs_index = i,
@@ -1555,7 +1558,7 @@ test_comment_checks(void)
     reply("CREATE_COMMENT", "OK 1 1700000000 0 NEW 5");
     EXPECT_OK(bof_create_comment(&alice, &cr, &res));
     EXPECT_INT(res.bbs_file_size, strlen("the content of M.540.A.AAA\n"));
-    EXPECT_INT(FHDR_SCORE(&updated), 0);   // votes are apart (rating)
+    EXPECT_INT(bof_post_score(&updated), 0);   // votes are apart (rating)
 
     reply("GET_COMMENTS_FILE",
           "OK 1 1\n1\talice\t1700000000\t-\t1\t\t5\told");
@@ -1662,15 +1665,15 @@ test_comment_checks(void)
 static void
 test_locked_file(void)
 {
-    fileheader_t fh;
+    bof_post_t fh;
     bof_post_ref_t post = {
         .community = BOARD, .bbs_dir = DIRPATH, .bbs_header = &fh,
     };
     char path[PATHLEN];
 
     memset(&fh, 0, sizeof(fh));
-    strlcpy(fh.filename, "M.801.A.AAA", sizeof(fh.filename));
-    fh.filemode = FILE_HIDE;
+    strlcpy(fh.bbs_post_file, "M.801.A.AAA", sizeof(fh.bbs_post_file));
+    fh.bbs_modes = FILE_HIDE;
     reply("RENDER_FILE", "OK");
     forget();
     EXPECT_OK(bof_bbs_get_post_file(&post, path, sizeof(path)));
@@ -1682,7 +1685,7 @@ test_locked_file(void)
 static void
 test_modes_first(void)
 {
-    fileheader_t fh = make_post("M.550.A.AAA"), updated, rec;
+    bof_post_t fh = make_post("M.550.A.AAA"), updated, rec;
     int i = find_record("M.550.A.AAA", NULL);
     bof_post_response_t res = { .bbs_header = &updated };
     bof_actor_t mod = { .name = "boss", .bbs_local_user = 7 };
@@ -1699,7 +1702,7 @@ test_modes_first(void)
     EXPECT_INT(bof_feature_post(&mod, &req, &res),
                BOF_ERR_COULDNT_UPDATE_POST);
     find_record("M.550.A.AAA", &rec);
-    EXPECT_INT(rec.filemode & FILE_BOTTOM, 0);
+    EXPECT_INT(rec.bbs_modes & FILE_BOTTOM, 0);
     reply("SET_META_FILE", "OK");
     forget();
     EXPECT_OK(bof_feature_post(&mod, &req, &res));
@@ -1707,8 +1710,8 @@ test_modes_first(void)
              FILE_BOTTOM | FILE_MARKED);
     EXPECT(received(want));
     find_record("M.550.A.AAA", &rec);
-    EXPECT(rec.filemode & FILE_BOTTOM);
-    EXPECT(updated.filemode & FILE_BOTTOM);
+    EXPECT(rec.bbs_modes & FILE_BOTTOM);
+    EXPECT(updated.bbs_modes & FILE_BOTTOM);
 
     // The money of an edit, too.
     int32_t money = 30;
@@ -1717,18 +1720,18 @@ test_modes_first(void)
     reply("SET_META_FILE", "ERR down");
     EXPECT_INT(bof_edit_post(&mod, &ed, &res), BOF_ERR_COULDNT_UPDATE_POST);
     find_record("M.550.A.AAA", &rec);
-    EXPECT_INT(rec.money, 0);
+    EXPECT_INT(rec.bbs_money, 0);
     reply("SET_META_FILE", "OK");
     EXPECT_OK(bof_edit_post(&mod, &ed, &res));
     find_record("M.550.A.AAA", &rec);
-    EXPECT_INT(rec.money, 30);
+    EXPECT_INT(rec.bbs_money, 30);
 }
 
 // The versions from before nest.svc (the time capsule) come first.
 static void
 test_merged_revisions(void)
 {
-    fileheader_t fh = make_post("M.560.A.AAA");
+    bof_post_t fh = make_post("M.560.A.AAA");
     bof_post_ref_t post = {
         .community = BOARD, .bbs_dir = DIRPATH, .bbs_index = 1,
         .bbs_header = &fh,
@@ -1740,8 +1743,9 @@ test_merged_revisions(void)
     int revs = 0;
 
     // A version from before nest.svc.
-    timecapsule_archive_new_revision(BDIR "/M.560.A.AAA", &fh, sizeof(fh),
-                                     NULL, 0);
+    fileheader_t stored = stored_record(&fh);
+    timecapsule_archive_new_revision(BDIR "/M.560.A.AAA", &stored,
+                                     sizeof(stored), NULL, 0);
     reply("GET_POST_REVISIONS_FILE",
           "OK 2\n3\t1700000000\talice\n5\t1700000100\tbob");
     EXPECT_OK(bof_bbs_get_post_revisions(&post, &revs));
@@ -1772,7 +1776,7 @@ test_merged_revisions(void)
 static void
 test_reset_and_mask(void)
 {
-    fileheader_t fh = make_post("M.570.A.AAA"), updated, rec;
+    bof_post_t fh = make_post("M.570.A.AAA"), updated, rec;
     int i = find_record("M.570.A.AAA", NULL);
     bof_post_ref_t post = {
         .community = BOARD, .bbs_dir = DIRPATH, .bbs_index = i,
@@ -1792,8 +1796,8 @@ test_reset_and_mask(void)
     EXPECT_OK(bof_bbs_reset_post_score(&mod, &rs, &res));
     EXPECT(received("RESET_POST_SCORE_FILE " BOARD " M.570.A.AAA"));
     EXPECT(received("EDIT_POST_FILE " BOARD " M.570.A.AAA boss 9223372036854775815 1700000500 "));
-    EXPECT_INT(updated.upvote, 0);
-    EXPECT_INT(updated.downvote, 0);
+    EXPECT_INT(updated.upvotes, 0);
+    EXPECT_INT(updated.downvotes, 0);
     // The cache does not get the note (nest.svc writes the article).
     EXPECT_STR(slurp(BDIR "/M.570.A.AAA"), "the content of M.570.A.AAA\n");
 
@@ -1889,7 +1893,7 @@ test_modlog_in_nest(void)
                BOF_ERR_COULDNT_UPDATE_COMMUNITY);
 
     // bof tells the kind and the post of an action on a post.
-    fileheader_t fh = make_post("M.580.A.AAA"), updated;
+    bof_post_t fh = make_post("M.580.A.AAA"), updated;
     bof_post_ref_t post = {
         .community = BOARD, .bbs_dir = DIRPATH,
         .bbs_index = find_record("M.580.A.AAA", NULL), .bbs_header = &fh,
@@ -1963,7 +1967,7 @@ test_get_modlog_in_nest(void)
 static void
 test_reports_in_nest(void)
 {
-    fileheader_t fh = make_post("M.590.A.AAA");
+    bof_post_t fh = make_post("M.590.A.AAA");
     bof_post_ref_t post = {
         .community = BOARD, .bbs_dir = DIRPATH, .bbs_header = &fh,
     };
@@ -2056,7 +2060,7 @@ test_reports_in_nest(void)
     EXPECT_INT(n, 3);
 
     // Hiding the post resolves its reports.
-    fileheader_t updated;
+    bof_post_t updated;
     bof_post_response_t res = { .bbs_header = &updated };
     reply("HIDE_POST_FILE", "OK");
     reply("RENDER_FILE", "OK");
@@ -2070,7 +2074,7 @@ test_reports_in_nest(void)
     EXPECT_OK(bof_bbs_hide_post(&mod, &hide, &res));
     // The moderator is the editor of the revision nest.svc keeps.
     EXPECT(received("HIDE_POST_FILE " BOARD " M.590.A.AAA 1 boss "));
-    EXPECT(updated.filemode & FILE_HIDE);
+    EXPECT(updated.bbs_modes & FILE_HIDE);
     EXPECT(received("BBS_RESOLVE_ITEM_REPORTS " BOARD " M.590.A.AAA 0 1 boss"));
 }
 

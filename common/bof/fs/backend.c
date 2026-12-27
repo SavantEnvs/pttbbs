@@ -76,6 +76,8 @@ const bof_community_ops_t bof_community_files = {
     .remove_community_links = bof_fs_remove_community_links,
 };
 
+// The records of the lists, for the backend of nest.svc.
+
 static int
 open_list(const char *dir)
 {
@@ -83,36 +85,137 @@ open_list(const char *dir)
 }
 
 static int
-read_record(const char *dir, int index, fileheader_t *fh)
+next_record(int fd, bof_post_t *post)
 {
-    return get_fileheader(dir, fh, index);
+    fileheader_t fh;
+
+    if (read(fd, &fh, sizeof(fh)) != (ssize_t)sizeof(fh))
+        return 0;
+    bof_post_import_stored(post, &fh);
+    return 1;
 }
 
 static int
-replace_record(const char *dir, const fileheader_t *from,
-               const fileheader_t *to, int index)
+read_record(const char *dir, int index, bof_post_t *post)
 {
-    return substitute_fileheader(dir, from, to, index);
+    return bof_host_read_posts(dir, post, index, 1, NULL);
+}
+
+typedef struct {
+    void (*change)(bof_post_t *post, const void *ctx);
+    const void *ctx;
+    bof_post_t *out;
+} change_t;
+
+static void
+change_stored(fileheader_t *fh, const void *vctx)
+{
+    const change_t *c = vctx;
+    bof_post_t post;
+
+    c->change(bof_post_import_stored(&post, fh), c->ctx);
+    bof_post_export_stored(fh, &post);
+    if (c->out)
+        bof_post_import_stored(c->out, fh);
 }
 
 static int
-drop_record(const char *dir, const fileheader_t *fh, int index)
+update_record(const char *dir, int index, const char *file,
+              void (*change)(bof_post_t *post, const void *ctx),
+              const void *ctx, bof_post_t *out)
 {
-    return delete_fileheader(dir, fh, index);
+    change_t c = { change, ctx, out };
+
+    return bof_files_update_record(dir, index, file, change_stored, &c, NULL);
+}
+
+static void
+become(bof_post_t *post, const void *ctx)
+{
+    *post = *(const bof_post_t *)ctx;
+}
+
+static int
+replace_record(const char *dir, const bof_post_t *from, const bof_post_t *to,
+               int index)
+{
+    return update_record(dir, index, from->bbs_post_file, become, to, NULL);
+}
+
+static int
+drop_record(const char *dir, const bof_post_t *post, int index)
+{
+    fileheader_t fh;
+
+    return record_of(post, &fh) ? delete_fileheader(dir, &fh, index) : -1;
+}
+
+static int
+tombstone(const char *dir, int index, const bof_post_t *post,
+          const char *title, const char *deleter)
+{
+    fileheader_t fh;
+
+    return record_of(post, &fh) ?
+        bof_files_tombstone(dir, index, &fh, title, deleter) : -1;
+}
+
+static int
+put_back_record(const char *dir, const bof_post_t *post)
+{
+    fileheader_t fh;
+
+    return record_of(post, &fh) ? bof_files_put_back_record(dir, &fh) : -1;
+}
+
+typedef struct {
+    int (*selected)(const bof_post_t *post, int index, void *ctx);
+    void (*removed)(const bof_post_t *post, void *ctx);
+    void *ctx;
+} prune_t;
+
+static int
+prune_selected(const fileheader_t *fh, int index, void *vctx)
+{
+    const prune_t *p = vctx;
+
+    return p->selected(BOF_POST(fh), index, p->ctx);
+}
+
+static void
+prune_removed(const fileheader_t *fh, void *vctx)
+{
+    const prune_t *p = vctx;
+
+    p->removed(BOF_POST(fh), p->ctx);
+}
+
+int
+bof_fs_prune(const char *dir, uint16_t keep_modes, int keep_records,
+             int durable,
+             int (*selected)(const bof_post_t *post, int index, void *ctx),
+             void (*removed)(const bof_post_t *post, void *ctx),
+             void *ctx, const char *deleter)
+{
+    prune_t p = { selected, removed, ctx };
+
+    return bof_files_prune(dir, keep_modes, keep_records, durable,
+                           prune_selected, removed ? prune_removed : NULL, &p,
+                           deleter);
 }
 
 static const bof_files_ops_t files_ops = {
     .community = &bof_community_files,
     .open_list = open_list,
-    .next_record = read_fileheader,
+    .next_record = next_record,
     .read_record = read_record,
-    .find_record = search_dir_by_filename,
-    .update_record = bof_files_update_record,
+    .find_record = bof_host_find_post,
+    .update_record = update_record,
     .replace_record = replace_record,
     .drop_record = drop_record,
-    .tombstone = bof_files_tombstone,
-    .prune = bof_files_prune,
-    .put_back_record = bof_files_put_back_record,
+    .tombstone = tombstone,
+    .prune = bof_fs_prune,
+    .put_back_record = put_back_record,
     .hide_record = bof_fs_bbs_hide_record,
     .name_post = bof_bbs_name_post,
     .append_modlog = bof_fs_append_modlog,

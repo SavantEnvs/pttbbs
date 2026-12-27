@@ -42,17 +42,18 @@ func TestCClient(t *testing.T) {
 		t.Fatalf("put then get %q", got)
 	}
 
-	// A title longer than fileheader_t is cut as mbbsd shows it, and kept
-	// whole when mbbsd sets another field.
+	// A title longer than fileheader_t is given whole, and kept whole when
+	// mbbsd, which cuts it, sets another field.
 	long := strings.Repeat("長", 40)
 	if _, err := st.SetHeader(storage.Ref{Root: "board:Test", Index: -1, Name: "M.1.A"},
 		func(m *storage.Meta) error { m.Title = long; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	es, err := cgem.List("board:Test")
-	if err != nil || len(es) != 1 || len(es[0].Title) != 64 {
+	if err != nil || len(es) != 1 || len(es[0].Title) != 80 {
 		t.Fatalf("list %+v %v", es, err)
 	}
+	es[0].Title = es[0].Title[:64]
 	es[0].Filemode = storage.FileHide
 	if _, err := cgem.SetHeader("board:Test", es[0]); err != nil {
 		t.Fatal(err)

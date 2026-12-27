@@ -239,18 +239,18 @@ bof_modlog_add_audit(bof_modlog_t *m, const char *label, const char *fmt, ...)
 }
 
 void
-bof_modlog_format_post(char *buf, size_t sz, const fileheader_t *fh)
+bof_modlog_format_post(char *buf, size_t sz, const bof_post_t *fh)
 {
-    const char *date = fh->date;
+    const char *date = fh->bbs_date;
 
     while (*date == ' ')
         date++;
-    snprintf(buf, sz, "%.5s %s %s", date, fh->owner, fh->title);
+    snprintf(buf, sz, "%.5s %s %s", date, fh->creator_name, fh->name);
     modlog_strip(buf);
 }
 
 void
-bof_modlog_add_post(bof_modlog_t *m, const fileheader_t *fh)
+bof_modlog_add_post(bof_modlog_t *m, const bof_post_t *fh)
 {
     char post[ANSILINELEN];
 

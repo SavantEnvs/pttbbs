@@ -132,6 +132,9 @@ static inline int time4_add_sec(time4_t base, uint64_t seconds, time4_t *out) {
     return 0;
 }
 
+/* The date of a post as lists show it, "MM/DD" (spaces if t is not known). */
+void bof_format_post_date(char *buf, size_t sz, int64_t t);
+
 /* Times (datetime.c). Those as text are in a buffer that the next call
  * uses again. */
 const char *Cdate(time_t clock);

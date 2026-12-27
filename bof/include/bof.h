@@ -842,7 +842,7 @@ bof_error_t bof_bbs_remove_community_links(const bof_actor_t *actor,
  * The rules of the BBS (who may do what)
  * ------------------------------------------------------------------------ */
 
-struct fileheader_t;
+typedef struct bof_post_t bof_post_t;
 
 /* BBS: which rule of the BBS keeps a person from doing something, so that
  * the UI can say why in its own words; the calls return the Lemmy error as
@@ -933,7 +933,7 @@ bof_error_t bof_bbs_can_post(const bof_person_t *person,
  * bof_bbs_can_post(), and locked. */
 bof_error_t bof_bbs_can_comment(const bof_person_t *person,
                                 const bof_community_t *community,
-                                const struct fileheader_t *post,
+                                const bof_post_t *post,
                                 bof_bbs_rule_t *rule);
 
 /* BBS: until when person is muted in community, or 0 if not. */
@@ -962,7 +962,29 @@ bof_error_t bof_ban_from_community(const bof_actor_t *actor,
  * Posts
  * ------------------------------------------------------------------------ */
 
-struct fileheader_t;
+/* A post (or a mail) as its list has it: Lemmy's post and its counts, with
+ * what the BBS keeps beyond them. Texts are in the encoding of the program.
+ * Lists are arrays of it by the caller; no pointers in it. */
+#define BOF_POST_NAME_SIZE 128
+#define BOF_POST_CREATOR_SIZE 32
+struct bof_post_t {
+    char name[BOF_POST_NAME_SIZE];             /* Lemmy's name: the title */
+    char creator_name[BOF_POST_CREATOR_SIZE];  /* as shown, "-" if deleted */
+    char bbs_post_file[BOF_POST_FILE_MAX];     /* "" if not named yet */
+    char bbs_date[8];                          /* as listed, "MM/DD" */
+    int64_t updated_at;        /* when its content last changed; 0: unknown */
+    int32_t upvotes, downvotes;
+    int32_t comments;
+    int32_t bbs_money;         /* what its author got for it */
+    uint16_t bbs_modes;        /* FILE_* */
+};
+
+/* Its score, as Lemmy's post_aggregates.score. */
+static inline int
+bof_post_score(const bof_post_t *post)
+{
+    return post->upvotes - post->downvotes;
+}
 
 /* Room for the paths bof gives back. */
 #define BOF_PATH_MAX 256
@@ -975,7 +997,7 @@ typedef struct bof_post_ref_t {
     const char *community;                  /* board name */
     const char *bbs_dir;                    /* the list (.DIR) */
     int bbs_index;                          /* 1-based position in bbs_dir */
-    const struct fileheader_t *bbs_header;  /* the record there */
+    const bof_post_t *bbs_header;  /* the record there */
 } bof_post_ref_t;
 
 /* Lemmy's post.id: a global serial (int32, never used again), as nest.svc
@@ -1042,7 +1064,7 @@ bof_error_t bof_bbs_get_post_key(bof_post_id_t id, bof_post_key_t *key);
 typedef struct bof_found_post_t {
     char bbs_dir[BOF_PATH_MAX];
     int bbs_index;
-    struct fileheader_t *bbs_header;
+    bof_post_t *bbs_header;
 } bof_found_post_t;
 
 bof_error_t bof_bbs_find_post(const bof_post_key_t *key,
@@ -1083,7 +1105,7 @@ bof_error_t bof_bbs_render_markdown(const char *mb_text, char **out_mb);
 /* Lemmy's Post::is_post_creator: whether person wrote the post fh, and not an
  * older account of the same name. An anonymous post is its author's. */
 int bof_bbs_is_post_creator(const bof_person_t *person,
-                            const struct fileheader_t *fh);
+                            const bof_post_t *fh);
 
 /* BBS: what of title person may use in community: without the prefix of
  * announcements, unless they run it. It points into title; "" if nothing is
@@ -1095,11 +1117,11 @@ const char *bof_bbs_allowed_title(const bof_person_t *person,
 /* BBS: the money the author got for the post fh, to take back when it goes;
  * 0 if none, or if community gives none. */
 int bof_bbs_post_earnings(const bof_community_t *community,
-                          const struct fileheader_t *fh);
+                          const bof_post_t *fh);
 
 /* BBS: the title that a post removed by a moderator leaves in its place, with
  * its author (unless anonymous) and the reason (may be ""). */
-void bof_bbs_removed_post_title(const struct fileheader_t *fh,
+void bof_bbs_removed_post_title(const bof_post_t *fh,
                                 const char *reason, char *buf, size_t sz);
 
 /* Lemmy's DeletePost: the creator deletes the post. For an actor with a
@@ -1172,7 +1194,7 @@ typedef struct bof_create_post_t {
     const char *name;                       /* full title; overrides bbs_header->title */
     /* Its record: the title (Lemmy's name), author, modes, money; the file
      * name (or "" for bof to name it) and date. */
-    const struct fileheader_t *bbs_header;
+    const bof_post_t *bbs_header;
     const char *bbs_content_path;
     const char *body;
     const char *bbs_nickname;  /* of the author, for the header of body */
@@ -1205,7 +1227,7 @@ typedef struct bof_create_post_t {
  * PTT callers keep the record of the post they show). */
 typedef struct bof_post_response_t {
     /* If not NULL, gets the updated record of the post. */
-    struct fileheader_t *bbs_header;
+    bof_post_t *bbs_header;
     /* EditPost with a body: whether the body was saved (it may be, while
      * the record could not be changed). */
     int bbs_body_saved;
@@ -1220,7 +1242,7 @@ bof_error_t bof_create_post(const bof_actor_t *actor,
  * new, and BN_UNANONYMOUS with who it is by. */
 void bof_bbs_list_new_post(const bof_actor_t *actor,
                            const bof_create_post_t *req,
-                           const struct fileheader_t *listed);
+                           const bof_post_t *listed);
 
 /* Removes many posts of a board at once, e.g. those tagged in the UI.
  * Lemmy and Reddit have none; this is Discourse's bulk delete of posts
@@ -1235,8 +1257,8 @@ void bof_bbs_list_new_post(const bof_actor_t *actor,
 typedef struct bof_remove_posts_t {
     const char *community;
     const char *bbs_dir;
-    int (*bbs_selected)(const struct fileheader_t *fh, int index, void *ctx);
-    void (*bbs_removed)(const struct fileheader_t *fh, void *ctx);
+    int (*bbs_selected)(const bof_post_t *fh, int index, void *ctx);
+    void (*bbs_removed)(const bof_post_t *fh, void *ctx);
     void *bbs_ctx;
     uint16_t bbs_keep_modes;
     int bbs_keep_record;
@@ -1258,7 +1280,7 @@ bof_error_t bof_remove_posts(const bof_actor_t *actor,
 typedef struct bof_purge_posts_t {
     const char *community;
     const char *bbs_dir;
-    int (*bbs_selected)(const struct fileheader_t *fh, int index, void *ctx);
+    int (*bbs_selected)(const bof_post_t *fh, int index, void *ctx);
     void *bbs_ctx;
     const char *reason;     /* may be NULL */
     /* BBS: also hidden posts, which are otherwise never selected. */
@@ -1279,7 +1301,7 @@ typedef struct bof_create_post_like_t {
 
 typedef struct bof_post_like_response_t {
     /* If not NULL, gets the updated record of the post. */
-    struct fileheader_t *bbs_header;
+    bof_post_t *bbs_header;
     int bbs_upvote_delta;      /* how the upvotes of the post changed */
     int bbs_downvote_delta;    /* and its downvotes */
 } bof_post_like_response_t;
@@ -1449,7 +1471,7 @@ typedef struct bof_bbs_list_archived_posts_t {
 } bof_bbs_list_archived_posts_t;
 
 typedef struct bof_bbs_list_archived_posts_response_t {
-    struct fileheader_t *posts;     /* by the caller, room for limit */
+    bof_post_t *posts;     /* by the caller, room for limit */
     int count;
     int bbs_total;
 } bof_bbs_list_archived_posts_response_t;
@@ -1462,7 +1484,7 @@ bof_error_t bof_bbs_list_archived_posts(
  * address, which comes from the name, in its content): its file name and
  * date into fh, the rest of fh kept. The name is taken until
  * bof_create_post() uses it. Errors: couldnt_find_community. */
-bof_error_t bof_bbs_name_post(const char *community, struct fileheader_t *fh);
+bof_error_t bof_bbs_name_post(const char *community, bof_post_t *fh);
 
 /* BBS: the header a post of the BBS starts with, as its editor writes it:
  * the lines of its author (with nickname) and board (none if community is
@@ -1497,7 +1519,7 @@ int bof_bbs_format_post_origin(char *buf, size_t sz, const char *from);
 typedef struct bof_bbs_restore_post_t {
     const char *community;
     const char *bbs_dir;
-    const struct fileheader_t *bbs_archived;  /* its record in the archive */
+    const bof_post_t *bbs_archived;  /* its record in the archive */
     const char *reason;                       /* may be NULL */
     const struct bof_modlog_t *bbs_modlog;    /* see bof_bbs_hide_post_t */
 } bof_bbs_restore_post_t;
@@ -1534,7 +1556,7 @@ typedef struct bof_edit_post_t {
     /* BBS, for sysops and the editor: NULL or 0 leaves them unchanged. */
     int64_t bbs_modified;      /* when the content was last changed (with a
                                 * body: 0 for when it is saved) */
-    const int32_t *bbs_money;  /* fileheader_t.multi */
+    const int32_t *bbs_money;
     /* BBS: do not keep the old body in the time capsule, for changes made
      * by the system that come often (a petition signed). Lemmy keeps no
      * revisions at all; Discourse (post_revisions) skips them for such
@@ -1589,7 +1611,7 @@ bof_error_t bof_bbs_hide_post(const bof_actor_t *actor,
                               bof_post_response_t *out);
 
 /* BBS: whether the record fh is of a hidden post (FILE_HIDE). */
-int bof_bbs_post_hidden(const struct fileheader_t *fh);
+int bof_bbs_post_hidden(const bof_post_t *fh);
 
 /* Lemmy's LockPost, for moderators: nobody replies to, comments on or votes on
  * a locked post, but it can be read. On the BBS that is a post marked and
@@ -1605,7 +1627,7 @@ typedef struct bof_lock_post_t {
 
 bof_error_t bof_lock_post(const bof_actor_t *actor, const bof_lock_post_t *req,
                           bof_post_response_t *out);
-int bof_bbs_post_locked(const struct fileheader_t *fh);
+int bof_bbs_post_locked(const bof_post_t *fh);
 
 /* Lemmy's FeaturePost, with feature_type Community: PTT's posts pinned to
  * the bottom of a board (FILE_BOTTOM; a pinned post is also marked). This
@@ -1665,7 +1687,7 @@ int bof_bbs_is_aggregate(const char *community);
 
 /* The board a copy in an aggregate board came from, by the end of its
  * title, into board (sz bytes). Returns 1 if found. */
-int bof_bbs_crosspost_origin(const struct fileheader_t *fh, char *board,
+int bof_bbs_crosspost_origin(const bof_post_t *fh, char *board,
                              size_t sz);
 
 /* PTT: removes the original of a post whose copy in an aggregate board was
@@ -1675,7 +1697,7 @@ int bof_bbs_crosspost_origin(const struct fileheader_t *fh, char *board,
 typedef struct bof_bbs_remove_crosspost_t {
     const char *community;                  /* the board with the copy */
     const char *bbs_dir;                    /* its list */
-    const struct fileheader_t *bbs_header;  /* the deleted post */
+    const bof_post_t *bbs_header;  /* the deleted post */
     int bbs_keep_record;    /* leave a tombstone, as in bof_remove_post_t */
     const char *reason;
 } bof_bbs_remove_crosspost_t;
@@ -1712,7 +1734,7 @@ typedef struct bof_create_comment_t {
 
 typedef struct bof_comment_response_t {
     /* If not NULL, gets the updated record of the post. */
-    struct fileheader_t *bbs_header;
+    bof_post_t *bbs_header;
     /* The size of the file after the comment (a token for live updates). */
     int64_t bbs_file_size;
     /* The floor of the comment, if the backend numbers them (0 if not),
@@ -1914,7 +1936,7 @@ typedef struct bof_get_posts_t {
 } bof_get_posts_t;
 
 typedef struct bof_get_posts_response_t {
-    struct fileheader_t *posts;  /* room for limit records, by the caller */
+    bof_post_t *posts;  /* room for limit records, by the caller */
     int count;                   /* how many were got */
     int bbs_total;               /* the posts in the list, not featured */
     /* Lemmy's PostView.read of each, for the person in session (see the
@@ -1940,7 +1962,7 @@ typedef struct bof_get_post_t {
 } bof_get_post_t;
 
 typedef struct bof_get_post_response_t {
-    struct fileheader_t *bbs_header;  /* gets the record, by the caller */
+    bof_post_t *bbs_header;  /* gets the record, by the caller */
     char bbs_path[BOF_PATH_MAX];      /* "" for a record without a file */
 } bof_get_post_response_t;
 
@@ -2262,8 +2284,8 @@ void bof_modlog_add_audit(bof_modlog_t *m, const char *label,
                           const char *fmt, ...) BOF_PRINTF(3, 4);
 /* A post as "date author title", as in the list; and as a field. */
 void bof_modlog_format_post(char *buf, size_t sz,
-                            const struct fileheader_t *fh);
-void bof_modlog_add_post(bof_modlog_t *m, const struct fileheader_t *fh);
+                            const bof_post_t *fh);
+void bof_modlog_add_post(bof_modlog_t *m, const bof_post_t *fh);
 
 /* What person, who moderates community, is shown as in its modlog. */
 const char *bof_bbs_mod_role(const bof_person_t *person,
@@ -2381,7 +2403,7 @@ typedef struct bof_private_message_t {
     char bbs_deleted_by[16];
     uint64_t bbs_bytes;
     char bbs_path[BOF_PATH_MAX];     /* its file (not of the trash) */
-    struct fileheader_t *bbs_header; /* by the caller (or NULL): the record */
+    bof_post_t *bbs_header; /* by the caller (or NULL): the record */
 } bof_private_message_t;
 
 /* Lemmy's CreatePrivateMessage. The content is content (content_len bytes),
@@ -2435,7 +2457,7 @@ bof_error_t bof_bbs_mark_all_private_messages_as_read(const bof_actor_t *actor,
 bof_error_t bof_bbs_set_private_message_modes(const bof_actor_t *actor,
                                               const bof_private_message_ref_t *pm,
                                               uint16_t set, uint16_t clear,
-                                              struct fileheader_t *bbs_header);
+                                              bof_post_t *bbs_header);
 
 /* Lemmy's DeletePrivateMessage: deleted 1 moves the mail to the trash, 0
  * puts it back (with the files: from the time capsule, as read, its other
@@ -2449,8 +2471,8 @@ bof_error_t bof_delete_private_message(const bof_actor_t *actor,
  * of each. Returns the number deleted in *deleted. */
 bof_error_t bof_bbs_delete_private_messages(
     const bof_actor_t *actor, const char *mailbox, uint16_t bbs_keep_modes,
-    int (*bbs_selected)(const struct fileheader_t *fh, int index, void *ctx),
-    void (*bbs_removed)(const struct fileheader_t *fh, void *ctx), void *ctx,
+    int (*bbs_selected)(const bof_post_t *fh, int index, void *ctx),
+    void (*bbs_removed)(const bof_post_t *fh, void *ctx), void *ctx,
     int *deleted);
 
 /* Lemmy's GetPrivateMessages of a mailbox (bbs_trash: of its trash), from

@@ -283,7 +283,7 @@ int main(int argc, char *argv[]){
         STRLCPY(fhdr.owner, REPORT_AUTHOR);
         bof_actor_t sys = { .name = REPORT_AUTHOR };
         bof_create_post_t req = {
-            .community = target, .bbs_dir = output_dir, .bbs_header = &fhdr,
+            .community = target, .bbs_dir = output_dir, .bbs_header = BOF_POST(&fhdr),
         };
         if (bof_create_post(&sys, &req, NULL) != BOF_OK) {
             // Not a post (e.g. nest.svc failed): the file goes.

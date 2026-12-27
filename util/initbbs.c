@@ -206,7 +206,7 @@ static int initGem(void) {
 	{ "NEWS", "¡» <·s»D> °ÊºA¬ÝªO" },
     };
     char root[GEM_ROOT_SIZE];
-    fileheader_t f;
+    bof_post_t f;
 
     if (startGem() < 0)
 	return -1;
@@ -219,11 +219,11 @@ static int initGem(void) {
     }
 
     memset(&f, 0, sizeof(f));
-    STRLCPY(f.owner, "[SYSOP]");
-    fhdr_set_date(&f, (time4_t)time(NULL));
+    STRLCPY(f.creator_name, "[SYSOP]");
+    bof_format_post_date(f.bbs_date, sizeof(f.bbs_date), time(NULL));
     for (size_t i = 0; i < ARRAY_SIZE(note); i++) {
-	STRLCPY(f.filename, note[i].name);
-	STRLCPY(f.title, note[i].title);
+	STRLCPY(f.bbs_post_file, note[i].name);
+	STRLCPY(f.name, note[i].title);
 	if (gem_add(GEM_KIND_DIR, "board:Note", "", -1, &f, NULL, 0, NULL) < 0 &&
 	    !gem_last_error_is(GEM_ERR_EXISTS))
 	    goto fail;

@@ -47,8 +47,8 @@ func TestCClient(t *testing.T) {
 	}
 }
 
-// A title mailbox.svc keeps whole that Big5 cannot say is cut as mbbsd
-// shows it, and a mark keeps it whole.
+// A title that is longer than fileheader_t and that Big5 cannot say whole:
+// mbbsd cuts it, and a mark keeps it whole.
 func TestCClientKeepsWhole(t *testing.T) {
 	e := newBoxEnv(t)
 	cmailbox.SetSocket(e.s.cfg.Socket)
@@ -61,10 +61,10 @@ func TestCClientKeepsWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	es, err := cmailbox.List("Tester", false)
-	if err != nil || len(es) != 1 || len(es[0].Title) != 64 {
+	if err != nil || len(es) != 1 || len(es[0].Title) != 81 {
 		t.Fatalf("list: %+v %v", es, err)
 	}
-	if _, err := cmailbox.Edit("Tester", m.File, es[0].Owner, es[0].Title, store.FileMarked, 0, nil); err != nil {
+	if _, err := cmailbox.Edit("Tester", m.File, es[0].Owner, es[0].Title[:64], store.FileMarked, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	if k, _ := e.s.cfg.Store.Find("Tester", m.File); k == nil || k.Title != long+"\U0001F600" || !k.Marked {

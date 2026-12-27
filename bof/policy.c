@@ -204,7 +204,7 @@ bof_bbs_can_post(const bof_person_t *p, const bof_community_t *c,
 
 bof_error_t
 bof_bbs_can_comment(const bof_person_t *p, const bof_community_t *c,
-                    const fileheader_t *post, bof_bbs_rule_t *rule)
+                    const bof_post_t *post, bof_bbs_rule_t *rule)
 {
     bof_error_t err;
 
@@ -224,7 +224,7 @@ bof_bbs_can_comment(const bof_person_t *p, const bof_community_t *c,
         return deny(rule, BOF_BBS_RULE_NO_COMMENTS, BOF_ERR_BBS_NOT_ALLOWED);
     if ((err = bof_bbs_post_permission(p, c, rule)) != BOF_OK)
         return err;
-    if (post->filename[0] == '.' || post->owner[0] == '-')
+    if (post->bbs_post_file[0] == '.' || post->creator_name[0] == '-')
         return deny(rule, BOF_BBS_RULE_DELETED, BOF_ERR_COULDNT_FIND_POST);
     return bof_bbs_post_restriction(p, c, rule);
 }
@@ -249,11 +249,11 @@ bof_bbs_allowed_title(const bof_person_t *p, const bof_community_t *c,
 }
 
 int
-bof_bbs_post_earnings(const bof_community_t *c, const fileheader_t *fh)
+bof_bbs_post_earnings(const bof_community_t *c, const bof_post_t *fh)
 {
-    int money = fh->money;
+    int money = fh->bbs_money;
 
-    if ((c->bbs_attr & BRD_NOCREDIT) || (fh->filemode & INVALIDMONEY_MODES) ||
+    if ((c->bbs_attr & BRD_NOCREDIT) || (fh->bbs_modes & INVALIDMONEY_MODES) ||
         strcmp(c->name, BN_TEST) == 0 || strcmp(c->name, BN_ALLPOST) == 0 ||
         strcasecmp(c->name, BN_SYSOP) == 0 ||
         money < 0 || money > VALID_POST_MONEY)
@@ -262,12 +262,12 @@ bof_bbs_post_earnings(const bof_community_t *c, const fileheader_t *fh)
 }
 
 void
-bof_bbs_removed_post_title(const fileheader_t *fh, const char *reason,
+bof_bbs_removed_post_title(const bof_post_t *fh, const char *reason,
                            char *buf, size_t sz)
 {
     // As set_safedel_fhdr() makes it: b_quick_acl() of mbbsd takes the
     // author from it.
-    snprintf(buf, sz, "%s <%s>%s%s", bof_str_removed_title, fh->owner,
+    snprintf(buf, sz, "%s <%s>%s%s", bof_str_removed_title, fh->creator_name,
              *reason ? ": " : "", reason);
     mbs_safe_trim(buf);
 }

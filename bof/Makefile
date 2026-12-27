@@ -27,7 +27,7 @@ FILES_LIB:=	$(SRCROOT)/common/bof/libbof_files$(LIBSUFFIX).a
 TESTS:=	tests/test_bof tests/test_post tests/test_modlog tests/test_readmarks \
 		tests/test_storage tests/test_people tests/test_gateway \
 		tests/test_nest tests/test_community tests/test_mail \
-		tests/test_util
+		tests/test_util tests/test_convert
 # The tests of the UTF-8 build (make test-utf8) are apart.
 ifeq ($(BUILD_UTF8),1)
 TESTS:=	$(addsuffix -utf8,$(TESTS))
@@ -60,7 +60,7 @@ $(FILES_LIB): files-lib ;
 # With the files backend in it, so that gateways link one library.
 $(GATEWAY_LIB): $(OBJS) $(OBJDIR)/gateway.o $(OBJDIR)/gateway_var.o $(FILES_LIB)
 	rm -f $@
-	$(AR) rcs $@ $(filter %.o,$^) $(SRCROOT)/common/bof/$(OBJDIR)/*/*.o
+	$(AR) rcs $@ $(filter %.o,$^) $(addprefix $(SRCROOT)/common/bof/$(OBJDIR)/,*.o */*.o)
 
 # The globals of the BBS (SHM, ...), as util has them.
 $(OBJDIR)/gateway_var.o $(OBJDIR)/tests/var.o: $(SRCROOT)/mbbsd/var.c $(SRCROOT)/include/var.h

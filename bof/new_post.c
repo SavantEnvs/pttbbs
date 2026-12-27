@@ -54,10 +54,10 @@ copy_title(const char *title, const char *board, char *buf, size_t sz)
 
 static void
 copy_to(const char *board, const char *owner, const bof_actor_t *actor,
-        const bof_create_post_t *req, const fileheader_t *listed)
+        const bof_create_post_t *req, const bof_post_t *listed)
 {
     int bid = getbnum(board);
-    fileheader_t fh = *listed;
+    bof_post_t fh = *listed;
     char dir[PATHLEN], title[STRLEN * 3];
     bof_create_post_t copy = *req;
     bof_actor_t site = *actor;
@@ -65,16 +65,16 @@ copy_to(const char *board, const char *owner, const bof_actor_t *actor,
     if (bid <= 0 || bid > MAX_BOARD)
         return;
     // What multi has then is not money, e.g. the author of an anonymous post.
-    if (listed->filemode & INVALIDMONEY_MODES)
-        fh.money = 0;
+    if (listed->bbs_modes & INVALIDMONEY_MODES)
+        fh.bbs_money = 0;
     if (owner)
-        strlcpy(fh.owner, owner, sizeof(fh.owner));
-    fh.filemode = FILE_LOCAL;
-    fh.modified = time_to_time4(time(NULL));
-    copy_title(req->name && *req->name ? req->name : listed->title,
+        strlcpy(fh.creator_name, owner, sizeof(fh.creator_name));
+    fh.bbs_modes = FILE_LOCAL;
+    fh.updated_at = time(NULL);
+    copy_title(req->name && *req->name ? req->name : listed->name,
                req->community, title, sizeof(title));
-    strlcpy(fh.title, title, sizeof(fh.title));
-    mbs_safe_trim(fh.title);
+    strlcpy(fh.name, title, sizeof(fh.name));
+    mbs_safe_trim(fh.name);
     setbfile(dir, board, FN_DIR);
     copy.community = board;
     copy.bbs_dir = dir;
@@ -97,7 +97,7 @@ copy_to(const char *board, const char *owner, const bof_actor_t *actor,
 
 void
 bof_bbs_list_new_post(const bof_actor_t *actor, const bof_create_post_t *req,
-                      const fileheader_t *listed)
+                      const bof_post_t *listed)
 {
     int bid = getbnum(req->community);
     bof_person_t p;

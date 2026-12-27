@@ -571,7 +571,7 @@ static int
 rdmk_list_dir(uint32_t bid, rdmk_time_t lo, rdmk_time_t *out, int max,
               rdmk_time_t *verified)
 {
-    fileheader_t fh[128];
+    bof_post_t fh[128];
     char path[PATHLEN];
     const boardheader_t *bh;
     int id, n = 0, scanned = 0, below = 0;
@@ -582,11 +582,10 @@ rdmk_list_dir(uint32_t bid, rdmk_time_t lo, rdmk_time_t *out, int max,
         !(bh = getbcache(bid))->brdname[0])
         return -1;
     setbfile(path, bh->brdname, FN_DIR);
-    id = get_num_records(path, sizeof(fileheader_t));
+    id = bof_host_count_posts(path);
     while (id >= 1 && scanned < RDMK_JOIN_SCAN && below < 16) {
         int first = id - 127 > 1 ? id - 127 : 1;
-        int got = get_records(path, fh, sizeof(fileheader_t), first,
-                              id - first + 1);
+        int got = bof_host_read_posts(path, fh, first, id - first + 1, NULL);
         if (got <= 0) {
             id = 1;  // not 0: nothing verified below
             break;
@@ -594,10 +593,10 @@ rdmk_list_dir(uint32_t bid, rdmk_time_t lo, rdmk_time_t *out, int max,
         for (int i = got - 1; i >= 0 && below < 16; i--) {
             rdmk_time_t t;
             scanned++;
-            if (fh[i].filemode & FILE_BOTTOM)
+            if (fh[i].bbs_modes & FILE_BOTTOM)
                 continue;
             // Deleted posts (no M.* name) are not to be read.
-            if (!(t = (rdmk_time_t)get_fhdr_stamp_ts(fh[i].filename)))
+            if (!(t = (rdmk_time_t)get_fhdr_stamp_ts(fh[i].bbs_post_file)))
                 continue;
             if (t < lo) {
                 below++;
@@ -1259,7 +1258,7 @@ bof_mark_post_as_read(const bof_mark_post_as_read_t *req)
                      req->read);
     for (int i = 0; i < req->npost_ids; i++) {
         bof_post_key_t key;
-        fileheader_t fh = { 0 };
+        bof_post_t fh = { 0 };
         bof_found_post_t found = { .bbs_header = &fh };
         int bid;
 
@@ -1273,8 +1272,7 @@ bof_mark_post_as_read(const bof_mark_post_as_read_t *req)
         if (req->read && (err = bof_bbs_find_post(&key, &found)) != BOF_OK)
             break;
         rdmk_mark_at(bid, key.bbs_post_file,
-                     fh.modified ? (int64_t)time4_to_time(fh.modified) : 0,
-                     req->read);
+                     fh.updated_at, req->read);
     }
     if (was && rdmk_curr != was)
         bof_bbs_read_marks_enter(was);

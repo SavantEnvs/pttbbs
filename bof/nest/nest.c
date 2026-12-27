@@ -209,7 +209,7 @@ uid(const bof_actor_t *actor)
 }
 
 static const char *
-editor_name(const bof_actor_t *actor, const fileheader_t *fh GCC_UNUSED)
+editor_name(const bof_actor_t *actor, const bof_post_t *fh GCC_UNUSED)
 {
     return who(actor);
 }
@@ -224,14 +224,14 @@ from(const bof_actor_t *actor)
 static void
 post_path(char *path, const bof_post_ref_t *post)
 {
-    setdirpath(path, post->bbs_dir, post->bbs_header->filename);
+    setdirpath(path, post->bbs_dir, post->bbs_header->bbs_post_file);
 }
 
 static int
 valid(const bof_post_ref_t *post)
 {
     return post->community && post->bbs_dir && post->bbs_header &&
-        post->bbs_header->filename[0];
+        post->bbs_header->bbs_post_file[0];
 }
 
 // Has nest.svc render the article (the cache) of a post into its file.
@@ -248,7 +248,7 @@ render_post(const bof_post_ref_t *post)
     char path[PATHLEN];
 
     post_path(path, post);
-    return render(post->community, post->bbs_header->filename, path);
+    return render(post->community, post->bbs_header->bbs_post_file, path);
 }
 
 // Gets the body of a post (without comments) into path; *modified gets
@@ -262,7 +262,7 @@ fetch_body_as(const bof_post_ref_t *post, const char *path, int64_t *modified,
     long long m = 0;
 
     if (!svc_cmd(resp, sizeof(resp), "FETCH_POST_FILE %s %s %s -\n",
-                 post->community, post->bbs_header->filename, path))
+                 post->community, post->bbs_header->bbs_post_file, path))
         return 0;
     sscanf(resp, "OK %lld %*d %15s", &m, fmt);
     *modified = (int64_t)m;
@@ -284,7 +284,7 @@ static int
 send_body(const bof_actor_t *actor, const bof_post_ref_t *post,
           const char *path, int64_t modified)
 {
-    char hdr[512], *title = to_svc(post->bbs_header->title);
+    char hdr[512], *title = to_svc(post->bbs_header->name);
     char *body = file_to_svc(path);
     int ok;
 
@@ -294,7 +294,7 @@ send_body(const bof_actor_t *actor, const bof_post_ref_t *post,
         return 0;
     }
     snprintf(hdr, sizeof(hdr), "EDIT_POST_FILE %s %s %s %" PRIu64
-             " %" PRId64 " %zu %zu\n", post->community, post->bbs_header->filename,
+             " %" PRId64 " %zu %zu\n", post->community, post->bbs_header->bbs_post_file,
              who(actor), uid(actor), modified,
              strlen(title), strlen(body));
     ok = svc_ok(svc_call(hdr, title, strlen(title), body, strlen(body)),
@@ -306,25 +306,25 @@ send_body(const bof_actor_t *actor, const bof_post_ref_t *post,
 
 // Sends the filemode and money of a record (SET_META_FILE); 1 if OK.
 static int
-set_meta(const char *community, const fileheader_t *fh)
+set_meta(const char *community, const bof_post_t *fh)
 {
-    int money = (fh->filemode & FILE_PETITION) ? 0 : fh->money;
+    int money = (fh->bbs_modes & FILE_PETITION) ? 0 : fh->bbs_money;
     return svc_cmd(NULL, 0, "SET_META_FILE %s %.*s %d %d\n", community,
-                   (int)sizeof(fh->filename), fh->filename, fh->filemode,
+                   (int)sizeof(fh->bbs_post_file), fh->bbs_post_file, fh->bbs_modes,
                    money);
 }
 
 // The record of a post as the cache has it now (at its index, if it is
 // still there), or else as given.
-static fileheader_t
+static bof_post_t
 current_record(const bof_post_ref_t *post)
 {
-    fileheader_t fh = *post->bbs_header;
+    bof_post_t fh = *post->bbs_header;
 
     if (post->bbs_index > 0 && post->bbs_dir) {
-        fileheader_t cur;
+        bof_post_t cur;
         if (FILES->read_record(post->bbs_dir, post->bbs_index, &cur) > 0 &&
-            strcmp(cur.filename, fh.filename) == 0)
+            strcmp(cur.bbs_post_file, fh.bbs_post_file) == 0)
             fh = cur;
     }
     return fh;
@@ -350,30 +350,22 @@ struct record_update {
     int comments_delta;
 };
 
-static int16_t
-clamp_int16(int v)
-{
-    return v < INT16_MIN ? INT16_MIN : v > INT16_MAX ? INT16_MAX : v;
-}
-
 static void
-apply_update(fileheader_t *fh, const void *ctx)
+apply_update(bof_post_t *fh, const void *ctx)
 {
     const struct record_update *u = ctx;
-    int v;
 
     if (u->modified)
-        fh->modified = time_to_time4((time_t)u->modified);
-    // nest.svc keeps the whole counts; the score is shown capped.
-    fh->upvote = clamp_int16(fh->upvote + u->upvote_delta);
-    fh->downvote = clamp_int16(fh->downvote + u->downvote_delta);
-    v = (int)fh->comments + u->comments_delta;
-    fh->comments = v < 0 ? 0 : v > 65535 ? 65535 : v;
+        fh->updated_at = u->modified;
+    // nest.svc keeps the whole counts; the list, what it has room for.
+    fh->upvotes += u->upvote_delta;
+    fh->downvotes += u->downvote_delta;
+    fh->comments += u->comments_delta;
 }
 
 static int
 update_record(const bof_post_ref_t *post, int64_t modified, int upvote_delta,
-              int downvote_delta, int comments_delta, fileheader_t *out)
+              int downvote_delta, int comments_delta, bof_post_t *out)
 {
     struct record_update u = { modified, upvote_delta, downvote_delta,
                                comments_delta };
@@ -384,7 +376,7 @@ update_record(const bof_post_ref_t *post, int64_t modified, int upvote_delta,
         return 0;
     }
     return FILES->update_record(post->bbs_dir, post->bbs_index,
-                                   post->bbs_header->filename, apply_update,
+                                   post->bbs_header->bbs_post_file, apply_update,
                                    &u, out);
 }
 
@@ -410,12 +402,12 @@ static bof_error_t
 nest_create_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
                const bof_create_post_t *req, bof_post_response_t *out)
 {
-    fileheader_t named;
-    const fileheader_t *fh = &named;
+    bof_post_t named;
+    const bof_post_t *fh = &named;
     bof_create_post_t cache;
     char path[PATHLEN], tmp[PATHLEN] = "", hdr[2048];
     char sig[WRAPMARGIN * 3], sig_hex[2 * 3 * sizeof(sig) + 1];
-    char author_svc[sizeof(fh->owner) * 4];
+    char author_svc[sizeof(fh->creator_name) * 4];
     char *title, *body;
     const char *author, *sig_from = req->bbs_from;
     uint64_t author_uid;
@@ -433,17 +425,17 @@ nest_create_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
 
     // Named here if not yet: nest.svc keys posts by board and file name.
     named = *req->bbs_header;
-    if (!named.filename[0]) {
+    if (!named.bbs_post_file[0]) {
         if (FILES->name_post(req->community, &named) != BOF_OK)
             return BOF_ERR_COULDNT_CREATE_POST;
         made = 1;
     }
-    setdirpath(path, req->bbs_dir, fh->filename);
-    const char *raw_title = (req->name && req->name[0]) ? req->name : fh->title;
+    setdirpath(path, req->bbs_dir, fh->bbs_post_file);
+    const char *raw_title = (req->name && req->name[0]) ? req->name : fh->name;
     // The body alone (a Lemmy client): written as a post of the BBS aside.
     if (req->body && !markdown) {
         snprintf(tmp, sizeof(tmp), "%s.body%d", path, (int)getpid());
-        if (bof_write_post_file(tmp, fh->owner, req->bbs_nickname,
+        if (bof_write_post_file(tmp, fh->creator_name, req->bbs_nickname,
                                  req->community, raw_title, time4(NULL),
                                  req->body, actor ? actor->from : NULL)) {
             unlink(tmp);
@@ -472,8 +464,8 @@ nest_create_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     int bid = getbnum(req->community);
     int has_bh = (bid > 0 && bid <= MAX_BOARD &&
                   get_boardheader(&bh, bid) > 0);
-    int filemode = fh->filemode;
-    author = fh->owner[0] ? fh->owner : who(actor);
+    int filemode = fh->bbs_modes;
+    author = fh->creator_name[0] ? fh->creator_name : who(actor);
     if (has_bh && (bh.brdattr & BRD_ANONYMOUS) &&
         (bh.brdattr & BRD_DEFAULTANONYMOUS) && actor && actor->name &&
         strcasecmp(author, actor->name) == 0) {
@@ -484,7 +476,7 @@ nest_create_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     // The owner of system posts (e.g. "[...]") is Big5 on a Big5 BBS.
     MB_TO_SERVICE(author, author_svc, sizeof(author_svc));
     money = (!author_uid || (filemode & FILE_PETITION)) ?
-        0 : fh->money;
+        0 : fh->bbs_money;
     // The site signature, kept apart from the content by nest.svc.
     if (markdown && !sig_from && actor)
         sig_from = actor->from;
@@ -501,7 +493,7 @@ nest_create_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         is_newid = 1;
     snprintf(hdr, sizeof(hdr),
              "CREATE_POST %s %s %s %" PRIu64 " %d %d %ld 0 %zu %zu %s %s%s\n",
-             req->community, fh->filename, author_svc, author_uid, filemode,
+             req->community, fh->bbs_post_file, author_svc, author_uid, filemode,
              money, (long)time(NULL), strlen(title), strlen(body), sig_hex,
              markdown ? "markdown" : "bbs", is_newid ? " newid" : "");
     ok = svc_ok(svc_call(hdr, title, strlen(title), body, strlen(body)),
@@ -520,7 +512,7 @@ nest_create_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     if (req->bbs_crosspost_community && req->bbs_crosspost_file)
         svc_cmd(NULL, 0, "CROSSPOST %s %s %s %s %s %" PRIu64 " %ld %d\n",
                 req->bbs_crosspost_community, req->bbs_crosspost_file,
-                req->community, fh->filename, who(actor), uid(actor),
+                req->community, fh->bbs_post_file, who(actor), uid(actor),
                 (long)time(NULL), req->bbs_crosspost_exempt ? 1 : 0);
 
     // The record in the cache. nest.svc writes the article into the board
@@ -532,7 +524,7 @@ nest_create_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     cache.bbs_content_path = markdown ? NULL :
         *tmp ? tmp : req->bbs_content_path;
     if (markdown && dashs(path) <= 0)
-        render(req->community, fh->filename, path);
+        render(req->community, fh->bbs_post_file, path);
     if (dashs(path) > 0)
         cache.bbs_content_path = NULL;
     bof_error_t err = FILES->community->create_post(NULL, actor, &cache, out);
@@ -541,7 +533,7 @@ nest_create_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     if (err != BOF_OK) {
         // The post is in nest.svc (the result), not yet in the cache: the
         // caller still gets its record, as nest.svc has it.
-        cache_failed("create_post", req->community, fh->filename, err);
+        cache_failed("create_post", req->community, fh->bbs_post_file, err);
         if (out && out->bbs_header)
             *out->bbs_header = named;
     }
@@ -560,7 +552,7 @@ nest_create_post_like(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     if (!valid(post))
         return BOF_ERR_INVALID_BODY_FIELD;
     if (!svc_cmd(resp, sizeof(resp), "CREATE_POST_LIKE_FILE %s %s %s %" PRIu64
-                 " %d %s %ld\n", post->community, post->bbs_header->filename,
+                 " %d %s %ld\n", post->community, post->bbs_header->bbs_post_file,
                  who(actor), uid(actor), req->score, from(actor),
                  (long)time(NULL)))
         return BOF_ERR_COULDNT_UPDATE_POST;
@@ -572,7 +564,7 @@ nest_create_post_like(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     out->bbs_downvote_delta = down;
     if (update_record(post, 0, up, down, 0, out->bbs_header) != 0)
         cache_failed("create_post_like", post->community,
-                     post->bbs_header->filename, BOF_ERR_COULDNT_UPDATE_POST);
+                     post->bbs_header->bbs_post_file, BOF_ERR_COULDNT_UPDATE_POST);
     return BOF_OK;
 }
 
@@ -590,7 +582,7 @@ nest_list_post_likes(void *ctx GCC_UNUSED, const bof_list_post_likes_t *req,
     // LIST_POST_LIKES_FILE <community> <file>: OK <n>, then a line per vote:
     // <name> TAB <person_id> TAB <score> TAB <time> TAB <ip>.
     snprintf(cmd, sizeof(cmd), "LIST_POST_LIKES_FILE %s %s\n", post->community,
-             post->bbs_header->filename);
+             post->bbs_header->bbs_post_file);
     r = svc_call(cmd, NULL, 0, NULL, 0);
     if (!r || sscanf(r, "OK %d", &total) != 1) {
         free(r);
@@ -640,7 +632,7 @@ nest_list_crossposts(void *ctx GCC_UNUSED, const bof_list_crossposts_t *req,
     // GET_CROSSPOSTS <community> <file>: OK <n>, then a line per crosspost:
     // <board> TAB <file> TAB <creator> TAB <time>.
     snprintf(cmd, sizeof(cmd), "GET_CROSSPOSTS %s %s\n", post->community,
-             post->bbs_header->filename);
+             post->bbs_header->bbs_post_file);
     r = svc_call(cmd, NULL, 0, NULL, 0);
     if (!r || sscanf(r, "OK %d", &total) != 1) {
         free(r);
@@ -686,7 +678,7 @@ nest_get_crosspost_parent(void *ctx GCC_UNUSED,
     // GET_CROSSPOST_PARENT <community> <file>: OK <board> TAB <file> TAB
     // ..., or ERR (not a crosspost).
     if (!svc_cmd(resp, sizeof(resp), "GET_CROSSPOST_PARENT %s %s\n",
-                 post->community, post->bbs_header->filename) ||
+                 post->community, post->bbs_header->bbs_post_file) ||
         sscanf(resp, "OK %15[^\t]\t%31[^\t\n]", board, file) != 2)
         return BOF_ERR_COULDNT_FIND_POST;
     strlcpy(out->community, board, sizeof(out->community));
@@ -718,7 +710,7 @@ nest_check_crosspost(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     // CHECK_CROSSPOST <community> <file> <target> <creator> <uid> <exempt>:
     // OK, or ERR <name> [limit].
     if (svc_cmd(resp, sizeof(resp), "CHECK_CROSSPOST %s %s %s %s %" PRIu64
-                " %d\n", post->community, post->bbs_header->filename,
+                " %d\n", post->community, post->bbs_header->bbs_post_file,
                 req->community, who(actor), uid(actor),
                 req->bbs_exempt ? 1 : 0))
         return BOF_OK;
@@ -738,11 +730,11 @@ nest_edit_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
              const bof_edit_post_t *req, bof_post_response_t *out)
 {
     const bof_post_ref_t *post = &req->post;
-    const fileheader_t *fh = post->bbs_header;
-    const char *name = req->name && *req->name ? req->name : fh->title;
+    const bof_post_t *fh = post->bbs_header;
+    const char *name = req->name && *req->name ? req->name : fh->name;
     char path[PATHLEN], resp[128], hdr[1024];
     int64_t modified = req->bbs_modified;
-    fileheader_t updated;
+    bof_post_t updated;
     bof_post_response_t res = { .bbs_header = &updated };
     bof_edit_post_t rec;
     bof_error_t err;
@@ -754,8 +746,8 @@ nest_edit_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     // The money goes to nest.svc first (SET_META_FILE carries the money
     // and the filemode): if nest.svc does not take it, nothing is changed.
     if (req->bbs_money) {
-        fileheader_t m = current_record(post);
-        m.money = *req->bbs_money;
+        bof_post_t m = current_record(post);
+        m.bbs_money = *req->bbs_money;
         if (!set_meta(post->community, &m))
             return BOF_ERR_COULDNT_UPDATE_POST;
     }
@@ -778,7 +770,7 @@ nest_edit_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         char mark[2 * 3 * STRLEN + 1];
         hex_word(mark, sizeof(mark), req->bbs_edit_mark);
         snprintf(hdr, sizeof(hdr), "EDIT_POST_FILE %s %s %s %" PRIu64
-                 " %lld %zu %zu %s%s%s\n", post->community, fh->filename,
+                 " %lld %zu %zu %s%s%s\n", post->community, fh->bbs_post_file,
                  editor_name(actor, fh), uid(actor),
                  (long long)expected, strlen(title),
                  strlen(body), mark, !req->bbs_body_format ? "" :
@@ -802,19 +794,19 @@ nest_edit_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         if (out)
             out->bbs_body_saved = 1;
         post_path(path, post);
-        if (!render(post->community, fh->filename, path))
-            cache_failed("edit_post", post->community, fh->filename,
+        if (!render(post->community, fh->bbs_post_file, path))
+            cache_failed("edit_post", post->community, fh->bbs_post_file,
                          BOF_ERR_UNKNOWN);
         if (!modified)
             modified = m > 0 ? (int64_t)m : (int64_t)dasht(path);
-    } else if (req->name && *req->name && strcmp(req->name, fh->title)) {
+    } else if (req->name && *req->name && strcmp(req->name, fh->name)) {
         char *title = to_svc(req->name);
         int ok;
 
         if (!title)
             goto failed;
         snprintf(hdr, sizeof(hdr), "EDIT_POST_TITLE_FILE %s %s %s %" PRIu64
-                 " %zu\n", post->community, fh->filename,
+                 " %zu\n", post->community, fh->bbs_post_file,
                  editor_name(actor, fh), uid(actor), strlen(title));
         ok = svc_ok(svc_call(hdr, title, strlen(title), NULL, 0), NULL, 0);
         free(title);
@@ -832,7 +824,7 @@ nest_edit_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     err = FILES->community->edit_post(NULL, actor, &rec, &res);
     if (err != BOF_OK) {
         if (req->bbs_money || (out && out->bbs_body_saved))
-            cache_failed("edit_post", post->community, fh->filename, err);
+            cache_failed("edit_post", post->community, fh->bbs_post_file, err);
         return out && out->bbs_body_saved ? BOF_ERR_COULDNT_UPDATE_POST : err;
     }
     if (out && out->bbs_header)
@@ -847,7 +839,7 @@ failed:
         rec.bbs_money = req->bbs_money;
         err = FILES->community->edit_post(NULL, actor, &rec, &res);
         if (err != BOF_OK)
-            cache_failed("edit_post", post->community, fh->filename, err);
+            cache_failed("edit_post", post->community, fh->bbs_post_file, err);
     }
     return BOF_ERR_COULDNT_UPDATE_POST;
 }
@@ -886,12 +878,12 @@ drop_post(const bof_actor_t *actor, const bof_post_ref_t *post,
     }
     if (!reason)
         ok = svc_cmd(NULL, 0, "DELETE_POST_FILE %s %s %s %" PRIu64 "\n",
-                     post->community, post->bbs_header->filename,
+                     post->community, post->bbs_header->bbs_post_file,
                      editor_name(actor, post->bbs_header), uid(actor));
     else
         ok = (why = to_svc(reason)) &&
              svc_cmd(NULL, 0, "REMOVE_POST_FILE %s %s %s %" PRIu64 " %s\n",
-                     post->community, post->bbs_header->filename,
+                     post->community, post->bbs_header->bbs_post_file,
                      who(actor), uid(actor), why);
     free(why);
     if (!ok) {
@@ -921,7 +913,7 @@ static bof_error_t
 drop_cached(const bof_actor_t *actor, const bof_post_ref_t *post,
             int keep_record, const char *title, bof_post_result_t *out)
 {
-    const fileheader_t *fh = post->bbs_header;
+    const bof_post_t *fh = post->bbs_header;
     char path[PATHLEN];
 
     if (post->bbs_index <= 0)
@@ -954,7 +946,7 @@ nest_delete_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     if ((err = drop_cached(actor, &req->post, req->bbs_keep_record,
                            req->bbs_title, out)) != BOF_OK)
         cache_failed("delete_post", req->post.community,
-                     req->post.bbs_header->filename, err);
+                     req->post.bbs_header->bbs_post_file, err);
     return BOF_OK;
 }
 
@@ -976,33 +968,33 @@ nest_remove_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     if ((err = drop_cached(actor, &req->post, req->bbs_keep_record, title,
                            out)) != BOF_OK)
         cache_failed("remove_post", req->post.community,
-                     req->post.bbs_header->filename, err);
+                     req->post.bbs_header->bbs_post_file, err);
     return BOF_OK;
 }
 
 // The posts nest.svc did not take down, which the cache keeps: the
 // selection of the caller, without them.
 typedef struct {
-    int (*selected)(const fileheader_t *fh, int index, void *ctx);
-    void (*removed)(const fileheader_t *fh, void *ctx);
+    int (*selected)(const bof_post_t *fh, int index, void *ctx);
+    void (*removed)(const bof_post_t *fh, void *ctx);
     void *ctx;
-    char (*failed)[FNSIZE];
+    char (*failed)[BOF_POST_FILE_MAX];
     int nfailed;
 } kept_posts_t;
 
 static int
-select_dropped(const fileheader_t *fh, int index, void *vctx)
+select_dropped(const bof_post_t *fh, int index, void *vctx)
 {
     const kept_posts_t *k = vctx;
 
     for (int i = 0; i < k->nfailed; i++)
-        if (strncmp(fh->filename, k->failed[i], FNSIZE) == 0)
+        if (strncmp(fh->bbs_post_file, k->failed[i], BOF_POST_FILE_MAX) == 0)
             return 0;
     return k->selected(fh, index, k->ctx);
 }
 
 static void
-removed_dropped(const fileheader_t *fh, void *vctx)
+removed_dropped(const bof_post_t *fh, void *vctx)
 {
     const kept_posts_t *k = vctx;
 
@@ -1011,14 +1003,14 @@ removed_dropped(const fileheader_t *fh, void *vctx)
 
 // Notes that nest.svc did not take fh down.
 static void
-keep_post(kept_posts_t *k, const fileheader_t *fh)
+keep_post(kept_posts_t *k, const bof_post_t *fh)
 {
-    char (*more)[FNSIZE] = realloc(k->failed,
+    char (*more)[BOF_POST_FILE_MAX] = realloc(k->failed,
                                   (k->nfailed + 1) * sizeof(*k->failed));
     if (!more)
         return;
     k->failed = more;
-    strlcpy(k->failed[k->nfailed++], fh->filename, FNSIZE);
+    strlcpy(k->failed[k->nfailed++], fh->bbs_post_file, BOF_POST_FILE_MAX);
 }
 
 static bof_error_t
@@ -1028,7 +1020,7 @@ nest_remove_posts(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     kept_posts_t k = {
         req->bbs_selected, req->bbs_removed, req->bbs_ctx, NULL, 0,
     };
-    fileheader_t fh;
+    bof_post_t fh;
     int fd, index, n;
 
     *count = 0;
@@ -1037,7 +1029,7 @@ nest_remove_posts(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     if ((fd = FILES->open_list(req->bbs_dir)) < 0)
         return BOF_ERR_COULDNT_FIND_COMMUNITY;
     for (index = 1; FILES->next_record(fd, &fh) == 1; index++) {
-        if ((fh.filemode & req->bbs_keep_modes) ||
+        if ((fh.bbs_modes & req->bbs_keep_modes) ||
             !req->bbs_selected(&fh, index, req->bbs_ctx))
             continue;
         bof_post_ref_t post = {
@@ -1046,7 +1038,7 @@ nest_remove_posts(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         };
         if (drop_post(actor, &post, req->reason ? req->reason : "",
                       NULL) != BOF_OK) {
-            cache_failed("remove_posts", req->community, fh.filename,
+            cache_failed("remove_posts", req->community, fh.bbs_post_file,
                          BOF_ERR_COULDNT_UPDATE_POST);
             keep_post(&k, &fh);
         }
@@ -1075,7 +1067,7 @@ static bof_error_t
 nest_purge_posts(void *ctx GCC_UNUSED, const bof_actor_t *actor,
                const bof_purge_posts_t *req, int *count)
 {
-    fileheader_t fh;
+    bof_post_t fh;
     char *why;
     int fd, index;
 
@@ -1087,13 +1079,13 @@ nest_purge_posts(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         return BOF_ERR_COULDNT_FIND_COMMUNITY;
     why = to_svc(req->reason ? req->reason : "");
     for (index = 1; why && FILES->next_record(fd, &fh) == 1; index++) {
-        if (!fh.filename[0] || fh.owner[0] == '-' ||
+        if (!fh.bbs_post_file[0] || fh.creator_name[0] == '-' ||
             !req->bbs_selected(&fh, index, req->bbs_ctx))
             continue;
         if (!svc_cmd(NULL, 0, "REMOVE_POST_FILE %s %.*s %s %" PRIu64 " %s\n",
-                     req->community, (int)sizeof(fh.filename), fh.filename,
+                     req->community, (int)sizeof(fh.bbs_post_file), fh.bbs_post_file,
                      who(actor), uid(actor), why))
-            cache_failed("purge_posts", req->community, fh.filename,
+            cache_failed("purge_posts", req->community, fh.bbs_post_file,
                          BOF_ERR_COULDNT_UPDATE_POST);
     }
     free(why);
@@ -1110,25 +1102,25 @@ nest_purge_posts(void *ctx GCC_UNUSED, const bof_actor_t *actor,
 // the two agree: nest.svc's result is the result.
 static bof_error_t
 restore_archived(const bof_actor_t *actor, const bof_bbs_restore_post_t *req,
-                 int had, const fileheader_t *before, bof_post_response_t *out)
+                 int had, const bof_post_t *before, bof_post_response_t *out)
 {
-    const fileheader_t *ar = req->bbs_archived;
+    const bof_post_t *ar = req->bbs_archived;
     char path[PATHLEN];
-    fileheader_t rec;
+    bof_post_t rec;
     bof_error_t err;
     int i;
 
-    setdirpath(path, req->bbs_dir, ar->filename);
+    setdirpath(path, req->bbs_dir, ar->bbs_post_file);
     if ((err = FILES->community->restore_post(NULL, actor, req, out)) != BOF_OK)
         return err;
     if (svc_cmd(NULL, 0, "RECOVER_POST_FILE %s %s\n", req->community,
-                ar->filename))
+                ar->bbs_post_file))
         return BOF_OK;
     // nest.svc keeps it down: so does the cache.
-    if ((i = FILES->find_record(req->bbs_dir, ar->filename, &rec)) > 0) {
+    if ((i = FILES->find_record(req->bbs_dir, ar->bbs_post_file, &rec)) > 0) {
         if (had > 0 ? FILES->replace_record(req->bbs_dir, &rec, before, i) :
             FILES->drop_record(req->bbs_dir, &rec, i))
-            cache_failed("restore_post", req->community, ar->filename,
+            cache_failed("restore_post", req->community, ar->bbs_post_file,
                          BOF_ERR_COULDNT_UPDATE_POST);
     }
     unlink(path);
@@ -1148,17 +1140,17 @@ nest_restore_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
                 const bof_bbs_restore_post_t *req,
                 bof_post_response_t *out)
 {
-    const fileheader_t *ar = req->bbs_archived;
+    const bof_post_t *ar = req->bbs_archived;
     char path[PATHLEN], stale[PATHLEN] = "";
-    fileheader_t before, restored;
+    bof_post_t before, restored;
     bof_error_t err;
     int had;
 
-    if (!req->community || !req->bbs_dir || !ar || !ar->filename[0] ||
-        ar->filename[0] == '.' || strchr(ar->filename, '/'))
+    if (!req->community || !req->bbs_dir || !ar || !ar->bbs_post_file[0] ||
+        ar->bbs_post_file[0] == '.' || strchr(ar->bbs_post_file, '/'))
         return BOF_ERR_INVALID_BODY_FIELD;
-    setdirpath(path, req->bbs_dir, ar->filename);
-    had = FILES->find_record(req->bbs_dir, ar->filename, &before);
+    setdirpath(path, req->bbs_dir, ar->bbs_post_file);
+    had = FILES->find_record(req->bbs_dir, ar->bbs_post_file, &before);
     // Its record and its file: not deleted, or restored already.
     if (had > 0 && dashf(path))
         return BOF_ERR_COULDNT_UPDATE_POST;
@@ -1171,7 +1163,7 @@ nest_restore_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     }
 
     if (!svc_cmd(NULL, 0, "RECOVER_POST_FILE %s %s\n", req->community,
-                 ar->filename)) {
+                 ar->bbs_post_file)) {
         // Not in nest.svc's recycle bin: from the time capsule.
         err = restore_archived(actor, req, had, &before, out);
         if (*stale) {
@@ -1188,18 +1180,18 @@ nest_restore_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     // nest.svc has it back (the result), and has written its article;
     // the cache follows.
     if (!dashf(path))
-        render(req->community, ar->filename, path);
+        render(req->community, ar->bbs_post_file, path);
     memset(&restored, 0, sizeof(restored));
-    strlcpy(restored.filename, ar->filename, sizeof(restored.filename));
-    strlcpy(restored.owner, ar->owner, sizeof(restored.owner));
-    strlcpy(restored.date, ar->date, sizeof(restored.date));
-    strlcpy(restored.title, ar->title, sizeof(restored.title));
-    restored.filemode = ar->filemode;
-    restored.money = ar->money;
-    restored.modified = dasht4(path);
+    strlcpy(restored.bbs_post_file, ar->bbs_post_file, sizeof(restored.bbs_post_file));
+    strlcpy(restored.creator_name, ar->creator_name, sizeof(restored.creator_name));
+    strlcpy(restored.bbs_date, ar->bbs_date, sizeof(restored.bbs_date));
+    strlcpy(restored.name, ar->name, sizeof(restored.name));
+    restored.bbs_modes = ar->bbs_modes;
+    restored.bbs_money = ar->bbs_money;
+    restored.updated_at = dasht(path);
     if (!dashf(path) ||
         FILES->put_back_record(req->bbs_dir, &restored) != 0)
-        cache_failed("restore_post", req->community, ar->filename,
+        cache_failed("restore_post", req->community, ar->bbs_post_file,
                      BOF_ERR_COULDNT_UPDATE_POST);
     if (out && out->bbs_header)
         *out->bbs_header = restored;
@@ -1213,7 +1205,7 @@ nest_restore_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
 // ones) has only the time capsule.
 static int
 svc_deleted_posts(const char *community, int start, int limit,
-                  fileheader_t *posts, int *total)
+                  bof_post_t *posts, int *total)
 {
     char cmd[256], *r, *line, *next;
     int n = 0, count = 0;
@@ -1247,15 +1239,15 @@ svc_deleted_posts(const char *community, int start, int limit,
         }
         if (nf < 9)
             continue;
-        fileheader_t *fh = &posts[n++];
+        bof_post_t *fh = &posts[n++];
         memset(fh, 0, sizeof(*fh));
-        strlcpy(fh->filename, f[0], sizeof(fh->filename));
-        SERVICE_TO_MB(f[1], fh->owner, sizeof(fh->owner));
-        fhdr_set_date(fh, (time4_t)atoll(f[2]));
-        fh->filemode = (uint16_t)atoi(f[3]);
-        fh->money = atoi(f[4]);
-        fh->modified = (time4_t)atoll(f[5]);
-        SERVICE_TO_MB(f[8], fh->title, sizeof(fh->title));
+        strlcpy(fh->bbs_post_file, f[0], sizeof(fh->bbs_post_file));
+        SERVICE_TO_MB(f[1], fh->creator_name, sizeof(fh->creator_name));
+        bof_format_post_date(fh->bbs_date, sizeof(fh->bbs_date), atoll(f[2]));
+        fh->bbs_modes = (uint16_t)atoi(f[3]);
+        fh->bbs_money = atoi(f[4]);
+        fh->updated_at = atoll(f[5]);
+        SERVICE_TO_MB(f[8], fh->name, sizeof(fh->name));
     }
     free(r);
     return n;
@@ -1304,7 +1296,7 @@ nest_hide_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         return BOF_ERR_INVALID_BODY_FIELD;
     // nest.svc takes the M. or L. name of the post, and writes its file.
     if (!svc_cmd(NULL, 0, "HIDE_POST_FILE %s %s %d %s %" PRIu64 "\n",
-                 post->community, post->bbs_header->filename,
+                 post->community, post->bbs_header->bbs_post_file,
                  req->hidden ? 1 : 0, who(actor), uid(actor)))
         return BOF_ERR_COULDNT_UPDATE_POST;
     return FILES->hide_record(post, req->hidden, out);
@@ -1318,23 +1310,23 @@ static bof_error_t nest_get_comments(void *ctx, const bof_get_comments_t *req,
 // as sent.
 static int
 send_modes(const bof_post_ref_t *post, uint16_t enable, uint16_t disable,
-           fileheader_t *sent)
+           bof_post_t *sent)
 {
     *sent = current_record(post);
-    sent->filemode = (sent->filemode | enable) & ~disable;
+    sent->bbs_modes = (sent->bbs_modes | enable) & ~disable;
     return set_meta(post->community, sent);
 }
 
 // After send_modes(): err is what the cache did; out gets the record.
 static bof_error_t
 modes_cached(const bof_post_ref_t *post, bof_error_t err,
-             const fileheader_t *sent, const fileheader_t *updated,
+             const bof_post_t *sent, const bof_post_t *updated,
              bof_post_response_t *out)
 {
     if (err != BOF_OK) {
         // nest.svc has them (the result); sync-dir makes the record again.
         cache_failed("post_modes", post->community,
-                     post->bbs_header->filename, err);
+                     post->bbs_header->bbs_post_file, err);
         updated = sent;
     }
     if (out && out->bbs_header)
@@ -1347,7 +1339,7 @@ nest_feature_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
                 const bof_feature_post_t *req, bof_post_response_t *out)
 {
     const bof_post_ref_t *post = &req->post;
-    fileheader_t sent, updated;
+    bof_post_t sent, updated;
     bof_post_response_t res = { .bbs_header = &updated };
 
     if (!valid(post) || post->bbs_index <= 0)
@@ -1367,7 +1359,7 @@ nest_set_post_modes(void *ctx GCC_UNUSED, const bof_actor_t *actor,
                   bof_post_response_t *out)
 {
     const bof_post_ref_t *post = &req->post;
-    fileheader_t sent, updated;
+    bof_post_t sent, updated;
     bof_post_response_t res = { .bbs_header = &updated };
 
     if (!valid(post) || post->bbs_index <= 0 ||
@@ -1404,9 +1396,9 @@ note_body(const bof_actor_t *actor, const bof_post_ref_t *post,
 }
 
 static void
-zero_score(fileheader_t *fh, const void *ctx GCC_UNUSED)
+zero_score(bof_post_t *fh, const void *ctx GCC_UNUSED)
 {
-    fh->upvote = fh->downvote = 0;
+    fh->upvotes = fh->downvotes = 0;
 }
 
 static bof_error_t
@@ -1415,7 +1407,7 @@ nest_reset_post_score(void *ctx GCC_UNUSED, const bof_actor_t *actor,
                     bof_post_response_t *out)
 {
     const bof_post_ref_t *post = &req->post;
-    fileheader_t updated = *post->bbs_header;
+    bof_post_t updated = *post->bbs_header;
     char note[ANSILINELEN];
     time4_t now = time4(NULL);
     int n;
@@ -1423,7 +1415,7 @@ nest_reset_post_score(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     if (!valid(post) || post->bbs_index <= 0)
         return BOF_ERR_INVALID_BODY_FIELD;
     if (!svc_cmd(NULL, 0, "RESET_POST_SCORE_FILE %s %s\n", post->community,
-                 post->bbs_header->filename))
+                 post->bbs_header->bbs_post_file))
         return BOF_ERR_COULDNT_UPDATE_POST;
     // Readers of the post see who did it, as with the files backend
     // (bof_fs_bbs_reset_post_score()), but in the body kept by nest.svc.
@@ -1432,16 +1424,16 @@ nest_reset_post_score(void *ctx GCC_UNUSED, const bof_actor_t *actor,
                     actor && actor->name ? actor->name : "", Cdatelite4(&now));
     if (!note_body(actor, post, note))
         cache_failed("reset_post_score note", post->community,
-                     post->bbs_header->filename, BOF_ERR_COULDNT_UPDATE_POST);
+                     post->bbs_header->bbs_post_file, BOF_ERR_COULDNT_UPDATE_POST);
     if (!render_post(post))
         cache_failed("reset_post_score", post->community,
-                     post->bbs_header->filename, BOF_ERR_UNKNOWN);
+                     post->bbs_header->bbs_post_file, BOF_ERR_UNKNOWN);
     if (FILES->update_record(post->bbs_dir, post->bbs_index,
-                                post->bbs_header->filename, zero_score, NULL,
+                                post->bbs_header->bbs_post_file, zero_score, NULL,
                                 &updated) != 0) {
         cache_failed("reset_post_score", post->community,
-                     post->bbs_header->filename, BOF_ERR_COULDNT_FIND_POST);
-        updated.upvote = updated.downvote = 0;
+                     post->bbs_header->bbs_post_file, BOF_ERR_COULDNT_FIND_POST);
+        updated.upvotes = updated.downvotes = 0;
     }
     if (out && out->bbs_header)
         *out->bbs_header = updated;
@@ -1459,7 +1451,7 @@ send_comment_text(const bof_actor_t *actor, const bof_post_ref_t *post,
     if (!msg)
         return 0;
     snprintf(hdr, sizeof(hdr), "EDIT_COMMENT_FILE %s %s %d %s %" PRIu64
-             " %zu\n", post->community, post->bbs_header->filename, floor,
+             " %zu\n", post->community, post->bbs_header->bbs_post_file, floor,
              who(actor), uid(actor), strlen(msg));
     ok = svc_ok(svc_call(hdr, msg, strlen(msg), NULL, 0), NULL, 0);
     free(msg);
@@ -1544,7 +1536,7 @@ mask_comment(const bof_comment_t *c, void *vctx)
     if (n && !m->dry &&
         !send_comment_text(m->actor, m->post, c->bbs_floor, masked))
         cache_failed("mask_post comment", m->post->community,
-                     m->post->bbs_header->filename,
+                     m->post->bbs_header->bbs_post_file,
                      BOF_ERR_COULDNT_UPDATE_COMMENT);
     return 0;
 }
@@ -1610,7 +1602,7 @@ nest_mask_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     }
     if (!render_post(post))
         cache_failed("mask_post", post->community,
-                     post->bbs_header->filename, BOF_ERR_UNKNOWN);
+                     post->bbs_header->bbs_post_file, BOF_ERR_UNKNOWN);
     if (out && out->bbs_header)
         *out->bbs_header = *post->bbs_header;
     return BOF_OK;
@@ -1626,20 +1618,20 @@ nest_remove_crosspost(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     // does not keep (the aggregate boards) goes to the time capsule, as
     // with the files backend.
     if (req->community && req->bbs_dir &&
-        req->bbs_header && req->bbs_header->filename[0]) {
+        req->bbs_header && req->bbs_header->bbs_post_file[0]) {
         bof_post_ref_t post = {
             .community = req->community, .bbs_dir = req->bbs_dir,
             .bbs_header = req->bbs_header,
         };
         if (drop_post(actor, &post, req->reason ? req->reason : "",
                       NULL) == BOF_OK) {
-            fileheader_t found = *req->bbs_header;
+            bof_post_t found = *req->bbs_header;
             bof_error_t err = BOF_OK;
             char path[PATHLEN];
 
             memset(out, 0, sizeof(*out));
             if ((post.bbs_index = FILES->find_record(
-                     req->bbs_dir, req->bbs_header->filename, &found)) > 0) {
+                     req->bbs_dir, req->bbs_header->bbs_post_file, &found)) > 0) {
                 post.bbs_header = &found;
                 err = drop_cached(actor, &post, req->bbs_keep_record, NULL,
                                   out);
@@ -1679,7 +1671,7 @@ nest_create_comment(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     legtype = req->bbs_vote > 0 ? 1 : req->bbs_vote < 0 ? 2 : 3;
     snprintf(hdr, sizeof(hdr),
              "CREATE_COMMENT %s %s %s %" PRIu64 " %s %ld %zu %d\n",
-             post->community, post->bbs_header->filename, who(actor),
+             post->community, post->bbs_header->bbs_post_file, who(actor),
              uid(actor), from(actor), (long)time(NULL), strlen(msg),
              legtype);
     int ok = svc_ok(svc_call(hdr, msg, strlen(msg), NULL, 0), resp,
@@ -1693,7 +1685,7 @@ nest_create_comment(void *ctx GCC_UNUSED, const bof_actor_t *actor,
 
     // The record in the cache: when it changed, and how many comments
     // (nest.svc has written the article again itself).
-    fileheader_t updated;
+    bof_post_t updated;
     char path[PATHLEN];
     if (update_record(post, ctime > 0 ? (int64_t)ctime : (int64_t)time(NULL), 0, 0,
                       merged ? 0 : 1, &updated) != 0)
@@ -1718,14 +1710,14 @@ static bof_error_t
 comment_changed(const bof_post_ref_t *post, bof_comment_response_t *out)
 {
     char path[PATHLEN];
-    fileheader_t updated;
+    bof_post_t updated;
 
     post_path(path, post);
-    if (!render(post->community, post->bbs_header->filename, path))
-        cache_failed("comment", post->community, post->bbs_header->filename,
+    if (!render(post->community, post->bbs_header->bbs_post_file, path))
+        cache_failed("comment", post->community, post->bbs_header->bbs_post_file,
                      BOF_ERR_UNKNOWN);
-    if (update_record(post, dasht4(path) ? dasht4(path) : time4(NULL), 0, 0,
-                      0, &updated) != 0)
+    if (update_record(post, dashf(path) ? dasht(path) : time(NULL), 0, 0, 0,
+                      &updated) != 0)
         return BOF_ERR_COULDNT_UPDATE_POST;
     if (out) {
         if (out->bbs_header)
@@ -1775,12 +1767,12 @@ delete_comment(const bof_actor_t *actor, const bof_post_ref_t *post,
 
     if (!reason)
         ok = svc_cmd(NULL, 0, "DELETE_COMMENT_FILE %s %s %d %s %" PRIu64 "\n",
-                     post->community, post->bbs_header->filename, floor,
+                     post->community, post->bbs_header->bbs_post_file, floor,
                      who(actor), uid(actor));
     else
         ok = (why = to_svc(reason)) &&
              svc_cmd(NULL, 0, "REMOVE_COMMENT_FILE %s %s %d %s %" PRIu64
-                     " %s\n", post->community, post->bbs_header->filename,
+                     " %s\n", post->community, post->bbs_header->bbs_post_file,
                      floor, who(actor), uid(actor), why);
     free(why);
     if (!ok)
@@ -1854,7 +1846,7 @@ nest_remove_comment(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         ok = (why = to_svc(req->reason)) &&
              svc_cmd(NULL, 0, "RECOVER_COMMENT_FILE %s %s %d %s %" PRIu64
                      " %s\n", req->post.community,
-                     req->post.bbs_header->filename, floor, who(actor),
+                     req->post.bbs_header->bbs_post_file, floor, who(actor),
                      uid(actor), why);
         free(why);
         if (!ok)
@@ -1950,7 +1942,7 @@ nest_refresh_post(void *ctx GCC_UNUSED, const bof_post_ref_t *post)
     post_path(path, post);
     if (dashf(path))
         return BOF_OK;
-    return render(post->community, post->bbs_header->filename, path) ?
+    return render(post->community, post->bbs_header->bbs_post_file, path) ?
         BOF_OK : BOF_ERR_COULDNT_FIND_POST;
 }
 
@@ -1988,7 +1980,7 @@ nest_get_comments(void *ctx GCC_UNUSED, const bof_get_comments_t *req,
     if (by_creator)
         MB_TO_SERVICE(req->bbs_creator, creator, sizeof(creator));
     snprintf(cmd, sizeof(cmd), "GET_COMMENTS_FILE %s %s %d %d %s\n",
-             post->community, post->bbs_header->filename, start, limit,
+             post->community, post->bbs_header->bbs_post_file, start, limit,
              creator);
     if (!(r = svc_call(cmd, NULL, 0, NULL, 0)))
         return BOF_ERR_COULDNT_FIND_POST;
@@ -2080,7 +2072,7 @@ nest_get_comment_revisions(void *ctx GCC_UNUSED,
     if (!post->community || !post->bbs_header)
         return BOF_ERR_INVALID_BODY_FIELD;
     snprintf(cmd, sizeof(cmd), "GET_COMMENT_REVISIONS_FILE %s %s %d\n",
-             post->community, post->bbs_header->filename, req->bbs_floor);
+             post->community, post->bbs_header->bbs_post_file, req->bbs_floor);
     if (!(r = svc_call(cmd, NULL, 0, NULL, 0)))
         return BOF_ERR_COULDNT_FIND_COMMENT;
     if (strncmp(r, "OK", 2) != 0) {
@@ -2135,11 +2127,11 @@ nest_get_post_id(void *ctx GCC_UNUSED, const bof_post_ref_t *post,
     unsigned long long v = 0;
 
     if (!post->community || !post->bbs_header ||
-        !post->bbs_header->filename[0])
+        !post->bbs_header->bbs_post_file[0])
         return BOF_ERR_INVALID_BODY_FIELD;
     // GET_POST_FILE <community> <file>: OK <id> ... (and the post, not needed).
     if (!svc_cmd(resp, sizeof(resp), "GET_POST_FILE %s %s\n", post->community,
-                 post->bbs_header->filename) ||
+                 post->bbs_header->bbs_post_file) ||
         sscanf(resp, "OK %llu", &v) != 1 || !v || v > INT32_MAX)
         return BOF_ERR_COULDNT_FIND_POST;
     *id = (bof_post_id_t)v;
@@ -2203,13 +2195,13 @@ nest_find_post(void *ctx GCC_UNUSED, const bof_post_key_t *key, bof_found_post_t
     out->bbs_index = 0;
     if (out->bbs_header) {
         memset(out->bbs_header, 0, sizeof(*out->bbs_header));
-        strlcpy(out->bbs_header->filename, file, sizeof(out->bbs_header->filename));
-        strlcpy(out->bbs_header->owner, creator, sizeof(out->bbs_header->owner));
-        out->bbs_header->filemode = (uint16_t)filemode;
-        out->bbs_header->modified = time_to_time4((time_t)created_at);
-        out->bbs_header->upvote = (int16_t)(upvotes > INT16_MAX ? INT16_MAX : upvotes);
-        out->bbs_header->downvote = (int16_t)(downvotes > INT16_MAX ? INT16_MAX : downvotes);
-        out->bbs_header->comments = (uint16_t)(num_comments > UINT16_MAX ? UINT16_MAX : num_comments);
+        strlcpy(out->bbs_header->bbs_post_file, file, sizeof(out->bbs_header->bbs_post_file));
+        strlcpy(out->bbs_header->creator_name, creator, sizeof(out->bbs_header->creator_name));
+        out->bbs_header->bbs_modes = (uint16_t)filemode;
+        out->bbs_header->updated_at = (int64_t)created_at;
+        out->bbs_header->upvotes = (int32_t)upvotes;
+        out->bbs_header->downvotes = (int32_t)downvotes;
+        out->bbs_header->comments = (int32_t)num_comments;
     }
     return BOF_OK;
 }
@@ -2254,7 +2246,7 @@ svc_revisions(const bof_post_ref_t *post, int *revs,
     if (!post->community || snprintf(cmd, sizeof(cmd),
                                      "GET_POST_REVISIONS_FILE %s %s\n",
                                      post->community,
-                                     post->bbs_header->filename) >=
+                                     post->bbs_header->bbs_post_file) >=
         (int)sizeof(cmd))
         return 0;
     r = svc_call(cmd, NULL, 0, NULL, 0);
@@ -2342,7 +2334,7 @@ nest_get_post_revision_file(void *ctx GCC_UNUSED, const bof_post_ref_t *post,
     // Fetched into a file of the process, valid until the next call.
     snprintf(path, sz, BBSHOME "/%s/bof_rev", scratch_dir());
     if (!svc_cmd(NULL, 0, "GET_POST_REVISIONS_FILE %s %s %d %s\n",
-                 post->community, post->bbs_header->filename,
+                 post->community, post->bbs_header->bbs_post_file,
                  revs[rev - 1], path))
         return BOF_ERR_COULDNT_FIND_POST;
     return BOF_OK;
@@ -2790,7 +2782,7 @@ nest_create_report(void *ctx GCC_UNUSED, const bof_actor_t *actor,
                    const bof_create_report_t *req, bof_report_t *out)
 {
     const bof_post_ref_t *post = &req->post;
-    const fileheader_t *fh = post->bbs_header;
+    const bof_post_t *fh = post->bbs_header;
     char hdr[512], *resp;
     bof_post_version_t ver = { 0 };
     bof_report_t r;
@@ -2807,12 +2799,12 @@ nest_create_report(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         return BOF_ERR_COULDNT_FIND_POST;
     ver.hash = (uint64_t)modified;
 
-    char *f[3] = { to_svc(fh->title), NULL, to_svc(req->reason) };
+    char *f[3] = { to_svc(fh->name), NULL, to_svc(req->reason) };
     int n = 3;
     if (comment) {
         f[1] = to_svc(req->bbs_comment_text);
         snprintf(hdr, sizeof(hdr), "CREATE_COMMENT_REPORT %s %s %d %s %" PRIu64
-                 " %d %lld %llu %d %d", post->community, fh->filename,
+                 " %d %lld %llu %d %d", post->community, fh->bbs_post_file,
                  req->bbs_floor, actor->name, uid(actor),
                  req->violates_instance_rules ? 1 : 0, (long long)ver.size,
                  (unsigned long long)ver.hash, BOF_REPORT_RATE_MAX,
@@ -2823,7 +2815,7 @@ nest_create_report(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         f[1] = f[2];
         f[2] = to_svc(marked && req->bbs_lines ? req->bbs_lines : "");
         snprintf(hdr, sizeof(hdr), "CREATE_POST_REPORT %s %s %s %" PRIu64
-                 " %d %lld %llu %d %d %d %d", post->community, fh->filename,
+                 " %d %lld %llu %d %d %d %d", post->community, fh->bbs_post_file,
                  actor->name, uid(actor), req->violates_instance_rules ? 1 : 0,
                  (long long)ver.size, (unsigned long long)ver.hash,
                  BOF_REPORT_RATE_MAX, BOF_REPORT_RATE_WINDOW,

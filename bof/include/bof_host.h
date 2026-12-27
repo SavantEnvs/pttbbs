@@ -99,17 +99,17 @@ void log_account_event(const char *action, int id, const userec_t *u,
 void userlist_format(char *buf, size_t sz, const char *userid,
                      uint32_t firstlogin, const char *desc);
 
-/* Lists of records on disk, from record id (1-based); how many were read,
- * or -1. _keep() leaves the file open in *fd for the next. */
-int get_fileheaders(const char *fpath, fileheader_t *rptr, int id,
-                    size_t number);
-int get_fileheaders_keep(const char *fpath, fileheader_t *rptr, int id,
-                         size_t number, int *fd);
-#define get_fileheader(fpath, rptr, id) get_fileheaders(fpath, rptr, id, 1)
-#define get_fileheader_keep(fpath, rptr, id, fd) get_fileheaders_keep(fpath, rptr, id, 1, fd)
-/* The position of filename in the list direct, or 0. */
-int search_dir_by_filename(const char *direct, const char *filename,
-                           fileheader_t *out);
+/* The posts of a list (or the mails of a mailbox) on disk, by index from 1.
+ * How many it has; bof_host_read_posts() reads number of them from index:
+ * how many it did, or -1. With fd (-1 at first), the list is left open there
+ * for the next call. bof_host_find_post() gives the index of the post named
+ * file, or 0; what it says of it in *out (may be NULL). */
+struct bof_post_t;
+int bof_host_count_posts(const char *list);
+int bof_host_read_posts(const char *list, struct bof_post_t *out, int index,
+                        int number, int *fd);
+int bof_host_find_post(const char *list, const char *file,
+                       struct bof_post_t *out);
 /* The number that names the file fn of a post (AID). */
 aidu_t fn2aidu(const char *fn);
 

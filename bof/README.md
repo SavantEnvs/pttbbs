@@ -290,7 +290,14 @@ only through `bof_site`. Programs link both with `$(BOF_LIBS)`
 | Directory | What | Header |
 |---|---|---|
 | `common/bof/files/` | The files of a BBS, as primitives with no actor or rules: records of lists, the content of posts, the line of a comment, aggregate boards, the time capsule | [`include/bof_files.h`](../include/bof_files.h) |
+| `common/bof/convert.c` | The records of the BBS from and to the structs of BoF (import and export) | [`include/bof_convert.h`](../include/bof_convert.h) |
 | `common/bof/fs/` | The files backend (`bof_community_files`): the calls of the API done with the files; of the mailboxes (`bof_mailbox_files`, `mail.c`) | [`include/bof_fs.h`](../include/bof_fs.h) |
+
+Posts and mails in the API are `bof_post_t`, whichever backend keeps them;
+the record of a list (`fileheader_t` of `.DIR`) is known only to the BBS. The
+files backend converts at its edge, and mbbsd, whose lists read `.DIR`,
+only where it calls BoF. An export changes the fields that differ and keeps
+the rest of the record, and tells what it had no room for.
 
 The headers of BoF are in `bof/include/` (`pttbbs.mk` adds it to the
 include path), so everything of BoF is under `bof/`. The formats that it

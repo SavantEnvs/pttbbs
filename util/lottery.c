@@ -93,7 +93,7 @@ static int post_result_file(const char *bname, const char *title, const char *fi
     setbfile(dirfn, bname, FN_DIR);
     bof_actor_t sys = { .name = author };
     bof_create_post_t req = {
-        .community = bname, .bbs_dir = dirfn, .bbs_header = &fhdr,
+        .community = bname, .bbs_dir = dirfn, .bbs_header = BOF_POST(&fhdr),
     };
     if (bof_create_post(&sys, &req, NULL) != BOF_OK) {
         // Not a post (e.g. nest.svc failed): the file written for it goes.

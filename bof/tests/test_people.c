@@ -7,6 +7,7 @@
 
 #include "bbs.h"
 #include "bof_test.h"
+#include "records.h"
 #include "bof_storage.h"
 
 // Accounts for bof (bof_accounts_set()), instead of the person SHM: at
@@ -79,10 +80,10 @@ kept_find_post(void *ctx GCC_UNUSED, const bof_post_key_t *key,
                bof_found_post_t *out)
 {
     memset(out->bbs_header, 0, sizeof(*out->bbs_header));
-    strlcpy(out->bbs_header->filename, key->bbs_post_file,
-            sizeof(out->bbs_header->filename));
-    strlcpy(out->bbs_header->owner, "someone",
-            sizeof(out->bbs_header->owner));
+    strlcpy(out->bbs_header->bbs_post_file, key->bbs_post_file,
+            sizeof(out->bbs_header->bbs_post_file));
+    strlcpy(out->bbs_header->creator_name, "someone",
+            sizeof(out->bbs_header->creator_name));
     setbfile(out->bbs_dir, key->community, FN_DIR);
     out->bbs_index = 1;
     return BOF_OK;
@@ -274,7 +275,7 @@ test_rules(void)
 {
     bof_community_t alpha, hidden;
     bof_bbs_rule_t rule;
-    fileheader_t post;
+    bof_post_t post;
     bof_person_t mod = person("mod", PERM_BASIC | PERM_ACCEPTED | PERM_POST,
                               1700000000);
     bof_person_t other = person("other", PERM_BASIC | PERM_ACCEPTED |
@@ -355,17 +356,17 @@ test_rules(void)
 
     // Commenting: not on locked, closed or deleted posts.
     memset(&post, 0, sizeof(post));
-    strlcpy(post.filename, "M.1700000000.A.000", sizeof(post.filename));
-    strlcpy(post.owner, "someone", sizeof(post.owner));
+    strlcpy(post.bbs_post_file, "M.1700000000.A.000", sizeof(post.bbs_post_file));
+    strlcpy(post.creator_name, "someone", sizeof(post.creator_name));
     EXPECT_OK(bof_bbs_can_comment(&other, &alpha, &post, &rule));
-    post.filemode = FILE_HIDE;
+    post.bbs_modes = FILE_HIDE;
     EXPECT_INT(bof_bbs_can_comment(&other, &alpha, &post, &rule),
                BOF_ERR_LOCKED);
-    post.filemode = FILE_MARKED | FILE_SOLVED;
+    post.bbs_modes = FILE_MARKED | FILE_SOLVED;
     EXPECT_INT(bof_bbs_can_comment(&other, &alpha, &post, &rule),
                BOF_ERR_BBS_NOT_ALLOWED);
     EXPECT_INT(rule, BOF_BBS_RULE_NO_COMMENTS);
-    post.filemode = 0;
+    post.bbs_modes = 0;
     // A board closed to comments: still open to its moderators.
     alpha.bbs_attr |= BRD_NO_COMMENTS;
     EXPECT_INT(bof_bbs_can_comment(&other, &alpha, &post, &rule),
@@ -373,10 +374,10 @@ test_rules(void)
     EXPECT_INT(rule, BOF_BBS_RULE_NO_COMMENTS);
     EXPECT_OK(bof_bbs_can_comment(&mod, &alpha, &post, &rule));
     alpha.bbs_attr &= ~BRD_NO_COMMENTS;
-    strlcpy(post.owner, "-", sizeof(post.owner));
+    strlcpy(post.creator_name, "-", sizeof(post.creator_name));
     EXPECT_INT(bof_bbs_can_comment(&other, &alpha, &post, &rule),
                BOF_ERR_COULDNT_FIND_POST);
-    strlcpy(post.owner, "someone", sizeof(post.owner));
+    strlcpy(post.creator_name, "someone", sizeof(post.creator_name));
 
     // The API checks an actor with a person, before any backend.
     bof_community_reset();
@@ -391,8 +392,8 @@ test_rules(void)
     EXPECT_INT(bof_edit_post(&me, &edit, NULL),
                BOF_ERR_NO_POST_EDIT_ALLOWED);
     // A record made up by the caller does not count: the backend's does.
-    fileheader_t forged = post;
-    strlcpy(forged.owner, "other", sizeof(forged.owner));
+    bof_post_t forged = post;
+    strlcpy(forged.creator_name, "other", sizeof(forged.creator_name));
     edit.post.bbs_header = &forged;
     EXPECT_INT(bof_edit_post(&me, &edit, NULL),
                BOF_ERR_NO_POST_EDIT_ALLOWED);
@@ -402,7 +403,7 @@ test_rules(void)
     me.bbs_person = NULL;
     EXPECT_INT(bof_edit_post(&me, &edit, NULL), BOF_ERR_INVALID_BODY_FIELD);
     edit.post.bbs_dir = "boards/A/Alpha/.DIR";
-    strlcpy(forged.filename, ".DIR", sizeof(forged.filename));
+    strlcpy(forged.bbs_post_file, ".DIR", sizeof(forged.bbs_post_file));
     EXPECT_INT(bof_edit_post(&me, &edit, NULL), BOF_ERR_INVALID_BODY_FIELD);
     me.bbs_person = &other;
     EXPECT_INT(bof_edit_post(&me, &edit, NULL), BOF_ERR_INVALID_BODY_FIELD);
@@ -587,7 +588,7 @@ test_admins_and_privacy(void)
     bof_actor_t me = { .name = "user", .bbs_person = &user };
     bof_remove_community_t rm = { .community = "Leaf", .removed = 1 };
     bof_bbs_rename_community_t rn = { .community = "Leaf", .new_name = "Leaf2" };
-    fileheader_t post;
+    bof_post_t post;
     bof_post_like_t like;
     bof_list_post_likes_t lr = { .limit = 1 };
     bof_list_post_likes_response_t lres = { .post_likes = &like };
@@ -616,7 +617,7 @@ test_admins_and_privacy(void)
     EXPECT_INT(writes, 2);
 
     memset(&post, 0, sizeof(post));
-    strlcpy(post.filename, "M.1700000000.A.000", sizeof(post.filename));
+    strlcpy(post.bbs_post_file, "M.1700000000.A.000", sizeof(post.bbs_post_file));
     lr.post.community = "Leaf";
     lr.post.bbs_header = &post;
     me.bbs_person = &user;

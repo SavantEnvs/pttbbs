@@ -39,7 +39,17 @@
 #include "bof.h"
 #include "bof_strings.h"
 #include "bof_storage.h"
+#include "bof_convert.h"
 #include "bof_files.h"
 #include "fnv_hash.h"
+
+/* The record of a post given by bof into fh; NULL if there is none, or if
+ * its file name is not one a record can have. */
+static inline const fileheader_t *
+record_of(const bof_post_t *post, fileheader_t *fh)
+{
+    memset(fh, 0, sizeof(*fh));
+    return post && !(bof_post_export(fh, post) & BOF_CUT_POST_FILE) ? fh : NULL;
+}
 
 #endif

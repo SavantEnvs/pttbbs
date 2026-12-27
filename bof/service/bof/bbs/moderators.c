@@ -97,7 +97,7 @@ report_grant(const char *user, const char *from, const char *board,
              ANSI_COLOR(1;33) "%s" ANSI_RESET " 的權限\n\n"
              "   " ANSI_COLOR(1;37) "修改權限理由是：使用者名列看板 %s 管理名單，"
              "由系統自動判定補上靜態權限" ANSI_RESET "\n", person, perm, board);
-    // The owner is as long as fileheader_t takes in UTF-8.
+    // Without brackets, which a list in UTF-8 has no room for.
     shim_system_post(&x, "系統安全", 0, title, body, file, sizeof(file));
 }
 

@@ -305,7 +305,7 @@ typedef struct {
 
 // Reads a meta into h (NULL: skips it), its texts in the memory encoding.
 static int
-read_meta(reply_t *r, fileheader_t *h)
+read_meta(reply_t *r, bof_post_t *h)
 {
     wire_meta_t w;
     char *t[4] = {0};
@@ -326,15 +326,15 @@ read_meta(reply_t *r, fileheader_t *h)
     if (!h)
         goto out;
     memset(h, 0, sizeof(*h));
-    strlcpy(h->filename, t[0], sizeof(h->filename));
-    SERVICE_TO_MB(t[1], h->owner, sizeof(h->owner));
-    SERVICE_TO_MB(t[2], h->date, sizeof(h->date));
-    SERVICE_TO_MB(t[3], h->title, sizeof(h->title));
-    h->modified = time_to_time4(w.modified);
-    h->money = (int)w.multi;
-    h->filemode = w.filemode;
-    h->upvote = w.upvote;
-    h->downvote = w.downvote;
+    strlcpy(h->bbs_post_file, t[0], sizeof(h->bbs_post_file));
+    SERVICE_TO_MB(t[1], h->creator_name, sizeof(h->creator_name));
+    SERVICE_TO_MB(t[2], h->bbs_date, sizeof(h->bbs_date));
+    SERVICE_TO_MB(t[3], h->name, sizeof(h->name));
+    h->updated_at = w.modified;
+    h->bbs_money = (int)w.multi;
+    h->bbs_modes = w.filemode;
+    h->upvotes = w.upvote;
+    h->downvotes = w.downvote;
     h->comments = w.comments;
 out:
     for (int i = 0; i < 4; i++)
@@ -361,27 +361,33 @@ read_entry(reply_t *r, gem_entry_t *out)
     return 0;
 }
 
+static int16_t
+clamp_int16(int v)
+{
+    return v < INT16_MIN ? INT16_MIN : v > INT16_MAX ? INT16_MAX : v;
+}
+
 // The meta of h for the wire (UTF-8), to free(); its size in *len.
 static char *
-meta_of(const fileheader_t *h, size_t *len)
+meta_of(const bof_post_t *h, size_t *len)
 {
-    char owner[sizeof(h->owner) * 4 + 1], date[sizeof(h->date) * 4 + 1],
-        title[sizeof(h->title) * 4 + 1], name[sizeof(h->filename)];
+    char owner[sizeof(h->creator_name) * 4 + 1], date[sizeof(h->bbs_date) * 4 + 1],
+        title[sizeof(h->name) * 4 + 1], name[sizeof(h->bbs_post_file)];
     const char *t[4] = {name, owner, date, title};
     wire_meta_t w = {
-        .modified = time4_to_time(h->modified),
-        .multi = (uint32_t)h->money,
-        .filemode = h->filemode,
-        .upvote = h->upvote,
-        .downvote = h->downvote,
+        .modified = h->updated_at,
+        .multi = (uint32_t)h->bbs_money,
+        .filemode = h->bbs_modes,
+        .upvote = clamp_int16(h->upvotes),
+        .downvote = clamp_int16(h->downvotes),
         .comments = h->comments,
     };
     char *out, *p;
 
-    strlcpy(name, h->filename, sizeof(name));
-    MB_TO_SERVICE(h->owner, owner, sizeof(owner));
-    MB_TO_SERVICE(h->date, date, sizeof(date));
-    MB_TO_SERVICE(h->title, title, sizeof(title));
+    strlcpy(name, h->bbs_post_file, sizeof(name));
+    MB_TO_SERVICE(h->creator_name, owner, sizeof(owner));
+    MB_TO_SERVICE(h->bbs_date, date, sizeof(date));
+    MB_TO_SERVICE(h->name, title, sizeof(title));
     *len = sizeof(w);
     for (int i = 0; i < 4; i++)
         *len += (w.len[i] = strlen(t[i]));
@@ -670,7 +676,7 @@ kind_name(int kind)
 
 int
 gem_add(int kind, const char *root, const char *sub, int pos,
-        const fileheader_t *h, const void *data, size_t len, gem_entry_t *out)
+        const bof_post_t *h, const void *data, size_t len, gem_entry_t *out)
 {
     char hdr[PATHLEN + 64], *meta, *body;
     size_t mlen, blen;
@@ -726,7 +732,7 @@ slurp(const char *fpath, size_t *len)
 }
 
 int
-gem_add_file(const char *root, const char *sub, int pos, const fileheader_t *h,
+gem_add_file(const char *root, const char *sub, int pos, const bof_post_t *h,
              const char *fpath, gem_entry_t *out)
 {
     size_t len;
@@ -742,7 +748,7 @@ gem_add_file(const char *root, const char *sub, int pos, const fileheader_t *h,
 
 int
 gem_set_header(const char *root, const char *sub, int idx, const char *name,
-               const fileheader_t *h, gem_entry_t *out)
+               const bof_post_t *h, gem_entry_t *out)
 {
     char hdr[PATHLEN + 64], *meta;
     size_t mlen;
@@ -913,7 +919,7 @@ gem_reorder(const char *root, const char *sub, int idx, const char *name,
 int
 gem_copy(int move, const char *root, const char *sub, int idx,
          const char *name, const char *droot, const char *dsub, int pos,
-         const fileheader_t *h, gem_entry_t *out)
+         const bof_post_t *h, gem_entry_t *out)
 {
     char hdr[PATHLEN * 2 + 64], *meta = NULL;
     size_t mlen = 0;

@@ -27,7 +27,7 @@ bof_bbs_is_aggregate(const char *community)
 }
 
 int
-bof_bbs_crosspost_origin(const fileheader_t *fh, char *board, size_t sz)
+bof_bbs_crosspost_origin(const bof_post_t *fh, char *board, size_t sz)
 {
     const char *title, *bn;
     size_t tlen;
@@ -35,8 +35,8 @@ bof_bbs_crosspost_origin(const fileheader_t *fh, char *board, size_t sz)
 
     if (!fh || !board || sz == 0)
         return 0;
-    title = fh->title;
-    tlen = strnlen(title, sizeof(fh->title));
+    title = fh->name;
+    tlen = strnlen(title, sizeof(fh->name));
     *board = '\0';
     if (tlen && title[tlen - 1] == ')') {
         // The format now: "title(BOARD)".

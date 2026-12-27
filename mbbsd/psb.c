@@ -1949,7 +1949,7 @@ static int
 tc_revisions(const char *community, const char *dir, const fileheader_t *fh)
 {
     bof_post_ref_t ref = {
-        .community = community, .bbs_dir = dir, .bbs_header = fh,
+        .community = community, .bbs_dir = dir, .bbs_header = BOF_POST(fh),
     };
     int n = 0;
 
@@ -1963,7 +1963,7 @@ tc_revision_file(const char *community, const char *dir,
 {
     char path[PATHLEN];
     bof_post_ref_t ref = {
-        .community = community, .bbs_dir = dir, .bbs_header = fh,
+        .community = community, .bbs_dir = dir, .bbs_header = BOF_POST(fh),
     };
 
     if ((rev ? bof_bbs_get_post_revision_file(&ref, rev, fname, sz) :
@@ -2192,7 +2192,7 @@ psb_view_edit_history(const char *community, const char *dir,
                                sizeof(*pvehctx.revs)))) {
         bof_bbs_list_post_revisions_t req = {
             .post = {
-                .community = community, .bbs_dir = dir, .bbs_header = fh,
+                .community = community, .bbs_dir = dir, .bbs_header = BOF_POST(fh),
             },
             .start = pvehctx.rev_base, .limit = maxrev - pvehctx.rev_base,
         };
@@ -2507,25 +2507,32 @@ psb_mail_trash(const char *mailbox) {
         .bbs_mailbox = mailbox, .bbs_trash = 1, .limit = PVRB_LIMIT_NUMBER,
     };
     bof_private_message_t *pms;
+    bof_post_t *posts;
     int count = 0, i;
 
     pms = calloc(PVRB_LIMIT_NUMBER, sizeof(*pms));
+    posts = calloc(PVRB_LIMIT_NUMBER, sizeof(*posts));
     cx.records = calloc(PVRB_LIMIT_NUMBER, sizeof(fileheader_t));
-    if (!pms || !cx.records) {
+    if (!pms || !posts || !cx.records) {
         free(pms);
+        free(posts);
         free(cx.records);
         return FULLUPDATE;
     }
     for (i = 0; i < PVRB_LIMIT_NUMBER; i++)
-        pms[i].bbs_header = &cx.records[i];
+        pms[i].bbs_header = &posts[i];
     if (bof_get_private_messages(&req, pms, &count, NULL) != BOF_OK ||
         count <= 0) {
         free(pms);
+        free(posts);
         free(cx.records);
         vmsg("目前" RECYCLE_BIN_NAME "無任何內容。");
         return FULLUPDATE;
     }
+    for (i = 0; i < count; i++)
+        bof_post_export(&cx.records[i], &posts[i]);
     free(pms);
+    free(posts);
     ctx.cmd.total = count;
     psb_main(&ctx);
     free(cx.records);
@@ -2593,7 +2600,7 @@ psb_recycle_bin(const char *community, const char *base, const char *title) {
     bof_bbs_list_archived_posts_t lreq = {
         .community = community, .bbs_dir = base, .limit = 1,
     };
-    fileheader_t one;
+    bof_post_t one, *posts;
     bof_bbs_list_archived_posts_response_t lres = { .posts = &one };
     nrecords = bof_bbs_list_archived_posts(&lreq, &lres) == BOF_OK ?
                lres.bbs_total : 0;
@@ -2618,10 +2625,13 @@ psb_recycle_bin(const char *community, const char *base, const char *title) {
     }
     lreq.start = viewbase;
     lreq.limit = nrecords;
-    lres.posts = pvrbctx.records;
-    if (bof_bbs_list_archived_posts(&lreq, &lres) != BOF_OK ||
-        lres.count != nrecords)
-        memset(pvrbctx.records, 0, sizeof(fileheader_t) * nrecords);
+    memset(pvrbctx.records, 0, sizeof(fileheader_t) * nrecords);
+    if ((posts = lres.posts = calloc(nrecords, sizeof(*posts))) &&
+        bof_bbs_list_archived_posts(&lreq, &lres) == BOF_OK &&
+        lres.count == nrecords)
+        for (int i = 0; i < nrecords; i++)
+            bof_post_export(&pvrbctx.records[i], &posts[i]);
+    free(posts);
     psb_main(&ctx);
     free(pvrbctx.records);
     return DIRCHANGED;
@@ -2841,14 +2851,15 @@ psb_comment_line(char *dst, size_t sz, const char *s)
 }
 
 static bof_post_ref_t
-pvcm_ref(const pvcm_ctx *cx)
+pvcm_ref_post(const pvcm_ctx *cx, const bof_post_t *post)
 {
     bof_post_ref_t ref = {
         .community = cx->board, .bbs_dir = cx->direct, .bbs_index = cx->ent,
-        .bbs_header = cx->fh,
+        .bbs_header = post,
     };
     return ref;
 }
+#define pvcm_ref(cx) pvcm_ref_post((cx), BOF_POST((cx)->fh))
 
 // All the comments of a post (by creator, if not NULL), page by page, into
 // *out (to free()). Returns how many.
@@ -2890,12 +2901,12 @@ pvcm_load(pvcm_ctx *cx)
 
 // After a change: the comments again, and the record of the post.
 static void
-pvcm_changed(pvcm_ctx *cx, cmd_ctx_t *ctx, const fileheader_t *updated)
+pvcm_changed(pvcm_ctx *cx, cmd_ctx_t *ctx, const bof_post_t *updated)
 {
     cx->changed = true;
     if (updated && cx->ent > 0) {
-        *cx->fh = *updated;
-        post_record_changed(cx->direct, cx->ent, updated);
+        bof_post_export(cx->fh, updated);
+        post_record_changed(cx->direct, cx->ent, cx->fh);
     }
     ctx->total = pvcm_load(cx);
     if (ctx->curr >= ctx->total)
@@ -2959,7 +2970,7 @@ pvcm_allowed(const char *board, const fileheader_t *fh)
     bof_community_t c;
     bof_bbs_rule_t rule = BOF_BBS_RULE_NONE;
     if (!bp || bof_get_community(bp->brdname, &c) != BOF_OK ||
-        bof_bbs_can_comment(&me, &c, fh, &rule) == BOF_OK)
+        bof_bbs_can_comment(&me, &c, BOF_POST(fh), &rule) == BOF_OK)
         return true;
     switch (rule) {
     case BOF_BBS_RULE_NO_COMMENTS:
@@ -3040,7 +3051,7 @@ pvcm_cmd_edit(cmd_ctx_t *ctx) {
         .bbs_creator = c->creator, .bbs_old_content = c->content,
         .content = msg,
     };
-    fileheader_t updated;
+    bof_post_t updated;
     bof_comment_response_t res = { .bbs_header = &updated };
     switch (bof_edit_comment(&me, &req, &res)) {
     case BOF_OK:
@@ -3082,7 +3093,7 @@ pvcm_cmd_delete(cmd_ctx_t *ctx) {
         .post = pvcm_ref(cx), .bbs_floor = c->bbs_floor,
         .bbs_creator = c->creator, .bbs_content = c->content, .deleted = 1,
     };
-    fileheader_t updated;
+    bof_post_t updated;
     bof_comment_response_t res = { .bbs_header = &updated };
     switch (bof_delete_comment(&me, &req, &res)) {
     case BOF_OK:
@@ -3108,7 +3119,7 @@ pvcm_cmd_delete(cmd_ctx_t *ctx) {
 // Returns BOF_OK, the error, or -1 if given up.
 static int
 psb_remove_comment(const bof_post_ref_t *ref, const bof_comment_t *c,
-                   fileheader_t *updated) {
+                   bof_post_t *updated) {
     const char *board = ref->community;
     char reason[MODLOG_REASON_LEN] = "", msg[sizeof(c->content)], ans[3];
 
@@ -3158,7 +3169,7 @@ static int
 pvcm_cmd_remove(cmd_ctx_t *ctx) {
     pvcm_ctx *cx = (pvcm_ctx *)ctx->priv;
     bof_post_ref_t ref = pvcm_ref(cx);
-    fileheader_t updated;
+    bof_post_t updated;
 
     ctx->redraw = true;
     if (psb_remove_comment(&ref, &cx->comments[ctx->curr], &updated) == BOF_OK)
@@ -3204,7 +3215,7 @@ pvcm_cmd_restore(cmd_ctx_t *ctx) {
         return 0;
     bof_modlog_t log;
     bof_modlog_init(&log, BOF_MODLOG_RESTORE_COMMENT, c->creator);
-    bof_modlog_add_post(&log, cx->fh);
+    bof_modlog_add_post(&log, BOF_POST(cx->fh));
     y = modlog_preview(y, cx->board, reason, &log) + 1;
     getdata(y, 0, "確定要恢復嗎？ (y/N) ", ans, sizeof(ans), LCECHO);
     if (ans[0] != 'y')
@@ -3215,7 +3226,7 @@ pvcm_cmd_restore(cmd_ctx_t *ctx) {
         .post = pvcm_ref(cx), .removed = 0, .bbs_floor = c->bbs_floor,
         .bbs_author = c->creator, .reason = reason, .bbs_modlog = &log,
     };
-    fileheader_t updated;
+    bof_post_t updated;
     bof_comment_response_t res = { .bbs_header = &updated };
     switch (bof_remove_comment(&me, &req, &res)) {
     case BOF_OK:
@@ -3422,7 +3433,7 @@ psb_has_my_comments(const char *board, const char *direct, int ent,
     bof_comment_t c;
     bof_get_comments_t req = {
         .post = { .community = board, .bbs_dir = direct, .bbs_index = ent,
-                  .bbs_header = fh },
+                  .bbs_header = BOF_POST(fh )},
         .bbs_creator = cuser.userid, .limit = 1,
     };
     bof_get_comments_response_t res = { .comments = &c };
@@ -3525,7 +3536,7 @@ psb_pick_comments(const char *board, const char *direct, int ent,
     cx->max = max;
     bof_post_ref_t ref = {
         .community = board, .bbs_dir = direct, .bbs_index = ent,
-        .bbs_header = fh,
+        .bbs_header = BOF_POST(fh),
     };
     int count = psb_load_comments(&ref, NULL, &cx->comments);
     PSB_CTX ctx = {
@@ -3887,7 +3898,7 @@ pvrq_reported_version(const char *board, const char *dir,
     memset(&fh, 0, sizeof(fh));
     strlcpy(fh.filename, r->bbs_post_file, sizeof(fh.filename));
     bof_bbs_list_post_revisions_t req = {
-        .post = { .community = board, .bbs_dir = dir, .bbs_header = &fh },
+        .post = { .community = board, .bbs_dir = dir, .bbs_header = BOF_POST(&fh )},
         .limit = 64,
     };
     bof_bbs_list_post_revisions_response_t res = { .revisions = revs };
@@ -3923,7 +3934,7 @@ pvrq_reported_file(const pvrq_ctx *cx, const bof_report_t *r, char *path,
     ent = pvrq_find_post(dir, r->bbs_post_file, &fh);
     bof_post_ref_t ref = {
         .community = board, .bbs_dir = dir, .bbs_index = ent,
-        .bbs_header = &fh,
+        .bbs_header = BOF_POST(&fh),
     };
     if (!IS_ENABLED(CONFIG_NEST)) {
         if (ent <= 0 || bof_bbs_get_post_file(&ref, path, sz) != BOF_OK)
@@ -3972,7 +3983,7 @@ pvrq_view_latest(const pvrq_ctx *cx, const bof_report_t *r) {
     ent = pvrq_find_post(dir, r->bbs_post_file, &fh);
     bof_post_ref_t ref = {
         .community = board, .bbs_dir = dir, .bbs_index = ent,
-        .bbs_header = &fh,
+        .bbs_header = BOF_POST(&fh),
     };
     if (ent <= 0 || bof_bbs_get_post_file(&ref, path, sizeof(path)) != BOF_OK) {
         vmsg("文章已不存在 (可能已被刪除)。");
@@ -4052,7 +4063,8 @@ pvrq_comment(const bof_post_ref_t *ref, int floor, bof_comment_t *c) {
 static void
 pvrq_remove(const pvrq_ctx *cx, const bof_report_t *r) {
     char dir[PATHLEN];
-    fileheader_t fh, updated;
+    fileheader_t fh;
+    bof_post_t updated;
     bof_comment_t c;
     int ent = pvrq_post_here(cx, r, dir, &fh);
 
@@ -4064,14 +4076,16 @@ pvrq_remove(const pvrq_ctx *cx, const bof_report_t *r) {
     }
     bof_post_ref_t ref = {
         .community = currboard, .bbs_dir = dir, .bbs_index = ent,
-        .bbs_header = &fh,
+        .bbs_header = BOF_POST(&fh),
     };
     if (!pvrq_comment(&ref, r->bbs_floor, &c))
         return;
     if (psb_comment_gone(&c))
         vmsg("此" COMMENT_STR "已被刪除或移除。");
-    else if (psb_remove_comment(&ref, &c, &updated) == BOF_OK)
-        post_record_changed(dir, ent, &updated);
+    else if (psb_remove_comment(&ref, &c, &updated) == BOF_OK) {
+        bof_post_export(&fh, &updated);
+        post_record_changed(dir, ent, &fh);
+    }
 }
 
 // Mutes (or unmutes) the author of the post or comment reported.
@@ -4086,7 +4100,7 @@ pvrq_mute(const pvrq_ctx *cx, const bof_report_t *r) {
         return;
     bof_post_ref_t ref = {
         .community = currboard, .bbs_dir = dir, .bbs_index = ent,
-        .bbs_header = &fh,
+        .bbs_header = BOF_POST(&fh),
     };
     if (r->type == BOF_REPORT_COMMENT) {
         if (!pvrq_comment(&ref, r->bbs_floor, &c))

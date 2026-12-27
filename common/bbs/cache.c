@@ -1032,7 +1032,7 @@ load_note_films(const char *dir, int id)
         size_t len;
         char *data;
         if (files[j].kind != GEM_KIND_FILE ||
-            !(data = gem_get(root, dir, j, files[j].header.filename, &len)))
+            !(data = gem_get(root, dir, j, files[j].header.bbs_post_file, &len)))
             continue;
         if (len > sizeof(SHM->notes[0]) - 1)
             len = sizeof(SHM->notes[0]) - 1;

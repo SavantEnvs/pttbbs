@@ -105,7 +105,7 @@ post_file_of(const char *board, const fileheader_t *fh, char *path, size_t sz)
 {
     AUTO_BFILE(dir, board, FN_DIR);
     bof_post_ref_t ref = {
-        .community = board, .bbs_dir = dir, .bbs_header = fh,
+        .community = board, .bbs_dir = dir, .bbs_header = BOF_POST(fh),
     };
     if (bof_bbs_get_post_file(&ref, path, sz) != BOF_OK)
         snprintf(path, sz, "boards/%c/%s/%s", board[0], board, fh->filename);
@@ -126,13 +126,55 @@ post_record_changed(const char *direct, int ent, const fileheader_t *fhdr)
 // The bof reference of the post fhdr at position ent of direct, and the
 // actor (the current user), for calling bof.
 static bof_post_ref_t
-bof_ref(const char *direct, int ent, const fileheader_t *fhdr)
+bof_ref_post(const char *direct, int ent, const bof_post_t *post)
 {
     bof_post_ref_t ref = {
         .community = currboard, .bbs_dir = direct, .bbs_index = ent,
-        .bbs_header = fhdr,
+        .bbs_header = post,
     };
     return ref;
+}
+#define bof_ref(direct, ent, fhdr) bof_ref_post((direct), (ent), BOF_POST(fhdr))
+
+// The record old as it is after a call of bof, which gave post.
+static fileheader_t
+updated_header(const fileheader_t *old, const bof_post_t *post)
+{
+    fileheader_t fh = *old;
+
+    bof_post_export(&fh, post);
+    return fh;
+}
+
+// Reads posts through bof into headers (room for req->limit). Returns how
+// many.
+static int
+get_headers(const bof_get_posts_t *req, fileheader_t *headers)
+{
+    bof_post_t *posts = req->limit > 0 ? calloc(req->limit, sizeof(*posts)) : NULL;
+    bof_get_posts_response_t res = { .posts = posts };
+
+    if (!posts || bof_get_posts(req, &res) != BOF_OK)
+        res.count = 0;
+    for (int i = 0; i < res.count; i++) {
+        memset(&headers[i], 0, sizeof(headers[i]));
+        bof_post_export(&headers[i], &posts[i]);
+    }
+    free(posts);
+    return res.count;
+}
+
+// Names the new post fh through bof. Returns 0, or -1.
+static int
+name_post(const char *board, fileheader_t *fh)
+{
+    bof_post_t post = { .bbs_modes = 0 };
+
+    if (bof_bbs_name_post(board, &post) != BOF_OK)
+        return -1;
+    STRLCPY(fh->filename, post.bbs_post_file);
+    STRLCPY(fh->date, post.bbs_date);
+    return 0;
 }
 
 static bof_actor_t
@@ -146,7 +188,7 @@ check_locked(fileheader_t *fhdr)
 {
     if (!currboard[0] || currbid <= 0)
 	return;
-    if (!bof_bbs_post_locked(fhdr))
+    if (!bof_bbs_post_locked(BOF_POST(fhdr)))
         return;
 
 #ifdef ALERT_M_PLUS_L
@@ -330,7 +372,7 @@ GetWebUrl(const boardheader_t *bp, const fileheader_t *fhdr, char *buf,
     ext = "";
 #endif
 
-    if (!fhdr || !*fhdr->filename || bof_bbs_post_hidden(fhdr) ||
+    if (!fhdr || !*fhdr->filename || bof_bbs_post_hidden(BOF_POST(fhdr)) ||
         *fhdr->filename == '.')
 	return 0;
 
@@ -648,7 +690,7 @@ readdoent(int num, fileheader_t *ent, PSB_CTX *ctx)
     if (blocked) {
         title = "[已封鎖]";
         title_type = SUBJECT_BLOCKED;
-    } else if (bof_bbs_post_hidden(ent)) {
+    } else if (bof_bbs_post_hidden(BOF_POST(ent))) {
         title = "[已隱藏]";
         title_type = SUBJECT_HIDDEN;
     }
@@ -855,7 +897,7 @@ deleteCrossPost(const fileheader_t *fhdr, const char *bname)
         int bid;
         boardheader_t *bp;
 
-        if (!bof_bbs_crosspost_origin(fhdr, origin, sizeof(origin)) ||
+        if (!bof_bbs_crosspost_origin(BOF_POST(fhdr), origin, sizeof(origin)) ||
             (bid = getbnum(origin)) <= 0 || !(bp = getbcache(bid)))
             return;
         // The modlog of origin gets it: the role there, not here.
@@ -863,7 +905,7 @@ deleteCrossPost(const fileheader_t *fhdr, const char *bname)
         AUTO_BDIR(dir, origin);
         bof_bbs_remove_crosspost_t req = {
             .community = origin, .bbs_dir = dir,
-            .bbs_header = fhdr,
+            .bbs_header = BOF_POST(fhdr),
             .bbs_keep_record = getbrt(bid)->nuser >= SAFE_ARTICLE_DELETE_NUSER,
             .reason = "Cross-Post(系統警察刪除)",
         };
@@ -875,7 +917,7 @@ deleteCrossPost(const fileheader_t *fhdr, const char *bname)
 void
 delete_allpost(const char *userid)
 {
-    fileheader_t recs[64];
+    bof_post_t recs[64];
 
     if(!userid) return;
 
@@ -888,9 +930,11 @@ delete_allpost(const char *userid)
     bof_get_posts_response_t got = { .posts = recs };
     while (bof_get_posts(&req, &got) == BOF_OK && got.count > 0) {
         for (int i = 0; i < got.count; i++) {
-            if (strcmp(recs[i].owner, userid))
+            fileheader_t fh = { {0} };
+            if (strcmp(recs[i].creator_name, userid))
                 continue;
-            deleteCrossPost(&recs[i], BN_ALLPOST);
+            bof_post_export(&fh, &recs[i]);
+            deleteCrossPost(&fh, BN_ALLPOST);
         }
         req.bbs_start += got.count;
     }
@@ -1284,7 +1328,7 @@ do_post_article(int edflags, const edit_quote_t *quote)
     // Named now, so the list stays in the order of time (searches bisect
     // it by the time stamp), and before the content, which may have its
     // address.
-    if (bof_bbs_name_post(currboard, &postfile) != BOF_OK) {
+    if (name_post(currboard, &postfile) != 0) {
         unlink(fpath);
         vmsg("系統錯誤: 無法寫入檔案。");
         return FULLUPDATE;
@@ -1325,7 +1369,7 @@ do_post_article(int edflags, const edit_quote_t *quote)
                 .bbs_body_format = markdown ? BOF_BODY_FORMAT_MARKDOWN :
                                               BOF_BODY_FORMAT_BBS,
             };
-            bof_bbs_list_new_post(&me, &made, &postfile);
+            bof_bbs_list_new_post(&me, &made, BOF_POST(&postfile));
         }
 	outs("順利貼出佈告，");
 
@@ -1499,7 +1543,7 @@ do_reply(/*const*/ fileheader_t * fhdr)
 	return DONOTHING;
 
     if (!CheckPostPerm() ) return DONOTHING;
-    if (bof_bbs_post_locked(fhdr)) {
+    if (bof_bbs_post_locked(BOF_POST(fhdr))) {
         vmsg("很抱歉, 此文章已鎖定，停止回應。");
         return FULLUPDATE;
     }
@@ -1568,7 +1612,7 @@ edit_post(int ent, fileheader_t * fhdr, const char *direct)
     if (fhdr->filemode & FILE_PETITION)
 	return DONOTHING;
 
-    if (fhdr->filename[0] == '.' || bof_bbs_post_hidden(fhdr))
+    if (fhdr->filename[0] == '.' || bof_bbs_post_hidden(BOF_POST(fhdr)))
 	return DONOTHING;
 
     // user and permission check
@@ -1710,11 +1754,13 @@ edit_post(int ent, fileheader_t * fhdr, const char *direct)
         .bbs_body_format = format != ver.bbs_body_format ? &format : NULL,
         .bbs_edit_mark = BOF_FILES_ARE_CACHE ? edit_mark : NULL,
     };
-    fileheader_t updated;
-    bof_post_response_t res = { .bbs_header = &updated };
+    bof_post_t post;
+    bof_post_response_t res = { .bbs_header = &post };
     int changed = bof_edit_post(&me, &req, &res) == BOF_OK;
-    if (changed)
+    if (changed) {
+        fileheader_t updated = updated_header(fhdr, &post);
         post_record_changed(direct, ent, &updated);
+    }
     if (!res.bbs_body_saved) {
         // Not saved: the post was changed, deleted or replaced since the
         // check above. Keep the edit as for a race there.
@@ -1745,7 +1791,7 @@ edit_post(int ent, fileheader_t * fhdr, const char *direct)
 
 int
 forward_post(int ent GCC_UNUSED, fileheader_t * fhdr, const char *direct) {
-    if (fhdr->filename[0] == '.' || bof_bbs_post_hidden(fhdr))
+    if (fhdr->filename[0] == '.' || bof_bbs_post_hidden(BOF_POST(fhdr)))
         return DONOTHING;
 
 #ifdef QUERY_ARTICLE_URL
@@ -1867,7 +1913,7 @@ cross_post(int ent, fileheader_t * fhdr, const char *direct)
 	return DONOTHING;
 
     // if file is SAFE_DELETED or hidden, skip it.
-    if (fhdr->owner[0] == '-' || bof_bbs_post_hidden(fhdr))
+    if (fhdr->owner[0] == '-' || bof_bbs_post_hidden(BOF_POST(fhdr)))
 	return DONOTHING;
 
     if (fhdr->filemode & FILE_SUSPICIOUS)
@@ -2072,7 +2118,7 @@ cross_post(int ent, fileheader_t * fhdr, const char *direct)
 	}
 
 	// Named now, as the note in ALLPOST has the name.
-	if (bof_bbs_name_post(xboard, &xfile) != BOF_OK) {
+	if (name_post(xboard, &xfile) != 0) {
 	    unlink(xfpath);
 	    currmode = currmode0;
 	    vmsg("系統錯誤: 無法寫入檔案");
@@ -2247,7 +2293,7 @@ read_post(int ent, fileheader_t * fhdr, const char *direct)
     int             more_result;
     int             live_bid = currbid;
 
-    if (fhdr->owner[0] == '-' || bof_bbs_post_hidden(fhdr) || !fhdr->filename[0])
+    if (fhdr->owner[0] == '-' || bof_bbs_post_hidden(BOF_POST(fhdr)) || !fhdr->filename[0])
 	return READ_SKIP;
 
     STATINC(STAT_READPOST);
@@ -2611,7 +2657,7 @@ edit_title(int ent, fileheader_t * fhdr, const char *direct)
 	bp = getbcache(currbid);
 	if ((bp->brdattr & BRD_PETITION) ||
 	    (fhdr->filemode & FILE_PETITION) ||
-	    bof_bbs_post_hidden(fhdr))		// hidden
+	    bof_bbs_post_hidden(BOF_POST(fhdr)))		// hidden
 	    return DONOTHING;
 
 	// owners need the same permission as edit_post
@@ -2765,7 +2811,7 @@ comment(int ent, fileheader_t * fhdr, const char *direct)
     assert(0<=currbid-1 && currbid-1<MAX_BOARD);
     bp = getbcache(currbid);
 
-    if (bof_bbs_post_hidden(fhdr) || bof_bbs_post_locked(fhdr)) {
+    if (bof_bbs_post_hidden(BOF_POST(fhdr)) || bof_bbs_post_locked(BOF_POST(fhdr))) {
 	vmsg("抱歉, 禁止" COMMENT_STR);
 	return FULLUPDATE;
     }
@@ -3119,7 +3165,7 @@ comment(int ent, fileheader_t * fhdr, const char *direct)
     if (forced) {
 	bof_modlog_t log;
 	bof_modlog_init(&log, BOF_MODLOG_FORCE_COMMENT);
-	bof_modlog_add_post(&log, fhdr);
+	bof_modlog_add_post(&log, BOF_POST(fhdr));
 	bof_modlog_add(&log, COMMENT_STR, "%s %s", ctype[type], msg);
 	modlog(bp->brdname, NULL, &log);
     }
@@ -3297,7 +3343,7 @@ vote_post_prompt(int ent, fileheader_t * fhdr, const char *direct,
 	vmsg("本板未開放評分");
 	return FULLUPDATE;
     }
-    if (bof_bbs_post_hidden(fhdr) || bof_bbs_post_locked(fhdr)) {
+    if (bof_bbs_post_hidden(BOF_POST(fhdr)) || bof_bbs_post_locked(BOF_POST(fhdr))) {
 	vmsg("抱歉, 禁止評分");
 	return FULLUPDATE;
     }
@@ -3479,8 +3525,7 @@ del_range(const char *direct)
         .community = currboard, .bbs_dir = direct, .bbs_start = num1,
         .limit = num,
     };
-    bof_get_posts_response_t gres = { .posts = recs };
-    if (!recs || bof_get_posts(&greq, &gres) != BOF_OK || gres.count != num) {
+    if (!recs || get_headers(&greq, recs) != num) {
         free(recs);
         vmsg("無法取得指定範圍的資訊，請退出後稍候再試");
         return FULLUPDATE;
@@ -3616,7 +3661,7 @@ del_post_modlog(bof_modlog_t *log, int as_badpost, const fileheader_t *fh)
 {
     bof_modlog_init(log, as_badpost ? BOF_MODLOG_REMOVE_BADPOST :
                                  BOF_MODLOG_REMOVE_POST);
-    bof_modlog_add_post(log, fh);
+    bof_modlog_add_post(log, BOF_POST(fh));
 }
 
 static int
@@ -3646,7 +3691,7 @@ del_post(int ent, fileheader_t * fhdr, char *direct GCC_UNUSED)
         del_post_check_mode(fhdr, FILE_MARKED, 'm', "標記"))
         return DONOTHING;
 
-    if (bof_bbs_post_hidden(fhdr)) {
+    if (bof_bbs_post_hidden(BOF_POST(fhdr))) {
         vmsg("隱藏的文章不能刪除，請先解除隱藏");
         return DONOTHING;
     }
@@ -3748,7 +3793,7 @@ del_post(int ent, fileheader_t * fhdr, char *direct GCC_UNUSED)
     // again, as moderators may change the title any time.
     if (not_owned && fhdr->owner[0])
     {
-        bof_bbs_removed_post_title(fhdr, log_reason, newtitle,
+        bof_bbs_removed_post_title(BOF_POST(fhdr), log_reason, newtitle,
                                    sizeof(newtitle));
 	move(y, 0); clrtobot();
 	if (getbrt(currbid)->nuser >= SAFE_ARTICLE_DELETE_NUSER) {
@@ -3774,7 +3819,7 @@ del_post(int ent, fileheader_t * fhdr, char *direct GCC_UNUSED)
         // bof.svc takes it back, and checks again.
         bof_community_t c;
         int fee = bof_bbs_get_community_at(currbid, &c) == BOF_OK ?
-            bof_bbs_post_earnings(&c, fhdr) : 0;
+            bof_bbs_post_earnings(&c, BOF_POST(fhdr)) : 0;
         if (fee > 0) {
             reload_money();
             if (cuser.money < fee) {
@@ -3895,7 +3940,7 @@ hide_post(int ent, fileheader_t * fhdr, const char *direct)
         return FULLUPDATE;
     }
 
-    int hidden = bof_bbs_post_hidden(fhdr);
+    int hidden = bof_bbs_post_hidden(BOF_POST(fhdr));
     if (!hidden) {
 	if (!HasUserPerm(PERM_SYSOP | PERM_POLICE)) {
             vmsg("站長或特殊管理人員才可進行隱藏。板主只能解除隱藏。");
@@ -3907,7 +3952,7 @@ hide_post(int ent, fileheader_t * fhdr, const char *direct)
 	y = modlog_police_ask_reason(currboard, y, genbuf, MODLOG_REASON_LEN);
 	if (y < 0)
 	    return FULLUPDATE;
-	bof_modlog_add_post(bof_modlog_init(&log, BOF_MODLOG_HIDE_POST), fhdr);
+	bof_modlog_add_post(bof_modlog_init(&log, BOF_MODLOG_HIDE_POST), BOF_POST(fhdr));
 	log.reason_audit_only = 1;
 	y = modlog_police_preview(y, currboard, genbuf, &log) + 1;
 	char ans[3];
@@ -3929,7 +3974,7 @@ hide_post(int ent, fileheader_t * fhdr, const char *direct)
     } else {
 	int y = show_post_line(modlog_form(currboard, "解除隱藏文章"), NULL,
 			       ent, fhdr) + 1;
-	bof_modlog_add_post(bof_modlog_init(&log, BOF_MODLOG_UNHIDE_POST), fhdr);
+	bof_modlog_add_post(bof_modlog_init(&log, BOF_MODLOG_UNHIDE_POST), BOF_POST(fhdr));
 	log.reason_audit_only = 1;
 	y = modlog_police_preview(y, currboard, NULL, &log) + 1;
 	char ans[3];
@@ -3947,12 +3992,14 @@ hide_post(int ent, fileheader_t * fhdr, const char *direct)
         .reason = genbuf,  // "" to unhide
         .bbs_modlog = &log,
     };
-    bof_post_response_t res = { .bbs_header = fhdr };
+    bof_post_t post;
+    bof_post_response_t res = { .bbs_header = &post };
     if (bof_bbs_hide_post(&me, &req, &res) != BOF_OK) {
         *fhdr = orig;
         vmsg(bof_fail_msg("無法進行隱藏或解除，請重新進入看板後再試一次。"));
         return FULLUPDATE;
     }
+    bof_post_export(fhdr, &post);
     syncnow();
     board_touch_sr(currbid, time4_to_time(now));
     return FULLUPDATE;
@@ -3970,8 +4017,8 @@ change_post_mode(int ent, fileheader_t *fhdr, const char *direct,
     do {
         bof_actor_t me = bof_me();
         bof_bbs_set_post_modes_t req = { .post = bof_ref(direct, ent, fhdr) };
-        fileheader_t updated;
-        bof_post_response_t res = { .bbs_header = &updated };
+        bof_post_t post;
+        bof_post_response_t res = { .bbs_header = &post };
         int set = !(fhdr->filemode & mode_mask);
 
         if (set)
@@ -3982,6 +4029,7 @@ change_post_mode(int ent, fileheader_t *fhdr, const char *direct,
             ret = -1;
             break;
         }
+        fileheader_t updated = updated_header(fhdr, &post);
         post_record_changed(direct, ent, &updated);
         if (set)
             fhdr->filemode |= mode_mask;
@@ -4022,7 +4070,7 @@ comment_cancel(int ent, fileheader_t * fhdr, const char *direct)
     char log_reason[MODLOG_REASON_LEN] = "";
     bof_modlog_t log;
     bof_modlog_init(&log, BOF_MODLOG_RESET_POST_SCORE, FHDR_SCORE(fhdr));
-    bof_modlog_add_post(&log, fhdr);
+    bof_modlog_add_post(&log, BOF_POST(fhdr));
     int y = show_post_line(modlog_form(currboard, "推薦值歸零"), NULL, ent,
                            fhdr) + 1;
     if ((y = modlog_ask_reason(currboard, y, log_reason,
@@ -4038,9 +4086,11 @@ comment_cancel(int ent, fileheader_t * fhdr, const char *direct)
         .post = bof_ref(direct, ent, fhdr), .reason = log_reason,
         .bbs_modlog = &log,
     };
-    bof_post_response_t res = { .bbs_header = fhdr };
+    bof_post_t post;
+    bof_post_response_t res = { .bbs_header = &post };
     if (bof_bbs_reset_post_score(&me, &req, &res) != BOF_OK)
         return FULLUPDATE;
+    bof_post_export(fhdr, &post);
     if (currbid > 0) {
 	syncnow();
 	board_touch_sr(currbid, time4_to_time(now));
@@ -4569,8 +4619,7 @@ board_read_load(const char *direct, int start, int n, int total,
         .limit = n, .bbs_total = total,
         .bbs_featured = featured, .bbs_nfeatured = nfeatured,
     };
-    bof_get_posts_response_t res = { .posts = buf };
-    return bof_get_posts(&req, &res) == BOF_OK ? res.count : 0;
+    return get_headers(&req, buf);
 }
 
 static int
@@ -4583,8 +4632,13 @@ board_read_get(const char *direct, int recno, fileheader_t *fh, int *pfd)
     // Not zeroed: called for each record of a list scanned one by one, and
     // bof sets all of it.
     bof_get_post_response_t res;
-    res.bbs_header = fh;
-    return bof_get_post(&req, &res) == BOF_OK;
+    bof_post_t post;
+    res.bbs_header = &post;
+    if (bof_get_post(&req, &res) != BOF_OK)
+        return 0;
+    memset(fh, 0, sizeof(*fh));
+    bof_post_export(fh, &post);
+    return 1;
 }
 
 static int
@@ -4646,11 +4700,12 @@ pin_post_feature(const char *direct, int ent, const fileheader_t *old_fhdr,
     bof_feature_post_t req = {
         .post = bof_ref(direct, ent, old_fhdr), .featured = featured,
     };
-    fileheader_t updated;
-    bof_post_response_t res = { .bbs_header = &updated };
+    bof_post_t post;
+    bof_post_response_t res = { .bbs_header = &post };
 
     if (bof_feature_post(&me, &req, &res) != BOF_OK)
         return -1;
+    fileheader_t updated = updated_header(old_fhdr, &post);
     post_record_changed(direct, ent, &updated);
     return 0;
 }
@@ -4658,7 +4713,7 @@ pin_post_feature(const char *direct, int ent, const fileheader_t *old_fhdr,
 static int
 pin_post(int ent, fileheader_t *old_fhdr, const char *direct)
 {
-    if (!CBRD_IS_BM() || bof_bbs_post_hidden(old_fhdr))
+    if (!CBRD_IS_BM() || bof_bbs_post_hidden(BOF_POST(old_fhdr)))
         return DONOTHING;
 
     assert(0 <= currbid - 1 && currbid - 1 < MAX_BOARD);
@@ -4727,7 +4782,7 @@ good_post(int ent GCC_UNUSED, fileheader_t * fhdr,
 
     char fpath[PATHLEN];
     post_file_of(currboard, fhdr, fpath, sizeof(fpath));
-    switch (gem_digest_add(currboard, fhdr, fpath, cuser.userid)) {
+    switch (gem_digest_add(currboard, BOF_POST(fhdr), fpath, cuser.userid)) {
     case 0:
 	vmsg("已收入看板文摘 (Tab)。");
 	break;

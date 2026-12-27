@@ -22,7 +22,8 @@ bof_fs_bbs_remove_crosspost(void *ctx GCC_UNUSED, const bof_actor_t *actor,
                             const bof_bbs_remove_crosspost_t *req,
                             bof_post_result_t *out)
 {
-    const fileheader_t *fh = req->bbs_header;
+    fileheader_t rec;
+    const fileheader_t *fh = record_of(req->bbs_header, &rec);
     const char *deleter = actor ? actor->name : NULL;
     fileheader_t found;
     char path[PATHLEN];

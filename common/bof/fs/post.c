@@ -20,7 +20,8 @@ drop_post(const bof_actor_t *actor, const bof_post_ref_t *post,
           int keep_record, const char *title, const char *reason,
           bof_post_result_t *out)
 {
-    const fileheader_t *fh = post->bbs_header;
+    fileheader_t rec;
+    const fileheader_t *fh = record_of(post->bbs_header, &rec);
     const char *deleter = actor ? actor->name : NULL;
 
     memset(out, 0, sizeof(*out));
@@ -70,7 +71,8 @@ change_record(const bof_post_ref_t *post, int64_t modified,
               uint16_t enable, uint16_t disable,
               bof_post_response_t *out)
 {
-    const fileheader_t *fh = post->bbs_header;
+    fileheader_t rec;
+    const fileheader_t *fh = record_of(post->bbs_header, &rec);
     fileheader_t updated;
 
     if (!post->bbs_dir || !fh || post->bbs_index <= 0 || !fh->filename[0])
@@ -81,7 +83,7 @@ change_record(const bof_post_ref_t *post, int64_t modified,
                                 &updated) != 0)
         return BOF_ERR_COULDNT_FIND_POST;
     if (out && out->bbs_header)
-        *out->bbs_header = updated;
+        bof_post_import(out->bbs_header, &updated);
     return BOF_OK;
 }
 
@@ -148,9 +150,9 @@ bof_fs_edit_post(void *ctx GCC_UNUSED, const bof_actor_t *actor GCC_UNUSED,
         bof_error_t err;
 
         if (!req->bbs_body_version || !post->bbs_dir || !post->bbs_header ||
-            !post->bbs_header->filename[0])
+            !post->bbs_header->bbs_post_file[0])
             return BOF_ERR_INVALID_BODY_FIELD;
-        setdirpath(path, post->bbs_dir, post->bbs_header->filename);
+        setdirpath(path, post->bbs_dir, post->bbs_header->bbs_post_file);
         // The revision kept tells when the content it has was made.
         oldmt = dasht4(path);
         snprintf(note, sizeof(note), "\n%sLast modified: %s",
@@ -184,7 +186,8 @@ bof_fs_bbs_set_post_modes(void *ctx GCC_UNUSED,
 static int
 valid_ref(const bof_post_ref_t *post)
 {
-    const fileheader_t *fh = post->bbs_header;
+    fileheader_t rec;
+    const fileheader_t *fh = record_of(post->bbs_header, &rec);
     return post->bbs_dir && fh && post->bbs_index > 0 && fh->filename[0];
 }
 
@@ -192,22 +195,13 @@ bof_error_t
 bof_fs_bbs_hide_record(const bof_post_ref_t *post, int hidden,
                        bof_post_response_t *out)
 {
-    const fileheader_t *fh = post->bbs_header;
-    fileheader_t updated;
-
     if (!valid_ref(post))
         return BOF_ERR_INVALID_BODY_FIELD;
-    updated = *fh;
-    if (hidden)
-        updated.filemode |= FILE_HIDE;
-    else
-        updated.filemode &= ~FILE_HIDE;
-    if (memcmp(&updated, fh, sizeof(updated)) != 0 &&
-        substitute_fileheader(post->bbs_dir, fh, &updated,
-                              post->bbs_index) != 0)
-        return BOF_ERR_COULDNT_FIND_POST;
+    if (bof_bbs_post_hidden(post->bbs_header) != !!hidden)
+        return change_record(post, 0, NULL, NULL, hidden ? FILE_HIDE : 0,
+                             hidden ? 0 : FILE_HIDE, out);
     if (out && out->bbs_header)
-        *out->bbs_header = updated;
+        *out->bbs_header = *post->bbs_header;
     return BOF_OK;
 }
 
@@ -219,7 +213,8 @@ bof_fs_bbs_hide_post(void *ctx GCC_UNUSED, const bof_actor_t *actor GCC_UNUSED,
                      const bof_bbs_hide_post_t *req, bof_post_response_t *out)
 {
     const bof_post_ref_t *post = &req->post;
-    const fileheader_t *fh = post->bbs_header;
+    fileheader_t rec;
+    const fileheader_t *fh = record_of(post->bbs_header, &rec);
     char path[PATHLEN], tmp[PATHLEN];
     int fd = -1, rev = 0;
     bof_error_t err;
@@ -229,9 +224,9 @@ bof_fs_bbs_hide_post(void *ctx GCC_UNUSED, const bof_actor_t *actor GCC_UNUSED,
     if (fh->filename[0] != 'M')
         return BOF_ERR_INVALID_BODY_FIELD;
     setdirpath(path, post->bbs_dir, fh->filename);
-    if (bof_bbs_post_hidden(fh) == !!req->hidden) {
+    if (bof_bbs_post_hidden(post->bbs_header) == !!req->hidden) {
         if (out && out->bbs_header)
-            *out->bbs_header = *fh;
+            *out->bbs_header = *post->bbs_header;
         return BOF_OK;
     }
 
@@ -290,13 +285,13 @@ bof_fs_bbs_reset_post_score(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     if (!valid_ref(post))
         return BOF_ERR_INVALID_BODY_FIELD;
     if (bof_files_update_record(post->bbs_dir, post->bbs_index,
-                                post->bbs_header->filename, reset_score,
+                                post->bbs_header->bbs_post_file, reset_score,
                                 NULL, &updated) != 0)
         return BOF_ERR_COULDNT_FIND_POST;
     if (out && out->bbs_header)
-        *out->bbs_header = updated;
+        bof_post_import(out->bbs_header, &updated);
     // Readers of the post see who did it.
-    setdirpath(path, post->bbs_dir, post->bbs_header->filename);
+    setdirpath(path, post->bbs_dir, post->bbs_header->bbs_post_file);
     if (dashf(path)) {
         bof_format_text(note, sizeof(note), bof_str_note_score_reset,
                         actor && actor->name ? actor->name : "",
@@ -328,13 +323,12 @@ bof_fs_create_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     char path[PATHLEN], tmp[PATHLEN];
     int named = 0, placed = 0;
 
-    if (!req->bbs_dir || !req->bbs_header ||
+    if (!req->bbs_dir || !record_of(req->bbs_header, &fh) ||
         (req->bbs_content_path && req->body))
         return BOF_ERR_INVALID_BODY_FIELD;
     // Markdown is rendered by nest.svc; files keep only what the BBS shows.
     if (req->bbs_body_format != BOF_BODY_FORMAT_BBS)
         return BOF_ERR_BBS_STORAGE_NOT_SUPPORTED;
-    fh = *req->bbs_header;
 
     // Named here, in the directory of the list.
     if (!fh.filename[0]) {
@@ -389,7 +383,7 @@ bof_fs_create_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         bof_files_modify_record(req->bbs_dir, at, fh.filename, 0, req->name,
                                 NULL, NULL, 0, 0, NULL, 0, 0, NULL);
     if (out && out->bbs_header)
-        *out->bbs_header = fh;
+        bof_post_import(out->bbs_header, &fh);
     return BOF_OK;
 }
 
@@ -404,8 +398,8 @@ bof_fs_purge_posts(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         return BOF_ERR_INVALID_BODY_FIELD;
     // The records go and their files are unlinked, unarchived.
     // Durable, as expire always made it.
-    n = bof_files_prune(req->bbs_dir, 0, 0, 1, req->bbs_selected, NULL,
-                        req->bbs_ctx, actor ? actor->name : NULL);
+    n = bof_fs_prune(req->bbs_dir, 0, 0, 1, req->bbs_selected, NULL,
+                     req->bbs_ctx, actor ? actor->name : NULL);
     if (n < 0)
         return BOF_ERR_COULDNT_UPDATE_POST;
     *count = n;
@@ -430,7 +424,7 @@ bof_fs_remove_posts(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         return BOF_ERR_COULDNT_FIND_COMMUNITY;
     for (index = 1; read_fileheader(fd, &fh) == 1; index++) {
         if ((fh.filemode & req->bbs_keep_modes) ||
-            !req->bbs_selected(&fh, index, req->bbs_ctx))
+            !req->bbs_selected(BOF_POST(&fh), index, req->bbs_ctx))
             continue;
         // With the reason, as RemovePost appends it.
         bof_files_delete_content(req->bbs_dir, &fh, req->bbs_dir, NULL, 0,
@@ -439,9 +433,9 @@ bof_fs_remove_posts(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     }
     close(fd);
 
-    n = bof_files_prune(req->bbs_dir, req->bbs_keep_modes,
-                        req->bbs_keep_record, 0, req->bbs_selected,
-                        req->bbs_removed, req->bbs_ctx, deleter);
+    n = bof_fs_prune(req->bbs_dir, req->bbs_keep_modes, req->bbs_keep_record,
+                     0, req->bbs_selected, req->bbs_removed, req->bbs_ctx,
+                     deleter);
     if (n < 0)
         return BOF_ERR_COULDNT_UPDATE_POST;
     *count = n;
@@ -453,11 +447,12 @@ bof_fs_bbs_restore_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
                         const bof_bbs_restore_post_t *req,
                         bof_post_response_t *out)
 {
-    fileheader_t restored;
+    fileheader_t restored, rec;
+    const fileheader_t *archived = record_of(req->bbs_archived, &rec);
 
-    if (!req->bbs_dir || !req->bbs_archived)
+    if (!req->bbs_dir || !archived)
         return BOF_ERR_INVALID_BODY_FIELD;
-    switch (bof_files_restore_content(req->bbs_dir, req->bbs_archived, 0,
+    switch (bof_files_restore_content(req->bbs_dir, archived, 0,
                                       actor ? actor->name : NULL,
                                       actor ? actor->from : NULL,
                                       &restored)) {
@@ -469,7 +464,7 @@ bof_fs_bbs_restore_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         return BOF_ERR_COULDNT_UPDATE_POST;
     }
     if (out && out->bbs_header)
-        *out->bbs_header = restored;
+        bof_post_import(out->bbs_header, &restored);
     return BOF_OK;
 }
 
@@ -484,7 +479,7 @@ bof_fs_get_post_revisions(void *ctx GCC_UNUSED, const bof_post_ref_t *post,
     char path[PATHLEN];
     int n;
 
-    setdirpath(path, post->bbs_dir, post->bbs_header->filename);
+    setdirpath(path, post->bbs_dir, post->bbs_header->bbs_post_file);
     n = timecapsule_get_max_revision_number(path);
     *count = n > 0 ? n : 0;
     return BOF_OK;
@@ -496,7 +491,7 @@ bof_fs_get_post_revision_file(void *ctx GCC_UNUSED, const bof_post_ref_t *post,
 {
     char base[PATHLEN];
 
-    setdirpath(base, post->bbs_dir, post->bbs_header->filename);
+    setdirpath(base, post->bbs_dir, post->bbs_header->bbs_post_file);
     if (!timecapsule_get_by_revision(base, rev, path, sz) || !dashf(path))
         return BOF_ERR_COULDNT_FIND_POST;
     return BOF_OK;
@@ -510,7 +505,7 @@ bof_fs_list_post_revisions(void *ctx GCC_UNUSED,
     char base[PATHLEN], path[PATHLEN];
     int total;
 
-    setdirpath(base, req->post.bbs_dir, req->post.bbs_header->filename);
+    setdirpath(base, req->post.bbs_dir, req->post.bbs_header->bbs_post_file);
     total = timecapsule_get_max_revision_number(base);
     out->bbs_total = total > 0 ? total : 0;
     // The files keep only the content: the time is that of its file.
@@ -532,6 +527,7 @@ bof_fs_list_archived_posts(void *ctx GCC_UNUSED,
 {
     int total = timecapsule_get_max_archive_number(req->bbs_dir,
                                                    sizeof(fileheader_t));
+    fileheader_t *fhs;
     int n;
 
     out->bbs_total = total > 0 ? total : 0;
@@ -541,10 +537,14 @@ bof_fs_list_archived_posts(void *ctx GCC_UNUSED,
     if (n <= 0)
         return BOF_OK;
     // All of them, or none (it returns whether it could).
-    if (timecapsule_get_archive_blobs(req->bbs_dir, req->start, n,
-                                      out->posts, sizeof(fileheader_t))) {
-        fileheader_storage_to_mem(out->posts, n);
+    if (!(fhs = calloc(n, sizeof(*fhs))))
+        return BOF_ERR_UNKNOWN;
+    if (timecapsule_get_archive_blobs(req->bbs_dir, req->start, n, fhs,
+                                      sizeof(*fhs))) {
+        for (int i = 0; i < n; i++)
+            bof_post_import_stored(&out->posts[i], &fhs[i]);
         out->count = n;
     }
+    free(fhs);
     return BOF_OK;
 }

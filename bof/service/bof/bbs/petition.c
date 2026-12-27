@@ -103,7 +103,7 @@ shim_save_petition_list(const char *user, const char *from, int32_t post,
                         const char *list)
 {
     shim_ctx_t x;
-    fileheader_t fh;
+    bof_post_t fh;
     bof_post_version_t ver;
     bof_post_response_t res = { 0 };
     char src[PATHLEN], dst[PATHLEN], *stored;
@@ -116,9 +116,9 @@ shim_save_petition_list(const char *user, const char *from, int32_t post,
                             .bbs_no_revision = 1 };
     if ((err = shim_enter_post(&x, user, from, post, &req.post, &fh)) != BOF_OK)
         return err;
-    if (!(fh.filemode & FILE_PETITION))
+    if (!(fh.bbs_modes & FILE_PETITION))
         return BOF_ERR_BBS_NOT_ALLOWED;
-    req.bbs_modified = fh.modified;
+    req.bbs_modified = fh.updated_at;
     x.actor.bbs_person = NULL;
     if (!(stored = malloc(sz)))
         return BOF_ERR_COULDNT_UPDATE_POST;
@@ -143,7 +143,7 @@ int
 shim_undo_post(const char *user, const char *from, int32_t post)
 {
     shim_ctx_t x;
-    fileheader_t fh;
+    bof_post_t fh;
     bof_delete_post_t req = { .deleted = 1 };
     bof_post_result_t res = { 0 };
     int err;

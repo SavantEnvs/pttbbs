@@ -72,7 +72,8 @@ bof_fs_create_comment(void *ctx GCC_UNUSED,
                       bof_comment_response_t *out)
 {
     const bof_post_ref_t *post = &req->post;
-    const fileheader_t *fh = post->bbs_header;
+    fileheader_t rec;
+    const fileheader_t *fh = record_of(post->bbs_header, &rec);
     fileheader_t updated;
     char path[PATHLEN];
     int64_t size = 0;
@@ -104,7 +105,7 @@ bof_fs_create_comment(void *ctx GCC_UNUSED,
 
     if (out) {
         if (out->bbs_header)
-            *out->bbs_header = updated;
+            bof_post_import(out->bbs_header, &updated);
         out->bbs_file_size = size;
     }
     return BOF_OK;
@@ -240,7 +241,8 @@ bof_fs_remove_comment(void *ctx GCC_UNUSED, const bof_actor_t *actor,
                       bof_comment_response_t *out)
 {
     const bof_post_ref_t *post = &req->post;
-    const fileheader_t *fh = post->bbs_header;
+    fileheader_t rec;
+    const fileheader_t *fh = record_of(post->bbs_header, &rec);
     const char *reason = req->reason ? req->reason : "";
     char path[PATHLEN], padded[IDLEN + 1], rev_note[ANSILINELEN * 2];
     time4_t now = time4(NULL);
@@ -291,7 +293,7 @@ bof_fs_remove_comment(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         return BOF_ERR_COULDNT_FIND_COMMENT;
     if (out) {
         if (out->bbs_header)
-            *out->bbs_header = *fh;
+            *out->bbs_header = *post->bbs_header;
         out->bbs_file_size = dashs(path);
     }
     return BOF_OK;
@@ -411,7 +413,8 @@ bof_error_t
 bof_fs_get_comments(void *ctx GCC_UNUSED, const bof_get_comments_t *req,
                     bof_get_comments_response_t *out)
 {
-    const fileheader_t *fh = req->post.bbs_header;
+    fileheader_t rec;
+    const fileheader_t *fh = record_of(req->post.bbs_header, &rec);
     char path[PATHLEN], line[ANSILINELEN];
     bof_comment_t c;
     FILE *fp;
@@ -504,7 +507,8 @@ bof_fs_edit_comment(void *ctx GCC_UNUSED, const bof_actor_t *actor,
                     const bof_edit_comment_t *req, bof_comment_response_t *out)
 {
     const bof_post_ref_t *post = &req->post;
-    const fileheader_t *fh = post->bbs_header;
+    fileheader_t rec;
+    const fileheader_t *fh = record_of(post->bbs_header, &rec);
     char path[PATHLEN], rev_note[ANSILINELEN * 2];
     time4_t now = time4(NULL);
     edit_ctx x = { .req = req };
@@ -553,7 +557,7 @@ bof_fs_edit_comment(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     }
     if (out) {
         if (out->bbs_header)
-            *out->bbs_header = updated;
+            bof_post_import(out->bbs_header, &updated);
         out->bbs_file_size = dashs(path);
     }
     return BOF_OK;

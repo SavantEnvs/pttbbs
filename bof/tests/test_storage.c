@@ -8,6 +8,7 @@
 #include "bbs.h"
 #include "bof_storage.h"
 #include "bof_test.h"
+#include "records.h"
 
 // A record whose action has a text to look for.
 static bof_modlog_t *
@@ -148,7 +149,7 @@ static void
 test_reads(void)
 {
     mock_t a = { .name = "a" };
-    fileheader_t buf[1];
+    bof_post_t buf[1];
     bof_get_posts_t req = { .community = "Test", .bbs_start = 1, .limit = 1 };
     bof_get_posts_response_t res = { .posts = buf };
 
@@ -202,7 +203,7 @@ test_not_supported(void)
     mock_t a = { .name = "a" }, b = { .name = "b" };
     bof_actor_t me = { .name = "tester" };
     bof_modlog_t log;
-    fileheader_t fh = { .filename = "M.42.A.000" };
+    bof_post_t fh = { .bbs_post_file = "M.42.A.000" };
     bof_remove_post_t req = {
         .post = { .community = "Test", .bbs_header = &fh },
         .removed = 1,
@@ -228,7 +229,7 @@ static void
 test_ids(void)
 {
     mock_t a = { .name = "a" };
-    fileheader_t fh = { .filename = "M.42.A.000" };
+    bof_post_t fh = { .bbs_post_file = "M.42.A.000" };
     bof_post_ref_t ref = { .community = "Test", .bbs_header = &fh };
     bof_post_id_t id = 0;
     bof_post_key_t key;
@@ -249,7 +250,7 @@ static void
 test_files_by_default(void)
 {
     bof_comment_response_t res;
-    fileheader_t fh;
+    bof_post_t fh;
     bof_delete_comment_t req = {
         .post = {
             .community = "Test", .bbs_dir = "boards/T/Test/.DIR",
@@ -264,7 +265,7 @@ test_files_by_default(void)
     if (!IS_ENABLED(BOF_DEFAULT_COMMUNITY_IS_FILES))
         bof_community_set(&bof_community_files, NULL);
     memset(&fh, 0, sizeof(fh));
-    strlcpy(fh.filename, "M.42.A.000", sizeof(fh.filename));
+    strlcpy(fh.bbs_post_file, "M.42.A.000", sizeof(fh.bbs_post_file));
     EXPECT_INT(bof_delete_comment(NULL, &req, &res),
                BOF_ERR_BBS_STORAGE_NOT_SUPPORTED);
     // Nor do they keep revisions of their own.

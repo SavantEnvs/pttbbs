@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include <stdio.h>
 #include <time.h>
 
 #include "bof_util.h"
@@ -87,4 +88,16 @@ Cdate_mdHM(time_t clock)
     localtime_r(&clock, &mytm);
     strftime(cdate_buffer, sizeof(cdate_buffer), "%m/%d %H:%M", &mytm);
     return cdate_buffer;
+}
+
+void
+bof_format_post_date(char *buf, size_t sz, int64_t t)
+{
+    time_t when = (time_t)t;
+    struct tm tm;
+
+    if (when > 740000000 && localtime_r(&when, &tm))
+        snprintf(buf, sz, "%2d/%02d", (tm.tm_mon + 1) % 100, tm.tm_mday % 100);
+    else
+        snprintf(buf, sz, "%5s", "");
 }

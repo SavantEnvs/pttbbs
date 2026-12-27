@@ -78,7 +78,7 @@ shim_send_mail(const char *user, const char *from, const char *recipient,
                shim_mail_t *out)
 {
     bof_person_t to;
-    fileheader_t fh = { 0 };
+    bof_post_t fh = { 0 };
     bof_private_message_t pm = { .bbs_header = &fh };
     char *stored;
     shim_ctx_t x;
@@ -109,15 +109,15 @@ shim_send_mail(const char *user, const char *from, const char *recipient,
 
     out->id = pm.id;
     out->published = pm.published;
-    strlcpy(out->file, fh.filename, sizeof(out->file));
+    strlcpy(out->file, fh.bbs_post_file, sizeof(out->file));
     strlcpy(out->creator, pm.creator, sizeof(out->creator));
-    strlcpy(out->owner, fh.owner, sizeof(out->owner));
-    strlcpy(out->title, fh.title, sizeof(out->title));
+    strlcpy(out->owner, fh.creator_name, sizeof(out->owner));
+    strlcpy(out->title, fh.name, sizeof(out->title));
 
     // The mail is sent, whatever becomes of the copy.
     if (*copy_title && strcasecmp(x.person.name, to.name) != 0) {
         bof_private_message_ref_t orig = { .bbs_mailbox = to.name,
-                                           .bbs_filename = fh.filename };
+                                           .bbs_filename = fh.bbs_post_file };
         bof_create_private_message_t copy = {
             .recipient = x.person.name, .bbs_copy_of = &orig,
             .bbs_title = copy_title, .bbs_owner = x.person.name,

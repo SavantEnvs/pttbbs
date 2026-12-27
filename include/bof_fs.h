@@ -61,6 +61,12 @@ BOF_FS_WRITE(rebuild_community, bof_bbs_rebuild_community_t,
  * changed the content. */
 bof_error_t bof_fs_bbs_hide_record(const bof_post_ref_t *post, int hidden,
                                    bof_post_response_t *out);
+/* bof_files_prune() with the posts of bof. */
+int bof_fs_prune(const char *dir, uint16_t keep_modes, int keep_records,
+                 int durable,
+                 int (*selected)(const bof_post_t *post, int index, void *ctx),
+                 void (*removed)(const bof_post_t *post, void *ctx),
+                 void *ctx, const char *deleter);
 bof_error_t bof_fs_ban_from_community(void *ctx, const bof_actor_t *actor,
                                       const bof_ban_from_community_t *req);
 bof_error_t bof_fs_rename_community(void *ctx, const bof_actor_t *actor,

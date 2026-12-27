@@ -220,36 +220,37 @@ typedef struct bof_files_ops_t {
     /* Gives an open list to close(), or -1; then its records in turn (1, or
      * 0 at the end). */
     int (*open_list)(const char *dir);
-    int (*next_record)(int fd, struct fileheader_t *fh);
+    int (*next_record)(int fd, bof_post_t *fh);
     /* The record at index: 1, or 0 or less if there is none. */
-    int (*read_record)(const char *dir, int index, struct fileheader_t *fh);
+    int (*read_record)(const char *dir, int index, bof_post_t *fh);
     /* The index of the record of the post named file, or 0 or less. */
     int (*find_record)(const char *dir, const char *file,
-                       struct fileheader_t *fh);
-    /* These return 0, or not 0 if the record at index is not that post. */
+                       bof_post_t *fh);
+    /* These return 0, or not 0 if the record at index is not that post. What
+     * a record has beyond bof_post_t stays. */
     int (*update_record)(const char *dir, int index, const char *file,
-                         void (*change)(struct fileheader_t *fh,
+                         void (*change)(bof_post_t *fh,
                                         const void *ctx),
-                         const void *ctx, struct fileheader_t *out);
-    int (*replace_record)(const char *dir, const struct fileheader_t *from,
-                          const struct fileheader_t *to, int index);
-    int (*drop_record)(const char *dir, const struct fileheader_t *fh,
+                         const void *ctx, bof_post_t *out);
+    int (*replace_record)(const char *dir, const bof_post_t *from,
+                          const bof_post_t *to, int index);
+    int (*drop_record)(const char *dir, const bof_post_t *fh,
                          int index);
     int (*tombstone)(const char *dir, int index,
-                     const struct fileheader_t *fh, const char *title,
+                     const bof_post_t *fh, const char *title,
                      const char *deleter);
     /* The others are those of bof_files.h and bof_fs.h. */
     int (*prune)(const char *dir, uint16_t keep_modes, int keep_records,
                  int durable,
-                 int (*selected)(const struct fileheader_t *fh, int index,
+                 int (*selected)(const bof_post_t *fh, int index,
                                  void *ctx),
-                 void (*removed)(const struct fileheader_t *fh, void *ctx),
+                 void (*removed)(const bof_post_t *fh, void *ctx),
                  void *ctx, const char *deleter);
-    int (*put_back_record)(const char *dir, const struct fileheader_t *fh);
+    int (*put_back_record)(const char *dir, const bof_post_t *fh);
     bof_error_t (*hide_record)(const bof_post_ref_t *post, int hidden,
                                bof_post_response_t *out);
     /* Names a new post, whose empty file takes the name. */
-    bof_error_t (*name_post)(const char *community, struct fileheader_t *fh);
+    bof_error_t (*name_post)(const char *community, bof_post_t *fh);
     void (*append_modlog)(const char *community, const char *msg,
                           const char *amsg);
 } bof_files_ops_t;
@@ -316,7 +317,7 @@ bof_actor_name(const bof_actor_t *actor)
 /* The record of a mail in the .DIR of its mailbox (dir): at pm->bbs_index if
  * still there, else by its file name. Returns its index, or 0. */
 int bof_find_mail_record(const bof_private_message_ref_t *pm, char *dir,
-                         size_t dirsz, struct fileheader_t *fh);
+                         size_t dirsz, bof_post_t *fh);
 
 /* Whether the post is hidden as its list has it now (storage.c). */
 int bof_post_hidden_now(const bof_post_ref_t *post);
@@ -348,16 +349,16 @@ typedef struct bof_mailbox_ops_t {
     bof_error_t (*set_private_message_modes)(
         void *ctx, const bof_actor_t *actor,
         const bof_private_message_ref_t *pm, uint16_t set, uint16_t clear,
-        struct fileheader_t *bbs_header);
+        bof_post_t *bbs_header);
     bof_error_t (*delete_private_message)(void *ctx, const bof_actor_t *actor,
                                           const bof_private_message_ref_t *pm,
                                           int deleted);
     bof_error_t (*delete_private_messages)(
         void *ctx, const bof_actor_t *actor, const char *mailbox,
         uint16_t bbs_keep_modes,
-        int (*bbs_selected)(const struct fileheader_t *fh, int index,
+        int (*bbs_selected)(const bof_post_t *fh, int index,
                             void *sctx),
-        void (*bbs_removed)(const struct fileheader_t *fh, void *sctx),
+        void (*bbs_removed)(const bof_post_t *fh, void *sctx),
         void *sctx, int *deleted);
     bof_error_t (*get_private_messages)(void *ctx,
                                         const bof_get_private_messages_t *req,

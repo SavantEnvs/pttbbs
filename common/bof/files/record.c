@@ -381,17 +381,23 @@ bof_files_prune(const char *direct, uint16_t keep_modes, int keep_records,
 }
 
 bof_error_t
-bof_bbs_name_post(const char *community, fileheader_t *fh)
+bof_bbs_name_post(const char *community, bof_post_t *post)
 {
     char path[PATHLEN];
+    fileheader_t fh;
 
-    if (!community || !is_valid_existing_brdname(community) || !fh)
+    if (!community || !is_valid_existing_brdname(community) || !post)
         return BOF_ERR_INVALID_BODY_FIELD;
     setbpath(path, community);
     if (!dashd(path))
         return BOF_ERR_COULDNT_FIND_COMMUNITY;
+    memset(&fh, 0, sizeof(fh));
     // An empty file takes the name (stamped by the time, as all posts).
-    return stampfile_u(path, fh) == 0 ? BOF_OK : BOF_ERR_COULDNT_CREATE_POST;
+    if (stampfile_u(path, &fh) != 0)
+        return BOF_ERR_COULDNT_CREATE_POST;
+    STRLCPY(post->bbs_post_file, fh.filename);
+    STRLCPY(post->bbs_date, fh.date);
+    return BOF_OK;
 }
 
 int

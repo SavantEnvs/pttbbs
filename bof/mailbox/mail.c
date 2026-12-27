@@ -24,14 +24,14 @@ from_entry(bof_private_message_t *out, const mail_entry_t *e)
     strlcpy(out->recipient, e->recipient, sizeof(out->recipient));
     out->published = e->published;
     out->updated = e->updated;
-    out->read = (e->header.filemode & FILE_READ) ? 1 : 0;
+    out->read = (e->header.bbs_modes & FILE_READ) ? 1 : 0;
     out->deleted = e->deleted_at != 0;
     out->bbs_deleted_at = e->deleted_at;
     strlcpy(out->bbs_deleted_by, e->deleted_by, sizeof(out->bbs_deleted_by));
     out->bbs_bytes = e->bytes;
     out->bbs_path[0] = '\0';
     if (out->bbs_header)
-        memcpy(out->bbs_header, &e->header, sizeof(fileheader_t));
+        *out->bbs_header = e->header;
 }
 
 // The error of mailbox.svc as bof's.
@@ -80,16 +80,16 @@ svc_create_private_message(void *ctx GCC_UNUSED,
                             const bof_create_private_message_t *req,
                             bof_private_message_t *out)
 {
-    fileheader_t fh;
+    bof_post_t fh;
     mail_entry_t e;
     char *content = NULL;
     size_t len = req->content_len;
     int ret;
 
     memset(&fh, 0, sizeof(fh));
-    strlcpy(fh.owner, req->bbs_owner, sizeof(fh.owner));
-    strlcpy(fh.title, req->bbs_title ? req->bbs_title : "", sizeof(fh.title));
-    fh.filemode = req->bbs_filemode;
+    strlcpy(fh.creator_name, req->bbs_owner, sizeof(fh.creator_name));
+    strlcpy(fh.name, req->bbs_title ? req->bbs_title : "", sizeof(fh.name));
+    fh.bbs_modes = req->bbs_filemode;
     if (req->bbs_copy_of) {
         ret = mailbox_create(req->recipient, req->bbs_creator,
                              req->bbs_recipient, &fh, NULL, 0,
@@ -108,7 +108,7 @@ svc_create_private_message(void *ctx GCC_UNUSED,
         return svc_error(BOF_ERR_COULDNT_CREATE_PRIVATE_MESSAGE);
     from_entry(out, &e);
     if (out)
-        sethomefile(out->bbs_path, req->recipient, e.header.filename);
+        sethomefile(out->bbs_path, req->recipient, e.header.bbs_post_file);
     return BOF_OK;
 }
 
@@ -120,13 +120,13 @@ svc_edit_private_message(void *ctx GCC_UNUSED,
     const bof_private_message_ref_t *pm = &req->private_message;
     char dir[PATHLEN], *content = NULL;
     size_t len = req->content_len;
-    fileheader_t fh;
+    bof_post_t fh;
     int ret;
 
     if (!bof_find_mail_record(pm, dir, sizeof(dir), &fh))
         return BOF_ERR_COULDNT_FIND_PRIVATE_MESSAGE;
     if (req->bbs_title)
-        strlcpy(fh.title, req->bbs_title, sizeof(fh.title));
+        strlcpy(fh.name, req->bbs_title, sizeof(fh.name));
     if (req->bbs_file && !(content = slurp(req->bbs_file, &len)))
         return BOF_ERR_COULDNT_UPDATE_PRIVATE_MESSAGE;
     ret = mailbox_edit(pm->bbs_mailbox, pm->bbs_filename, &fh,
@@ -161,7 +161,7 @@ svc_set_private_message_modes(void *ctx GCC_UNUSED,
                                const bof_actor_t *actor GCC_UNUSED,
                                const bof_private_message_ref_t *pm,
                                uint16_t set, uint16_t clear,
-                               struct fileheader_t *bbs_header)
+                               bof_post_t *bbs_header)
 {
     mail_entry_t e;
 
@@ -192,31 +192,31 @@ static bof_error_t
 svc_delete_private_messages(
     void *ctx GCC_UNUSED, const bof_actor_t *actor, const char *mailbox,
     uint16_t bbs_keep_modes,
-    int (*bbs_selected)(const fileheader_t *fh, int index, void *sctx),
-    void (*bbs_removed)(const fileheader_t *fh, void *sctx), void *sctx,
+    int (*bbs_selected)(const bof_post_t *fh, int index, void *sctx),
+    void (*bbs_removed)(const bof_post_t *fh, void *sctx), void *sctx,
     int *deleted)
 {
     char dir[PATHLEN];
     int total, i, k = 0, n;
-    fileheader_t *recs = NULL;
+    bof_post_t *recs = NULL;
     const char **names = NULL;
     bof_error_t err = BOF_OK;
 
     sethomedir(dir, mailbox);
-    if ((total = get_num_records(dir, sizeof(fileheader_t))) <= 0)
+    if ((total = bof_host_count_posts(dir)) <= 0)
         return BOF_OK;
     recs = malloc(sizeof(*recs) * total);
     names = malloc(sizeof(*names) * total);
     if (!recs || !names ||
-        (total = get_fileheaders(dir, recs, 1, total)) < 0) {
+        (total = bof_host_read_posts(dir, recs, 1, total, NULL)) < 0) {
         free(recs);
         free(names);
         return BOF_ERR_COULDNT_UPDATE_PRIVATE_MESSAGE;
     }
     for (i = 0; i < total; i++)
-        if (!(recs[i].filemode & bbs_keep_modes) &&
+        if (!(recs[i].bbs_modes & bbs_keep_modes) &&
             bbs_selected(&recs[i], i + 1, sctx))
-            names[k++] = recs[i].filename;
+            names[k++] = recs[i].bbs_post_file;
     if (k > 0) {
         n = mailbox_delete(mailbox, bof_actor_name(actor), names, k);
         if (n < 0) {
@@ -225,7 +225,7 @@ svc_delete_private_messages(
             if (deleted)
                 *deleted = n;
             for (i = 0; i < total && bbs_removed; i++)
-                if (!(recs[i].filemode & bbs_keep_modes) &&
+                if (!(recs[i].bbs_modes & bbs_keep_modes) &&
                     bbs_selected(&recs[i], i + 1, sctx))
                     bbs_removed(&recs[i], sctx);
         }
@@ -255,7 +255,7 @@ svc_get_private_messages(void *ctx GCC_UNUSED,
         from_entry(&out[i], &es[i]);
         if (!out[i].deleted)
             sethomefile(out[i].bbs_path, req->bbs_mailbox,
-                        es[i].header.filename);
+                        es[i].header.bbs_post_file);
     }
     free(es);
     if (count)

@@ -8,6 +8,7 @@
 
 #include "bbs.h"
 #include "bof_test.h"
+#include "records.h"
 
 void rdmk_set_socket(const char *path);  // bof_int.h
 
@@ -213,14 +214,14 @@ test_texts_kept(void)
     for (int i = 0; i < 30; i++)
         strlcat(stored, "\xa6\x72", sizeof(stored));
     storage_to_mb(stored, name, sizeof(name));
-    bof_create_post_t cp = {
-        .community = "Texts", .bbs_dir = dir, .name = name, .bbs_header = &fh,
-        .body = "body\n",
-    };
-    fileheader_t listed = { 0 };
-    bof_post_response_t pr = { .bbs_header = &listed };
     if (MB_IS_BIG5)
         strlcpy(fh.title, name, sizeof(fh.title));
+    bof_create_post_t cp = {
+        .community = "Texts", .bbs_dir = dir, .name = name, .bbs_header = BOF_POST(&fh),
+        .body = "body\n",
+    };
+    bof_post_t listed;
+    bof_post_response_t pr = { .bbs_header = &listed };
     EXPECT_OK(bof_create_post(&sysop, &cp, &pr));
     fileheader_t rec;
     EXPECT_INT(get_record(dir, &rec, sizeof(rec), 1), 1);
@@ -230,7 +231,7 @@ test_texts_kept(void)
     EXPECT_INT(get_fileheader(dir, &seen, 1), 1);
     bof_feature_post_t fp = {
         .post = { .community = "Texts", .bbs_dir = dir, .bbs_index = 1,
-                  .bbs_header = &seen },
+                  .bbs_header = BOF_POST(&seen) },
         .featured = 1,
     };
     EXPECT_OK(bof_feature_post(&sysop, &fp, NULL));
