@@ -29,8 +29,8 @@ type emailBBS interface {
 }
 
 // SetContactEmail makes email the contact email of the actor, and with accept
-// has it accept the account. The caller had the actor prove to be the person,
-// and to read email.
+// has it accept the account without overwriting an existing contact email.
+// The caller had the actor prove to be the person, and to read email.
 func (f *Flows) SetContactEmail(a Actor, email string, accept bool) error {
 	if !strings.Contains(email, "@") || strings.ContainsAny(email, " \r\n") {
 		return ErrInvalid
@@ -60,11 +60,15 @@ func (f *Flows) SetContactEmail(a Actor, email string, accept bool) error {
 		}
 		tag, justify = "EmailVerify", "<E-Mail>: "+time.Now().Format("01/02/2006 15:04:05 Mon")
 	}
-	if err := f.BBS.SetContact(a, email, justify); err != nil {
+	target := email
+	if accept && now.Email != "" {
+		target = ""
+	}
+	if err := f.BBS.SetContact(a, target, justify); err != nil {
 		return err
 	}
-	if now.Email != email {
-		if err := f.BBS.ContactChanged(a, tag, now.Email, email); err != nil {
+	if target != "" && target != now.Email {
+		if err := f.BBS.ContactChanged(a, tag, now.Email, target); err != nil {
 			log.Printf("[bof.svc] telling %s of the new email of %s: %v", now.Email, a.Name, err)
 		}
 	}

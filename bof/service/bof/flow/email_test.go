@@ -38,8 +38,10 @@ func TestSetContactEmail(t *testing.T) {
 	}{
 		{name: "changed", now: Contact{Email: "o@x"}, email: "n@x", told: "ContactEmail o@x", set: true},
 		{name: "the same", now: Contact{Email: "n@x"}, email: "n@x", set: true},
-		{name: "accepted", now: Contact{Email: "o@x", MayAccept: true}, listed: true, accept: true, email: "n@x",
-			told: "EmailVerify o@x", set: true, mails: true},
+		{name: "accepted keeps contact", now: Contact{Email: "o@x", MayAccept: true}, listed: true, accept: true, email: "n@x",
+			set: false, mails: true},
+		{name: "accepted sets empty contact", now: Contact{MayAccept: true}, listed: true, accept: true, email: "n@x",
+			told: "EmailVerify ", set: true, mails: true},
 		{name: "not listed", now: Contact{MayAccept: true}, accept: true, email: "n@x", err: "bbs_email_not_auto_approved"},
 		{name: "to review", listed: true, accept: true, email: "n@x", err: "bbs_not_allowed"},
 		{name: "no email", email: "n", err: "invalid_body_field"},

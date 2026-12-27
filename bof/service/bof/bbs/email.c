@@ -50,9 +50,11 @@ shim_set_contact(const char *user, const char *from, const char *email,
         return err;
     bof_bbs_set_registration_t req = {
         .person = { .name = p.name, .bbs_local_user = p.bbs_local_user },
-        .set = BOF_BBS_REG_EMAIL | BOF_BBS_REG_EMAIL_VERIFIED,
-        .email = email,
     };
+    if (email && *email) {
+        req.set |= BOF_BBS_REG_EMAIL | BOF_BBS_REG_EMAIL_VERIFIED;
+        req.email = email;
+    }
     if (*justify) {
         req.set |= BOF_BBS_REG_JUSTIFY;
         req.justify = justify;
