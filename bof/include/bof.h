@@ -600,8 +600,8 @@ typedef struct bof_bbs_setting_t {
     uint32_t bbs_attr;                  /* a BRD_* */
     const char *label, *on, *off;
 } bof_bbs_setting_t;
-#define BOF_BBS_LABEL_TITLE           "¬ÝªO¼ÐÃD(±Ô­z)"
-#define BOF_BBS_LABEL_PETITION_LIMITS "¹w³]³s¸p­­¨î (µn¤J/°h¤å)"
+#define BOF_BBS_LABEL_TITLE           "�ݪO���D(�ԭz)"
+#define BOF_BBS_LABEL_PETITION_LIMITS "�w�]�s�p���� (�n�J/�h��)"
 
 /* The setting for attr, or NULL if it is not one of them. */
 const bof_bbs_setting_t *bof_bbs_get_setting(uint32_t attr);
