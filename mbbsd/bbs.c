@@ -2465,7 +2465,7 @@ do_limitedit(int ent GCC_UNUSED, fileheader_t * fhdr GCC_UNUSED, const char *dir
 		&bp->post_limit_badpost, NULL);
 	if (ol != bp->post_limit_logins || ob != bp->post_limit_badpost) {
 	    bof_modlog_t log;
-	    bof_modlog_init(&log, "修改發文限制");
+	    bof_modlog_init(&log, BOF_MODLOG_EDIT_POST_LIMITS);
 	    limits_modlog(&log, ol, bp->post_limit_logins, ob, bp->post_limit_badpost);
 	    modlog(bp->brdname, NULL, &log);
 	}
@@ -2485,7 +2485,7 @@ do_limitedit(int ent GCC_UNUSED, fileheader_t * fhdr GCC_UNUSED, const char *dir
 		PETITION_LIMITS_NOTICE);
 	if (ol != bp->petition_limit_logins || ob != bp->petition_limit_badpost) {
 	    bof_modlog_t log;
-	    bof_modlog_init(&log, "修改連署限制");
+	    bof_modlog_init(&log, BOF_MODLOG_EDIT_PETITION_LIMITS);
 	    limits_modlog(&log, ol, bp->petition_limit_logins, ob, bp->petition_limit_badpost);
 	    modlog(bp->brdname, NULL, &log);
 	}
@@ -2659,7 +2659,7 @@ edit_title(int ent, fileheader_t * fhdr, const char *direct)
         const char *d0 = fhdr->date;
         while (*d0 == ' ')
             d0++;
-        bof_modlog_init(&log, "修改文章標題 (%.5s %s)", d0, fhdr->owner);
+        bof_modlog_init(&log, BOF_MODLOG_EDIT_POST_TITLE, d0, fhdr->owner);
         bof_modlog_add_change(&log, "標題", fhdr->title, tmpfhdr.title);
 
         int y = modlog_form(currboard, "修改文章標題");
@@ -3118,7 +3118,7 @@ comment(int ent, fileheader_t * fhdr, const char *direct)
 
     if (forced) {
 	bof_modlog_t log;
-	bof_modlog_init(&log, "禁止" COMMENT_STR "時強制" COMMENT_STR);
+	bof_modlog_init(&log, BOF_MODLOG_FORCE_COMMENT);
 	bof_modlog_add_post(&log, fhdr);
 	bof_modlog_add(&log, COMMENT_STR, "%s %s", ctype[type], msg);
 	modlog(bp->brdname, NULL, &log);
@@ -3426,7 +3426,7 @@ del_range_count(const fileheader_t *recs, int num, const char *direct)
 static void
 del_range_modlog(bof_modlog_t *log, int num1, int num2, int count)
 {
-    bof_modlog_init(log, "範圍移除文章");
+    bof_modlog_init(log, BOF_MODLOG_REMOVE_POST_RANGE);
     bof_modlog_add(log, "範圍", "#%d - #%d (%d 篇)", num1, num2, count);
 }
 
@@ -3614,7 +3614,8 @@ static const char * const remove_reasons_default[] = {
 static void
 del_post_modlog(bof_modlog_t *log, int as_badpost, const fileheader_t *fh)
 {
-    bof_modlog_init(log, as_badpost ? "退回文章" : "移除文章");
+    bof_modlog_init(log, as_badpost ? BOF_MODLOG_REMOVE_BADPOST :
+                                 BOF_MODLOG_REMOVE_POST);
     bof_modlog_add_post(log, fh);
 }
 
@@ -3906,7 +3907,7 @@ hide_post(int ent, fileheader_t * fhdr, const char *direct)
 	y = modlog_police_ask_reason(currboard, y, genbuf, MODLOG_REASON_LEN);
 	if (y < 0)
 	    return FULLUPDATE;
-	bof_modlog_add_post(bof_modlog_init(&log, "隱藏文章"), fhdr);
+	bof_modlog_add_post(bof_modlog_init(&log, BOF_MODLOG_HIDE_POST), fhdr);
 	log.reason_audit_only = 1;
 	y = modlog_police_preview(y, currboard, genbuf, &log) + 1;
 	char ans[3];
@@ -3928,7 +3929,7 @@ hide_post(int ent, fileheader_t * fhdr, const char *direct)
     } else {
 	int y = show_post_line(modlog_form(currboard, "解除隱藏文章"), NULL,
 			       ent, fhdr) + 1;
-	bof_modlog_add_post(bof_modlog_init(&log, "解除隱藏文章"), fhdr);
+	bof_modlog_add_post(bof_modlog_init(&log, BOF_MODLOG_UNHIDE_POST), fhdr);
 	log.reason_audit_only = 1;
 	y = modlog_police_preview(y, currboard, NULL, &log) + 1;
 	char ans[3];
@@ -4020,7 +4021,7 @@ comment_cancel(int ent, fileheader_t * fhdr, const char *direct)
 
     char log_reason[MODLOG_REASON_LEN] = "";
     bof_modlog_t log;
-    bof_modlog_init(&log, "推薦值 (%d) 歸零", FHDR_SCORE(fhdr));
+    bof_modlog_init(&log, BOF_MODLOG_RESET_POST_SCORE, FHDR_SCORE(fhdr));
     bof_modlog_add_post(&log, fhdr);
     int y = show_post_line(modlog_form(currboard, "推薦值歸零"), NULL, ent,
                            fhdr) + 1;
@@ -4462,7 +4463,7 @@ typedef struct {
 static bof_modlog_t *
 tag_prune_modlog(bof_modlog_t *log, int n)
 {
-    bof_modlog_init(log, "移除文章 (%d 篇)", n);
+    bof_modlog_init(log, BOF_MODLOG_REMOVE_POSTS, n);
     return log;
 }
 
@@ -4849,7 +4850,7 @@ mask_post_content(int ent, fileheader_t * fhdr,
     if (y < 0)
         return FULLUPDATE;
     bof_modlog_t log;
-    bof_modlog_add_post(bof_modlog_init(&log, "刪除文章特定文字"), fhdr);
+    bof_modlog_add_post(bof_modlog_init(&log, BOF_MODLOG_MASK_POST), fhdr);
     // What was removed, for the audit record.
     bof_modlog_add_audit(&log, "樣式", "%s", pattern);
     y = modlog_preview(y, currboard, reason, &log) + 1;

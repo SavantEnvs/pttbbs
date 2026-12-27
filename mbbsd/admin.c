@@ -1016,7 +1016,7 @@ edit_board_general_form(boardheader_t *bh, int bid)
         void (*change)(bof_modlog_t *, const char *, const char *, const char *) =
             (name_changed + class_changed + desc_changed + reward_changed == 1) ?
             bof_modlog_set_change : bof_modlog_add_change;
-        bof_modlog_init(&log, "修改看板設定");
+        bof_modlog_init(&log, BOF_MODLOG_EDIT_SETTINGS);
         if (name_changed)
             change(&log, "看板名稱", bh->brdname, newbh.brdname);
         if (class_changed)
@@ -1114,7 +1114,7 @@ m_mod_board(char *bname)
 	    board_enable_moderator_perms(&newbh);
 
 	    bof_modlog_t log;
-	    bof_modlog_set_flags(bof_modlog_init(&log, "修改看板屬性"), "屬性",
+	    bof_modlog_set_flags(bof_modlog_init(&log, BOF_MODLOG_EDIT_ATTRS), "屬性",
 			     bh.brdattr, newbh.brdattr, str_permboard, NUMPERMS);
 	    modlog(newbh.brdname, NULL, &log);
 	    vmsg("看板屬性已更新完畢");
@@ -1158,7 +1158,7 @@ m_mod_board(char *bname)
 	    log_usies("SetBoardPerm", newbh.brdname);
 
 	    bof_modlog_t log;
-	    bof_modlog_init(&log, "修改看板讀寫權限");
+	    bof_modlog_init(&log, BOF_MODLOG_EDIT_PERMS);
 	    bool mask_changed = (bh.brdattr ^ newbh.brdattr) & BRD_POSTMASK;
 	    // One change may fit on the first line.
 	    if (mask_changed && bh.level != newbh.level) {
@@ -1219,7 +1219,7 @@ m_mod_board(char *bname)
 	    setbfile(path, bname, FN_TICKET_END);
 	    if (rename(genbuf, path) == 0) {
 		bof_modlog_t log;
-		modlog(bname, NULL, bof_modlog_init(&log, "樂透解卡"));
+		modlog(bname, NULL, bof_modlog_init(&log, BOF_MODLOG_UNLOCK_LOTTERY));
 		vmsg("樂透已解卡");
 	    } else
 		vmsg("解卡失敗");
@@ -1241,7 +1241,7 @@ m_mod_board(char *bname)
 	  if (!res.in_background)
 	      touchbtotal(bid);
 	  bof_modlog_t log;
-	  modlog(bh.brdname, NULL, bof_modlog_init(&log, "重建文章索引"));
+	  modlog(bh.brdname, NULL, bof_modlog_init(&log, BOF_MODLOG_REBUILD_INDEX));
 	  vmsg(res.in_background ? "已開始在背景重建文章索引" : "文章索引已重建");
 	}
 	break;
@@ -1270,7 +1270,7 @@ m_mod_board(char *bname)
 	    touchbtotal(bid);
 	    touchbtotal(getbnum(frombname));
 	    bof_modlog_t log;
-	    bof_modlog_set_field(bof_modlog_init(&log, "合併看板文章"), "來源看板", "%s",
+	    bof_modlog_set_field(bof_modlog_init(&log, BOF_MODLOG_MERGE_BOARD), "來源看板", "%s",
 			     frombname);
 	    modlog(bname, NULL, &log);
 	    if (res.collisions > 0)
@@ -1306,7 +1306,7 @@ m_mod_board(char *bname)
 		char n0[16], n1[16];
 		snprintf(n0, sizeof(n0), "%d", (int)bh.npolls);
 		snprintf(n1, sizeof(n1), "%d", (int)newbh.npolls);
-		bof_modlog_set_change(bof_modlog_init(&log, "修改看板設定"), "投票數",
+		bof_modlog_set_change(bof_modlog_init(&log, BOF_MODLOG_EDIT_SETTINGS), "投票數",
 				  n0, n1);
 		modlog(newbh.brdname, NULL, &log);
 	    }
@@ -1334,7 +1334,7 @@ m_mod_board(char *bname)
 	    save_board_header(bid, &newbh);
 	    log_usies("ViolateLawSet", newbh.brdname);
 	    bof_modlog_t log;
-	    bof_modlog_set_change(bof_modlog_init(&log, "修改看板設定"), "文章金錢獎勵",
+	    bof_modlog_set_change(bof_modlog_init(&log, BOF_MODLOG_EDIT_SETTINGS), "文章金錢獎勵",
 			      (bh.brdattr & BRD_NOCREDIT) ? "禁止" : "正常",
 			      (newbh.brdattr & BRD_NOCREDIT) ? "禁止" : "正常");
 	    modlog(newbh.brdname, NULL, &log);

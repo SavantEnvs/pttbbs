@@ -86,8 +86,8 @@ note_edit(const bof_actor_t *actor, const bof_community_t *c,
     }
     if (strcmp(f->bbs_file, FN_VISABLE) == 0)
         hbflreload(c->bbs_board_id);
-    bof_modlog_init(&m, "%s", removed ? bof_str_mod_remove_file :
-                                        bof_str_mod_edit_file);
+    bof_modlog_init(&m, removed ? BOF_MODLOG_REMOVE_FILE :
+                                  BOF_MODLOG_EDIT_FILE);
     bof_modlog_set_field(&m, bof_str_item, "%s", f->label);
     bof_modlog_write(c->name, actor, NULL, 0, &m);
 }

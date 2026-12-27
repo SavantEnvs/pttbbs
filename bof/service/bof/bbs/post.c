@@ -106,8 +106,7 @@ post_changed(const shim_ctx_t *x)
 
 int
 shim_set_post_title(const char *user, const char *from, const shim_key_t *post,
-                    const char *title, const char *action,
-                    const char *reason)
+                    const char *title, int by_mod, const char *reason)
 {
     shim_ctx_t x;
     fileheader_t fh;
@@ -118,11 +117,14 @@ shim_set_post_title(const char *user, const char *from, const shim_key_t *post,
 
     if ((err = shim_enter_key(&x, user, from, post, &req.post, &fh)) != BOF_OK)
         return err;
-    if (*action) {
-        bof_modlog_init(&m, "%s", action);
-        bof_modlog_add_change(&m, "標題", fh.title, title);
+    if (by_mod) {
+        const char *date = fh.date;
+        while (*date == ' ')
+            date++;
+        bof_modlog_init(&m, BOF_MODLOG_EDIT_POST_TITLE, date, fh.owner);
+        bof_modlog_add_change(&m, bof_str_title, fh.title, title);
         if (*reason)
-            bof_modlog_add(&m, "原因", "%s", reason);
+            bof_modlog_add(&m, bof_str_reason, "%s", reason);
         req.bbs_modlog = &m;
     }
     if ((err = bof_edit_post(&x.actor, &req, &res)) == BOF_OK)
@@ -167,8 +169,8 @@ shim_delete_post(const char *user, const char *from, const shim_key_t *post,
 
 int
 shim_remove_post(const char *user, const char *from, const shim_key_t *post, int keep,
-                 const char *title, const char *reason, const char *action,
-                 const char *action_unarchived, shim_gone_t *out)
+                 int badpost, const char *title, const char *reason,
+                 shim_gone_t *out)
 {
     shim_ctx_t x;
     fileheader_t fh;
@@ -188,8 +190,9 @@ shim_remove_post(const char *user, const char *from, const shim_key_t *post, int
         strlcpy(left, title, sizeof(left));
     else
         bof_bbs_removed_post_title(&fh, reason, left, sizeof(left));
-    bof_modlog_add_post(bof_modlog_init(&m, "%s", action), &fh);
-    bof_modlog_add_post(bof_modlog_init(&unarchived, "%s", action_unarchived),
+    bof_modlog_add_post(bof_modlog_init(&m, badpost ?
+        BOF_MODLOG_REMOVE_BADPOST : BOF_MODLOG_REMOVE_POST), &fh);
+    bof_modlog_add_post(bof_modlog_init(&unarchived, BOF_MODLOG_REMOVE_POST),
                         &fh);
     req.bbs_keep_record = keep || keeps_records(&x);
     if ((err = bof_remove_post(&x.actor, &req, &res)) == BOF_OK)
@@ -227,10 +230,28 @@ in_selection(const fileheader_t *fh, int index GCC_UNUSED, void *ctx)
     return 0;
 }
 
+// The posts, a line each, as fields of a record; to free().
+static char *
+post_fields(const char *posts)
+{
+    char *out = NULL;
+    size_t sz, n;
+    FILE *fp = open_memstream(&out, &sz);
+
+    if (!fp)
+        return NULL;
+    for (; *posts; posts += n + (posts[n] == '\n')) {
+        n = strcspn(posts, "\n");
+        fprintf(fp, MODLOG_INDENT "%s: %.*s\n", bof_str_post, (int)n, posts);
+    }
+    fclose(fp);
+    return out;
+}
+
 int
 shim_remove_posts(const char *user, const char *from, const char *board,
-                  char **files, int n, const char *reason, const char *action,
-                  const char *audit, int *count)
+                  char **files, int n, const char *reason, const char *posts,
+                  int *count)
 {
     selection_t s = { files, n };
     shim_ctx_t x;
@@ -242,8 +263,9 @@ shim_remove_posts(const char *user, const char *from, const char *board,
     if ((err = shim_enter(&x, user, from, board)) != BOF_OK)
         return err;
     setbfile(dir, x.board.name, FN_DIR);
-    bof_modlog_init(&m, "%s", action);
-    m.audit_fields = audit;
+    bof_modlog_init(&m, BOF_MODLOG_REMOVE_POSTS, n);
+    char *fields = post_fields(posts);
+    m.audit_fields = fields;
     bof_remove_posts_t req = {
         .community = x.board.name, .bbs_dir = dir,
         .bbs_selected = in_selection, .bbs_ctx = &s,
@@ -251,7 +273,9 @@ shim_remove_posts(const char *user, const char *from, const char *board,
         .bbs_keep_record = keeps_records(&x),
         .reason = reason, .bbs_modlog = &m,
     };
-    if ((err = bof_remove_posts(&x.actor, &req, count)) != BOF_OK)
+    err = bof_remove_posts(&x.actor, &req, count);
+    free(fields);
+    if (err != BOF_OK)
         return err;
     post_changed(&x);
     // As bof_remove_post() does: nothing is left to look at.
@@ -297,7 +321,7 @@ find_archived(const char *board, const char *dir, const char *file,
 
 int
 shim_restore_post(const char *user, const char *from, int32_t post,
-                  const char *reason, const char *action, shim_post_t *out)
+                  const char *reason, shim_post_t *out)
 {
     shim_ctx_t x;
     bof_post_key_t key;
@@ -317,7 +341,7 @@ shim_restore_post(const char *user, const char *from, int32_t post,
     if ((err = find_archived(x.board.name, dir, key.bbs_post_file, &fh)) !=
         BOF_OK)
         return err;
-    bof_modlog_add_post(bof_modlog_init(&m, "%s", action), &fh);
+    bof_modlog_add_post(bof_modlog_init(&m, BOF_MODLOG_RESTORE_POST), &fh);
     bof_bbs_restore_post_t req = {
         .community = x.board.name, .bbs_dir = dir, .bbs_archived = &fh,
         .reason = reason, .bbs_modlog = &m,

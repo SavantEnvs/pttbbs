@@ -66,7 +66,7 @@ note_change(const char *board, const bof_actor_t *actor, const char *label,
 {
     bof_modlog_t m;
 
-    bof_modlog_set_change(bof_modlog_init(&m, "%s", bof_str_mod_edit_settings),
+    bof_modlog_set_change(bof_modlog_init(&m, BOF_MODLOG_EDIT_SETTINGS),
                           label, from, to);
     bof_modlog_write(board, actor, NULL, 0, &m);
 }

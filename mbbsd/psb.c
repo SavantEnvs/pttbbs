@@ -2694,7 +2694,7 @@ pvcd_cmd_delete(cmd_ctx_t *ctx) {
     if (y < 0)
         return 0;
     bof_modlog_t log;
-    bof_modlog_init(&log, "移除推文 (%s)", resp->userid);
+    bof_modlog_init(&log, BOF_MODLOG_REMOVE_COMMENT, resp->userid);
     bof_modlog_add_post(&log, cx->fh);
     // What was removed, for the audit record.
     bof_modlog_add_audit(&log, "推文", "%s", msg);
@@ -3122,7 +3122,7 @@ psb_remove_comment(const bof_post_ref_t *ref, const bof_comment_t *c,
     if ((y = modlog_ask_reason(board, y + 2, reason, sizeof(reason))) < 0)
         return -1;
     bof_modlog_t log;
-    bof_modlog_init(&log, "移除" COMMENT_STR " (%s)", c->creator);
+    bof_modlog_init(&log, BOF_MODLOG_REMOVE_COMMENT, c->creator);
     bof_modlog_add_post(&log, ref->bbs_header);
     // What was removed, for the audit record.
     bof_modlog_add_audit(&log, COMMENT_STR, "%s", msg);
@@ -3203,7 +3203,7 @@ pvcm_cmd_restore(cmd_ctx_t *ctx) {
     if ((y = modlog_ask_reason(cx->board, y + 2, reason, sizeof(reason))) < 0)
         return 0;
     bof_modlog_t log;
-    bof_modlog_init(&log, "恢復" COMMENT_STR " (%s)", c->creator);
+    bof_modlog_init(&log, BOF_MODLOG_RESTORE_COMMENT, c->creator);
     bof_modlog_add_post(&log, cx->fh);
     y = modlog_preview(y, cx->board, reason, &log) + 1;
     getdata(y, 0, "確定要恢復嗎？ (y/N) ", ans, sizeof(ans), LCECHO);

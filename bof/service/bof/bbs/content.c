@@ -215,9 +215,9 @@ shim_create_comment(const char *user, const char *from, int32_t post,
     // Only moderators get here if the board takes no comments.
     if (x.board.bbs_attr & BRD_NO_COMMENTS) {
         bof_modlog_t m;
-        bof_modlog_init(&m, "禁止" COMMENT_STR "時強制" COMMENT_STR);
+        bof_modlog_init(&m, BOF_MODLOG_FORCE_COMMENT);
         bof_modlog_add_post(&m, &fh);
-        bof_modlog_add(&m, COMMENT_STR, "%s", text);
+        bof_modlog_add(&m, bof_str_comment, "%s", text);
         bof_modlog_write(x.board.name, &x.actor, NULL, 0, &m);
     }
     return touched(&x, BOF_OK);
@@ -309,9 +309,10 @@ shim_remove_comment(const char *user, const char *from, int32_t post,
 
     if ((err = enter(&x, user, from, post, &req.post, &fh)) != BOF_OK)
         return err;
-    bof_modlog_init(&m, removed ? "移除留言 (%s)" : "恢復留言 (%s)", author);
+    bof_modlog_init(&m, removed ? BOF_MODLOG_REMOVE_COMMENT :
+                                  BOF_MODLOG_RESTORE_COMMENT, author);
     bof_modlog_add_post(&m, &fh);
     // Moderators and the police see what it said.
-    bof_modlog_add_audit(&m, COMMENT_STR, "%s", content);
+    bof_modlog_add_audit(&m, bof_str_comment, "%s", content);
     return bof_remove_comment(&x.actor, &req, &res);
 }

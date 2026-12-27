@@ -58,6 +58,15 @@ add_test_account(int unum, const char *userid, uint32_t firstlogin,
 #include <sys/socket.h>
 #include <sys/un.h>
 
+// A record whose action has a text to look for.
+static bof_modlog_t *
+modlog_record(bof_modlog_t *m, const char *action)
+{
+    bof_modlog_init(m, BOF_MODLOG_REMOVE_POST);
+    strlcpy(m->action, action, sizeof(m->action));
+    return m;
+}
+
 int bof_test_failures;
 
 #define BOARD "Test"
@@ -1814,7 +1823,7 @@ test_modlog_in_nest(void)
 
     unlink(BDIR "/" FN_MODLOG);
     unlink(BDIR "/" FN_MODLOG_AUDIT);
-    bof_modlog_init(&m, "act");
+    modlog_record(&m, "act");
     bof_modlog_add_audit(&m, "secret", "x");
     reply("BBS_CREATE_MODLOG", "OK 1");
     effect = keep_raw_request;
@@ -1843,7 +1852,7 @@ test_modlog_in_nest(void)
     forget();
     EXPECT_INT(bof_modlog_note_edit(BOARD, &mod), 0);
     EXPECT(received("BBS_CREATE_MODLOG " BOARD " bbs_edit_modlog - 0 9223372036854775815 0 "));
-    EXPECT(strstr(slurp(BDIR "/" FN_MODLOG_AUDIT), STR_MODLOG_EDITED) != NULL);
+    EXPECT(strstr(slurp(BDIR "/" FN_MODLOG_AUDIT), bof_str_modlog_edited) != NULL);
 
     // A ban goes to nest.svc (which writes the file in the home) with the
     // account bof found, and its record names who was banned.

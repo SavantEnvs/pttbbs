@@ -45,13 +45,23 @@ modlog_strip(char *s)
     }
 }
 
+static const char * const action_formats[BOF_MODLOG_NACTIONS] = {
+#define X(code, name, args) [BOF_MODLOG_##code] = bof_str_mod_##name,
+    BOF_MODLOG_ACTIONS(X)
+#undef X
+};
+
 bof_modlog_t *
-bof_modlog_init(bof_modlog_t *m, const char *fmt, ...)
+bof_modlog_init(bof_modlog_t *m, bof_modlog_action_t action, ...)
 {
     va_list ap;
 
-    va_start(ap, fmt);
-    vsnprintf(m->action, sizeof(m->action), fmt, ap);
+    va_start(ap, action);
+    // tests/test_modlog.c checks the formats against their arguments.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
+    vsnprintf(m->action, sizeof(m->action), action_formats[action], ap);
+#pragma GCC diagnostic pop
     va_end(ap);
     modlog_strip(m->action);
     m->fields[0] = '\0';
@@ -130,8 +140,8 @@ bof_modlog_set_field(bof_modlog_t *m, const char *label, const char *fmt, ...)
     vsnprintf(value, sizeof(value), fmt, ap);
     va_end(ap);
     modlog_strip(value);
-    snprintf(m->first, sizeof(m->first),
-             STR_MODLOG_LQUOTE "%s" STR_MODLOG_RQUOTE, value);
+    snprintf(m->first, sizeof(m->first), "%s%s%s", bof_str_modlog_lquote,
+             value, bof_str_modlog_rquote);
     snprintf(m->first_lines, sizeof(m->first_lines), MODLOG_INDENT "%s: %s\n",
              label, value);
 }
@@ -146,8 +156,8 @@ bof_modlog_set_change(bof_modlog_t *m, const char *label, const char *from,
     modlog_strip(a);
     strlcpy(b, to, sizeof(b));
     modlog_strip(b);
-    snprintf(m->first, sizeof(m->first),
-             STR_MODLOG_LQUOTE "%s" STR_MODLOG_RQUOTE "%s => %s", label, a, b);
+    snprintf(m->first, sizeof(m->first), "%s%s%s%s => %s",
+             bof_str_modlog_lquote, label, bof_str_modlog_rquote, a, b);
     m->first_lines[0] = '\0';
     modlog_change_lines(m->first_lines, sizeof(m->first_lines), label, a, b);
 }
@@ -231,7 +241,7 @@ bof_modlog_add_post(bof_modlog_t *m, const fileheader_t *fh)
     char post[ANSILINELEN];
 
     bof_modlog_format_post(post, sizeof(post), fh);
-    bof_modlog_add(m, STR_MODLOG_POST, "%s", post);
+    bof_modlog_add(m, bof_str_post, "%s", post);
 }
 
 // Formats a record: the line "date role action: reason", the fields, those
@@ -243,14 +253,15 @@ static char *
 modlog_record(time_t now, const char *role, const bof_modlog_t *m,
               const char *why, bool audit, const char *by)
 {
-    const char *by_label = MODLOG_INDENT STR_MODLOG_BY ": ";
-    const char *why_label = MODLOG_INDENT STR_MODLOG_WHY ": ";
+    char by_label[STRLEN], why_label[STRLEN];
     const char *alines = audit ? m->audit_lines : "";
     const char *extra = audit && m->audit_fields ? m->audit_fields : "";
     char date[32];
     size_t len;
     char *s;
 
+    snprintf(by_label, sizeof(by_label), MODLOG_INDENT "%s: ", bof_str_by);
+    snprintf(why_label, sizeof(why_label), MODLOG_INDENT "%s: ", bof_str_why);
     strlcpy(date, CdateHM(now), sizeof(date));
     // The first line takes what fits: both, the reason, or the change.
     size_t head = strlen(date) + cols(role) + cols(m->action) + 2;

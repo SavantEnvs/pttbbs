@@ -75,9 +75,9 @@ shim_set_npolls(const char *board, int npolls)
 }
 
 int
-shim_modlog(const char *user, const char *from, const char *board,
-            const char *action, const char *label, const char *value,
-            int beside, const char *reason)
+shim_modlog_poll(const char *user, const char *from, const char *board,
+                 shim_poll_action_t action, const char *title, int count,
+                 const char *reason)
 {
     shim_ctx_t x;
     bof_modlog_t m;
@@ -85,11 +85,26 @@ shim_modlog(const char *user, const char *from, const char *board,
 
     if ((err = shim_enter(&x, user, from, board)) != BOF_OK)
         return err;
-    bof_modlog_init(&m, "%s", action);
-    if (*label && beside)
-        bof_modlog_set_field(&m, label, "%s", value);
-    else if (*label)
-        bof_modlog_add(&m, label, "%s", value);
+    switch (action) {
+    case SHIM_POLL_CREATE:
+        bof_modlog_set_field(bof_modlog_init(&m, BOF_MODLOG_CREATE_POLL),
+                             bof_str_poll, "%s", title);
+        break;
+    case SHIM_POLL_CLOSE:
+        bof_modlog_set_field(bof_modlog_init(&m, BOF_MODLOG_CLOSE_POLL),
+                             bof_str_poll, "%s", title);
+        break;
+    case SHIM_POLL_REMOVE:
+        bof_modlog_add(bof_modlog_init(&m, BOF_MODLOG_REMOVE_POLL),
+                       bof_str_poll, "%s (%d %s)", title, count,
+                       bof_str_votes);
+        break;
+    case SHIM_POLL_REMOVE_ALL:
+        bof_modlog_init(&m, BOF_MODLOG_REMOVE_POLLS, count);
+        break;
+    default:
+        return BOF_ERR_UNKNOWN;
+    }
     return bof_modlog_write(x.board.name, &x.actor, *reason ? reason : NULL,
                             0, &m) == 0 ? BOF_OK : BOF_ERR_UNKNOWN;
 }

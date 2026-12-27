@@ -1,5 +1,6 @@
 #include "bbs.h"
 #include "bofsvc.h"
+#include "bof_strings.h"
 #include <inttypes.h>
 
 // Access Control List
@@ -21,10 +22,6 @@
 // prompt.
 #define MUTE_CONFIRM_LINES          (14)
 #define UNMUTE_CONFIRM_LINES        (13)
-// The actions of muting and unmuting in the modlog, which the board mute
-// history (FN_MUTED_HISTORY) is made of.
-#define MODLOG_MUTE                 "暫停發言"
-#define MODLOG_UNMUTE               "開放發言"
 
 static void muted_history_view(const char *bname);
 
@@ -235,7 +232,7 @@ ui_mute_user_for_board(const char *uid, const char *board) {
            uid, datebuf,
            reason);
     bof_modlog_t log;
-    bof_modlog_init(&log, MODLOG_MUTE ": %s %d天", uid, days);
+    bof_modlog_init(&log, BOF_MODLOG_BAN, uid, days);
     int yc = modlog_preview(y + 5, board, reason, &log);
     // last chance
     getdata(yc + 1, 0, "確認以上資料全部正確嗎？ [y/N]: ",
@@ -279,7 +276,7 @@ ui_unmute_user_for_board(const char *uid, const char *board) {
     if (yr < 0)
         return -1;
     bof_modlog_t log;
-    bof_modlog_init(&log, MODLOG_UNMUTE ": %s 原剩%d天", uid, days_rem);
+    bof_modlog_init(&log, BOF_MODLOG_UNBAN, uid, days_rem);
     int yc = modlog_preview(yr, board, reason, &log);
     mvouts(yc + 1, 0, ANSI_COLOR(1;32) "會寄信通知使用者" ANSI_RESET);
 
@@ -1217,6 +1214,15 @@ muted_history_put(FILE *out, const char *line, const char *after,
             (int)n, p, p + n);
 }
 
+// What records of an action start with: its text before the arguments.
+static void
+modlog_action_prefix(char *buf, size_t sz, const char *fmt)
+{
+    size_t n = strcspn(fmt, "%");
+
+    strlcpy(buf, fmt, n < sz ? n + 1 : sz);
+}
+
 // Makes path (of PATHLEN), the board mute history, from the audit record
 // unless it is newer already. Returns 0 if it has any record.
 static int
@@ -1225,8 +1231,14 @@ muted_history_update(const char *bname, char *path)
     char audit[PATHLEN], tmp[PATHLEN], line[ANSILINELEN];
     struct stat sa, sh;
     FILE *in, *out;
+    char ban[STRLEN], unban[STRLEN], by[STRLEN], by_line[STRLEN];
     bool keep = false, cont = false;
     int n = 0;
+
+    modlog_action_prefix(ban, sizeof(ban), bof_str_mod_ban);
+    modlog_action_prefix(unban, sizeof(unban), bof_str_mod_unban);
+    snprintf(by, sizeof(by), "%s: ", bof_str_by);
+    snprintf(by_line, sizeof(by_line), MODLOG_INDENT "%s: ", bof_str_by);
 
     bof_get_modlog_path(bname, 1, audit, sizeof(audit));
     setbfile(path, bname, FN_MUTED_HISTORY);
@@ -1253,18 +1265,17 @@ muted_history_update(const char *bname, char *path)
         if (rest || line[0] == ' ') {
             if (!keep)
                 continue;
-            if (!rest && str_starts_with(line, MODLOG_INDENT STR_MODLOG_BY ": "))
-                muted_history_put(out, line, STR_MODLOG_BY ": ", ANSI_COLOR(1;33));
+            if (!rest && str_starts_with(line, by_line))
+                muted_history_put(out, line, by, ANSI_COLOR(1;33));
             else
                 fputs(line, out);
         } else if ((action = modlog_record_action(line))) {
-            bool mute = str_starts_with(action, MODLOG_MUTE ": ");
-            keep = mute || str_starts_with(action, MODLOG_UNMUTE ": ");
+            bool mute = str_starts_with(action, ban);
+            keep = mute || str_starts_with(action, unban);
             if (!keep)
                 continue;
             n++;
-            muted_history_put(out, line,
-                              mute ? MODLOG_MUTE ": " : MODLOG_UNMUTE ": ",
+            muted_history_put(out, line, mute ? ban : unban,
                               mute ? ANSI_COLOR(1;31) : ANSI_COLOR(1;32));
         } else {
             keep = false;

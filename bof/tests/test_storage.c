@@ -9,6 +9,15 @@
 #include "bof_storage.h"
 #include "bof_test.h"
 
+// A record whose action has a text to look for.
+static bof_modlog_t *
+modlog_record(bof_modlog_t *m, const char *action)
+{
+    bof_modlog_init(m, BOF_MODLOG_REMOVE_POST);
+    strlcpy(m->action, action, sizeof(m->action));
+    return m;
+}
+
 int bof_test_failures;
 
 // A backend that records what it was asked, and fails when told.
@@ -199,7 +208,7 @@ test_not_supported(void)
         .removed = 1,
     };
 
-    bof_modlog_init(&log, "remove");
+    modlog_record(&log, "remove");
     req.bbs_modlog = &log;
 
     // Without it: bbs_storage_not_supported, and no modlog.

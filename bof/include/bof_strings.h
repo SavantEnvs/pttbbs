@@ -9,6 +9,8 @@
 #ifndef BOF_STRINGS_H
 #define BOF_STRINGS_H
 
+#include "bof.h"
+
 /* Arrays, so that they can be in the tables of static data. */
 
 /* Settings of boards. */
@@ -51,13 +53,9 @@ extern const char bof_str_file_poll_voters[];
 extern const char bof_str_file_post_types[];
 
 /* Actions of the modlog. */
-extern const char bof_str_mod_edit_settings[];
-extern const char bof_str_mod_remove_file[];
-extern const char bof_str_mod_edit_file[];
-extern const char bof_str_mod_mark_suspicious[];
-extern const char bof_str_mod_unmark_suspicious[];
-extern const char bof_str_mod_lock_post[];
-extern const char bof_str_mod_unlock_post[];
+#define BOF_X(code, name, args) extern const char bof_str_mod_##name[];
+BOF_MODLOG_ACTIONS(BOF_X)
+#undef BOF_X
 
 /* Who did them. */
 extern const char bof_str_role_moderator[];
@@ -69,6 +67,19 @@ extern const char bof_str_role_staff[];
 
 /* Others. */
 extern const char bof_str_item[];
+extern const char bof_str_modlog_lquote[];  /* around what it is about */
+extern const char bof_str_modlog_rquote[];
+extern const char bof_str_modlog_edited[];  /* the public one, by hand */
+extern const char bof_str_by[];
+extern const char bof_str_why[];
+extern const char bof_str_reason[];         /* of a change of the title */
+extern const char bof_str_post[];
+extern const char bof_str_title[];
+extern const char bof_str_comment[];
+extern const char bof_str_poll[];
+extern const char bof_str_votes[];          /* after a number */
+extern const char bof_str_moderators[];
+extern const char bof_str_moderator_notes[];
 extern const char bof_str_ellipsis[];
 
 #endif

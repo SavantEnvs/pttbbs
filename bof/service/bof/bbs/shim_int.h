@@ -11,6 +11,7 @@
 
 #include "bbs.h"
 #include "bof.h"
+#include "bof_strings.h"
 #include "shim.h"
 
 /* Who asks, in a board that the person may read. */

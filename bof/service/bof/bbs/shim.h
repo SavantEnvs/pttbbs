@@ -51,11 +51,13 @@ int shim_create_announcement(const char *user, const char *from,
                              const char *board, const char *title,
                              const char *body, char *file, size_t sz);
 int shim_set_npolls(const char *board, int npolls);
-/* A record "action", with the field "label: value" (label "": none) beside
- * it (beside) or below. */
-int shim_modlog(const char *user, const char *from, const char *board,
-                const char *action, const char *label, const char *value,
-                int beside, const char *reason);
+typedef enum shim_poll_action_t {
+    SHIM_POLL_CREATE, SHIM_POLL_CLOSE, SHIM_POLL_REMOVE, SHIM_POLL_REMOVE_ALL,
+} shim_poll_action_t;
+/* count: the votes of the poll removed, or how many polls were. */
+int shim_modlog_poll(const char *user, const char *from, const char *board,
+                     shim_poll_action_t action, const char *title, int count,
+                     const char *reason);
 
 /* regform.c */
 int shim_can_review_regform(const char *user);
@@ -147,10 +149,10 @@ int shim_password_changed(const char *user, const char *from,
 
 /* mute.c */
 int shim_muted_until(const char *person, const char *board, int64_t *until);
-/* until 0: no longer. action is for the modlog. */
+/* until 0: no longer. days, for the modlog: how many, or were left. */
 int shim_set_muted(const char *user, const char *from, const char *board,
                    const char *person, int64_t until, const char *reason,
-                   const char *action);
+                   int days);
 int shim_note_muted(const char *person, const char *line);
 int shim_notify(const char *person, const char *title, const char *body);
 
@@ -167,10 +169,11 @@ int shim_set_staff(const char *user, const char *from, const char *board,
                    const uint64_t *persons, int npersons, const char *notes);
 int shim_grant_moderator(const char *user, const char *from, const char *board,
                          const char *person, int *granted);
-/* changes: n times a label, what it was and what it is. */
-int shim_modlog_changes(const char *user, const char *from, const char *board,
-                        const char *action, const char *reason,
-                        char **changes, int n);
+/* What changed of these, before and after. */
+int shim_modlog_moderators(const char *user, const char *from,
+                           const char *board, const char *was, const char *is,
+                           const char *notes_was, const char *notes,
+                           const char *reason);
 
 /* community.c */
 /* 1, 0, or -1 to leave it as it is; the limits as bof_bbs_edit_settings_t has
@@ -269,10 +272,10 @@ int shim_allowed_title(const char *user, const char *board, const char *title,
                        char *out, size_t sz);
 /* The file of the post as the BBS shows it, to free(). */
 int shim_post_file(const char *user, const shim_key_t *post, char **out, size_t *len);
-/* By those who may, as the flow checked. action ("": none) and the change of the title go to the modlog. */
+/* By those who may, as the flow checked. by_mod: the change of the title goes
+ * to the modlog. */
 int shim_set_post_title(const char *user, const char *from, const shim_key_t *post,
-                        const char *title, const char *action,
-                        const char *reason);
+                        const char *title, int by_mod, const char *reason);
 
 typedef struct shim_gone_t {
     char archived[256];     /* the path its content went to, or "" */
@@ -284,19 +287,18 @@ typedef struct shim_gone_t {
 int shim_delete_post(const char *user, const char *from, const shim_key_t *post,
                      shim_gone_t *out);
 int shim_remove_post(const char *user, const char *from, const shim_key_t *post,
-                     int keep, const char *title, const char *reason,
-                     const char *action, const char *action_unarchived,
-                     shim_gone_t *out);
+                     int keep, int badpost, const char *title,
+                     const char *reason, shim_gone_t *out);
 /* The board and the file name of the post with an ID. */
 int shim_post_key(int32_t post, shim_key_t *out);
-/* Many posts of a board, by their file names, but those pinned or marked. */
+/* Many posts of a board, by their file names, but those pinned or marked.
+ * posts has them, a line each, for the audit record. */
 int shim_remove_posts(const char *user, const char *from, const char *board,
                       char **files, int n, const char *reason,
-                      const char *action, const char *audit, int *count);
+                      const char *posts, int *count);
 /* Puts a removed post back from the recycle bin. */
 int shim_restore_post(const char *user, const char *from, int32_t post,
-                      const char *reason, const char *action,
-                      shim_post_t *out);
+                      const char *reason, shim_post_t *out);
 /* The post no longer earned any money. */
 int shim_unpay_post(const char *user, const char *from, int32_t post);
 /* Changes the money (all of a debit or, with clamp, what there is) and how

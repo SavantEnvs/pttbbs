@@ -2129,6 +2129,57 @@ int bof_bbs_report_matches_post(const char *bbs_dir, const bof_report_t *r);
  * bof_modlog_*() and written to the public modlog and the audit record of
  * the board. */
 /* Sizes as STRLEN (80) and ANSILINELEN (511) of the BBS. */
+/* The actions: X(code, name, arguments), whose text is the format
+ * bof_str_mod_<name> (bof_strings.h) of arguments s (const char *) and d
+ * (int). */
+#define BOF_MODLOG_ACTIONS(X) \
+    X(EDIT_SETTINGS, edit_settings, "") \
+    X(EDIT_FILE, edit_file, "") \
+    X(REMOVE_FILE, remove_file, "") \
+    X(EDIT_ATTRS, edit_attrs, "") \
+    X(EDIT_PERMS, edit_perms, "") \
+    X(EDIT_POST_LIMITS, edit_post_limits, "") \
+    X(EDIT_PETITION_LIMITS, edit_petition_limits, "") \
+    X(EDIT_MODERATORS, edit_moderators, "") \
+    X(MERGE_BOARD, merge_board, "") \
+    X(REBUILD_INDEX, rebuild_index, "") \
+    X(EDIT_POST_TITLE, edit_post_title, "ss") \
+    X(REMOVE_POST, remove_post, "") \
+    X(REMOVE_BADPOST, remove_badpost, "") \
+    X(REMOVE_POSTS, remove_posts, "d") \
+    X(REMOVE_POST_RANGE, remove_post_range, "") \
+    X(RESTORE_POST, restore_post, "") \
+    X(HIDE_POST, hide_post, "") \
+    X(UNHIDE_POST, unhide_post, "") \
+    X(MASK_POST, mask_post, "") \
+    X(LOCK_POST, lock_post, "") \
+    X(UNLOCK_POST, unlock_post, "") \
+    X(MARK_SUSPICIOUS, mark_suspicious, "") \
+    X(UNMARK_SUSPICIOUS, unmark_suspicious, "") \
+    X(RESET_POST_SCORE, reset_post_score, "d") \
+    X(FORCE_COMMENT, force_comment, "") \
+    X(REMOVE_COMMENT, remove_comment, "s") \
+    X(RESTORE_COMMENT, restore_comment, "s") \
+    X(BAN, ban, "sd") \
+    X(UNBAN, unban, "sd") \
+    X(CREATE_POLL, create_poll, "") \
+    X(CLOSE_POLL, close_poll, "") \
+    X(REMOVE_POLL, remove_poll, "") \
+    X(REMOVE_POLLS, remove_polls, "d") \
+    X(CREATE_LOTTERY, create_lottery, "") \
+    X(CLOSE_LOTTERY, close_lottery, "") \
+    X(DRAW_LOTTERY, draw_lottery, "") \
+    X(RESUME_LOTTERY, resume_lottery, "") \
+    X(END_LOTTERY, end_lottery, "") \
+    X(UNLOCK_LOTTERY, unlock_lottery, "")
+
+typedef enum bof_modlog_action_t {
+#define BOF_X(code, name, args) BOF_MODLOG_##code,
+    BOF_MODLOG_ACTIONS(BOF_X)
+#undef BOF_X
+    BOF_MODLOG_NACTIONS
+} bof_modlog_action_t;
+
 typedef struct bof_modlog_t {
     char action[80];
     char fields[511 * 2];
@@ -2159,10 +2210,8 @@ typedef struct bof_modlog_t {
 /* Format checks (the BBS is built with gcc or clang). */
 #define BOF_PRINTF(f, a) __attribute__((format(printf, f, a)))
 
-/* Starts a record of the action (maybe with a short number, e.g. "muted
- * for 7 days"). Returns m. */
-bof_modlog_t *bof_modlog_init(bof_modlog_t *m, const char *fmt, ...)
-    BOF_PRINTF(2, 3);
+/* Starts a record of the action, with its arguments. Returns m. */
+bof_modlog_t *bof_modlog_init(bof_modlog_t *m, bof_modlog_action_t action, ...);
 /* Adds the field "label: value". */
 void bof_modlog_add(bof_modlog_t *m, const char *label, const char *fmt, ...)
     BOF_PRINTF(3, 4);

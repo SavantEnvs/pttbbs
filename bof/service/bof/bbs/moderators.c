@@ -133,9 +133,9 @@ shim_grant_moderator(const char *user, const char *from, const char *board,
 }
 
 int
-shim_modlog_changes(const char *user, const char *from, const char *board,
-                    const char *action, const char *reason, char **changes,
-                    int n)
+shim_modlog_moderators(const char *user, const char *from, const char *board,
+                       const char *was, const char *is, const char *notes_was,
+                       const char *notes, const char *reason)
 {
     shim_ctx_t x;
     bof_modlog_t m;
@@ -143,11 +143,15 @@ shim_modlog_changes(const char *user, const char *from, const char *board,
 
     if ((err = shim_enter_any(&x, user, from, board)) != BOF_OK)
         return err;
-    bof_modlog_init(&m, "%s", action);
+    bool persons = strcmp(was, is) != 0, noted = strcmp(notes_was, notes) != 0;
     // One change may fit on the first line.
-    for (int i = 0; i < n; i++, changes += 3)
-        (n == 1 ? bof_modlog_set_change : bof_modlog_add_change)(
-            &m, changes[0], changes[1], changes[2]);
+    void (*change)(bof_modlog_t *, const char *, const char *, const char *) =
+        persons && noted ? bof_modlog_add_change : bof_modlog_set_change;
+    bof_modlog_init(&m, BOF_MODLOG_EDIT_MODERATORS);
+    if (persons)
+        change(&m, bof_str_moderators, was, is);
+    if (noted)
+        change(&m, bof_str_moderator_notes, notes_was, notes);
     return bof_modlog_write(x.board.name, &x.actor, reason, 0, &m) == 0 ?
         BOF_OK : BOF_ERR_UNKNOWN;
 }

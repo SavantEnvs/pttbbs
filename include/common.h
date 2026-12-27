@@ -141,17 +141,8 @@
 #define STR_MASK_PATTERN    "違規文字樣式: %s\n"
 // The note at the end of a post whose score was reset (by, when).
 #define STR_SCORE_RESET_NOTE "%s 於 %s 將推薦值歸零\n"
-// The texts of modlog records: the quotes around what a record is about,
-// and the labels of a post, who did it and the reason; and the note in the
-// audit record of an edit of the public modlog. Fields are indented by
-// MODLOG_INDENT.
+// The indent of the fields of modlog records.
 #define MODLOG_INDENT       "  "
-#define STR_MODLOG_LQUOTE   "「"
-#define STR_MODLOG_RQUOTE   "」"
-#define STR_MODLOG_POST     "文章"
-#define STR_MODLOG_BY       "執行"
-#define STR_MODLOG_WHY      "理由"
-#define STR_MODLOG_EDITED   "編輯管理紀錄"
 // The kinds of reports (as Lemmy's clients offer them), the reason's words
 // before ": ", or the whole reason.
 #define REPORT_KIND_RULES   "違反板規"

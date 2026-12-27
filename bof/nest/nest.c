@@ -2682,7 +2682,7 @@ nest_note_modlog_edit(void *ctx GCC_UNUSED, const char *community,
         return -1;
     char *f[8] = {
         to_svc(actor->name), to_svc(actor->bbs_role), to_svc(""),
-        to_svc(STR_MODLOG_EDITED), to_svc(""), to_svc(""), to_svc(rec),
+        to_svc(bof_str_modlog_edited), to_svc(""), to_svc(""), to_svc(rec),
         to_svc(actor->from),
     };
     snprintf(hdr, sizeof(hdr),

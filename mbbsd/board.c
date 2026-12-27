@@ -941,7 +941,7 @@ bcfg_set_cooldown(cmd_ctx_t *ctx)
                                       sizeof(ans))) < 0)
         return 0;
     bof_modlog_t log;
-    bof_modlog_set_change(bof_modlog_init(&log, "修改看板設定"), "冷靜模式",
+    bof_modlog_set_change(bof_modlog_init(&log, BOF_MODLOG_EDIT_SETTINGS), "冷靜模式",
                       is_on ? on : off, is_on ? off : on);
     y = modlog_police_preview(y, cx->bp->brdname, ans, &log) + 1;
     getdata(y, 0, is_on ? "確定要解除冷靜模式嗎? [y/N]: " :
@@ -1376,14 +1376,15 @@ bconfig_cmd_select(cmd_ctx_t *ctx) {
         if (fs0.exists != fs1.exists ||
             (fs1.exists && (fs0.ino != fs1.ino || fs0.size != fs1.size ||
                             fs0.mtime != fs1.mtime))) {
-            bof_modlog_init(&log, fs1.exists ? "編輯看板設定" : "刪除看板設定");
+            bof_modlog_init(&log, fs1.exists ? BOF_MODLOG_EDIT_FILE :
+                                           BOF_MODLOG_REMOVE_FILE);
             bof_modlog_set_field(&log, "項目", "%s", bcfg_desc(item));
             record(cx->bp->brdname, cx->reason, &log);
         }
     } else {
         bcfg_get_plain(cx, item, after, sizeof(after));
         if (strcmp(before, after) != 0) {
-            bof_modlog_set_change(bof_modlog_init(&log, "修改看板設定"), bcfg_desc(item),
+            bof_modlog_set_change(bof_modlog_init(&log, BOF_MODLOG_EDIT_SETTINGS), bcfg_desc(item),
                               before, after);
             record(cx->bp->brdname, cx->reason, &log);
         }

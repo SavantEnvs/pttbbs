@@ -33,7 +33,7 @@ make_home(const char *person)
 int
 shim_set_muted(const char *user, const char *from, const char *board,
                const char *person, int64_t until, const char *reason,
-               const char *action)
+               int days)
 {
     shim_ctx_t x;
     bof_modlog_t m;
@@ -45,7 +45,7 @@ shim_set_muted(const char *user, const char *from, const char *board,
     // it the ban would be taken and never enforced.
     if (until > 0 && (err = make_home(person)) != BOF_OK)
         return err;
-    bof_modlog_init(&m, "%s", action);
+    bof_modlog_init(&m, until ? BOF_MODLOG_BAN : BOF_MODLOG_UNBAN, person, days);
     bof_ban_from_community_t req = {
         .community = x.board.name, .person = { .name = person },
         .ban = until > 0, .expires = until, .reason = reason, .bbs_modlog = &m,

@@ -12,6 +12,15 @@
 #include <sys/un.h>
 #include <sys/wait.h>
 
+// A record whose action has a text to look for.
+static bof_modlog_t *
+modlog_record(bof_modlog_t *m, const char *action)
+{
+    bof_modlog_init(m, BOF_MODLOG_REMOVE_POST);
+    strlcpy(m->action, action, sizeof(m->action));
+    return m;
+}
+
 void rdmk_set_socket(const char *path);  // bof_int.h
 
 int bof_test_failures;
@@ -866,7 +875,7 @@ test_modlog_with_actions(void)
 
     make_post("M.1700000071.A.071", "pat", "to hide", 0);
     n = read_dir(recs, 64);
-    bof_modlog_add_post(bof_modlog_init(&log, "hide"), &recs[n - 1]);
+    bof_modlog_add_post(modlog_record(&log, "hide"), &recs[n - 1]);
     log.reason_audit_only = 1;
     bof_bbs_hide_post_t hide = {
         .post = ref(recs, n), .hidden = 1, .reason = "flame",
@@ -882,7 +891,7 @@ test_modlog_with_actions(void)
 
     // Not recorded when it fails.
     hide.post.bbs_index = n + 10;
-    bof_modlog_init(&log, "never");
+    modlog_record(&log, "never");
     EXPECT(bof_bbs_hide_post(&mod, &hide, &res) != BOF_OK);
     EXPECT(strstr(slurp(BDIR "/" FN_MODLOG, buf, sizeof(buf)), "never") ==
            NULL);
@@ -890,7 +899,7 @@ test_modlog_with_actions(void)
     // Resetting the score notes it in the post too.
     make_post("M.1700000072.A.072", "pat", "scored", 0);
     n = read_dir(recs, 64);
-    bof_modlog_init(&log, "reset");
+    modlog_record(&log, "reset");
     bof_bbs_reset_post_score_t reset = {
         .post = ref(recs, n), .reason = "votes bought", .bbs_modlog = &log,
     };
@@ -1299,8 +1308,8 @@ test_remove_post_modlog(void)
     char buf[8192];
     int n;
 
-    bof_modlog_init(&bad, "badpost one");
-    bof_modlog_init(&plain, "removed one");
+    modlog_record(&bad, "badpost one");
+    modlog_record(&plain, "removed one");
     make_post("M.1700000101.A.101", "zed", "to remove", 0);
     n = read_dir(recs, 64);
     bof_remove_post_t req = {
@@ -1328,8 +1337,8 @@ test_remove_post_modlog(void)
     make_post("M.1700000102.A.102", "zed", "no file", 0);
     unlink(BDIR "/M.1700000102.A.102");
     n = read_dir(recs, 64);
-    bof_modlog_init(&bad, "badpost two");
-    bof_modlog_init(&plain, "removed two");
+    modlog_record(&bad, "badpost two");
+    modlog_record(&plain, "removed two");
     req.post = ref(recs, n);
     EXPECT_OK(bof_remove_post(&mod, &req, &res));
     slurp(BDIR "/" FN_MODLOG, buf, sizeof(buf));
@@ -1434,7 +1443,7 @@ test_restore_post(void)
         EXPECT_OK(bof_bbs_list_archived_posts(&lr, &lo));
         EXPECT_INT(lo.count, 0);
     }
-    bof_modlog_init(&log, "restore");
+    modlog_record(&log, "restore");
     bof_bbs_restore_post_t rs = {
         .community = BOARD, .bbs_dir = DIRPATH, .bbs_archived = &ar,
         .reason = "mistake", .bbs_modlog = &log,
