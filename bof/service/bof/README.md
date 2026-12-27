@@ -18,19 +18,20 @@ screens or the protocol. `mbbsd` calls it through
   could be earned here and kept by deleting it there. mbbsd may call BoF for
   single steps.
 - **No relaying of reads.** Lists, posts and the like are read from where
-  they are (SHM, files, nest.svc, poll.svc, ...), without cgo in Go:
-  `bof/shm` has the boards and `bof/policy` who may read them.
+  they are (SHM, files, nest.svc, poll.svc, ...), without cgo in Go by
+  `bof/read` (see `bof/README.md`, "In Go").
   Passing them through here would only copy and encode them once more, and
   wait for the lock below. Whether someone may do one of the writes here
   (`BBS_CHECK_PETITION`) is not a read in this sense, but is not for lists.
 - **Nothing hot, for now.** Calls into libbof hold one lock, as it is not
   thread-safe. That is fine at the pace people open polls or change boards,
   not for comments and votes: those wait until their flows need no libbof.
+  What is slow and needs no BBS (hashing passwords) has a lock of its own.
 
 It grows a flow at a time, as mbbsd moves onto it. Now: petitions, polls,
 muting, moderators, deleting and removing posts (also many at once), their titles,
 reviewing registration forms, contact emails, new accounts; and from the web
-only: permissions and deletion of accounts, boards and what their moderators
+only: settings, passwords and 2FA of accounts, permissions and deletion of accounts, boards and what their moderators
 change, pinning, locking and marking posts, reports, mails.
 
 ## Layout

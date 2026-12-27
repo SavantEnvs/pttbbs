@@ -14,6 +14,7 @@ import (
 type bbs struct {
 	postBBS
 	accountBBS
+	settingsBBS
 	log      []string
 	title    string
 	body     string

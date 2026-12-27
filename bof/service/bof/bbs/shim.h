@@ -84,6 +84,32 @@ int shim_set_contact(const char *user, const char *from, const char *email,
 int shim_contact_changed(const char *user, const char *from, const char *tag,
                          const char *old, const char *email);
 
+/* settings.c */
+typedef struct shim_hashes_t {
+    char fhash[32], bhash[64];
+} shim_hashes_t;
+int shim_password_hashes(const char *user, shim_hashes_t *out);
+/* These two wipe plain, and need no BBS. */
+int shim_check_password(const shim_hashes_t *h, char *plain);
+int shim_hash_password(char *plain, shim_hashes_t *out);
+int shim_set_password(const char *user, const char *from, const char *fhash,
+                      const char *bhash);
+typedef struct shim_totp_t {
+    char url[256], secret[17], backup_codes[10][9];
+} shim_totp_t;
+int shim_generate_totp(const char *user, const char *from, shim_totp_t *out);
+int shim_update_totp(const char *user, const char *from, const char *token,
+                     int enabled);
+int shim_verify_totp(const char *user, const char *from, const char *token);
+/* display_name NULL, show_nsfw -1: as it is. */
+int shim_save_settings(const char *user, const char *from,
+                       const char *display_name, int show_nsfw);
+int shim_set_bio(const char *user, const char *bio);
+int shim_set_agreement(const char *user, const char *from, int version);
+int shim_set_email(const char *user, const char *from, const char *email);
+int shim_log_unlocked(const char *user, const char *from);
+int shim_check_new_name(const char *name);
+
 /* admin.c */
 int shim_set_perms(const char *user, const char *from, const char *person,
                    uint32_t set, uint32_t clear, const char *reason,

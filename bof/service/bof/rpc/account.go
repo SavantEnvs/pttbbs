@@ -16,19 +16,21 @@ func init() {
 		"CHECK_PROFILE": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			return nil, f.CheckProfile(profile.Field(r.Text("field")), r.Text("value"))
 		},
-		// user is the new account.
+		// user is the new account. It has a password, or the hashes of one.
 		"CREATE_ACCOUNT": func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
 			n := flow.NewAccount{
-				FHash: r.Text("bbs_fhash"), BHash: r.Text("bbs_bhash"),
+				Password: r.Text("password"),
+				FHash:    r.Text("bbs_fhash"), BHash: r.Text("bbs_bhash"),
 				DisplayName: r.Text("display_name"),
 				Profile: profile.Profile{
 					Realname: r.Text(string(profile.Realname)),
 					Career:   r.Text(string(profile.Career)),
 					Address:  r.Text(string(profile.Address)),
 				},
-				Email:  r.Text("email"),
-				Over18: r.Bool("show_nsfw"),
-				UFlag:  uint32(r.Int("bbs_uflag")),
+				Email:        r.Text("email"),
+				ContactEmail: r.Text("bbs_contact_email"),
+				Over18:       r.Bool("show_nsfw"),
+				UFlag:        uint32(r.Int("bbs_uflag")),
 			}
 			if r.err != nil {
 				return nil, r.err

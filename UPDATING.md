@@ -16,6 +16,14 @@ This file is encoded in UTF-8.
 >   ```
 
 ---
+## feat(bof.svc): Take account settings of the web
+
+**bof: 網頁的帳號設定、密碼、兩步驟驗證、使用者條款改由 bof.svc 處理**
+
+- 先換 bof.svc，再換 gw-http。bof.svc 沒有執行時，網頁不能註冊或做這些變更；登入不受影響。
+- `gw-http -set-password` 也要 bof.svc 在執行。
+
+---
 ## feat(bof.svc): Take mails and reports of the web
 
 **bof: 網頁的寄信與信箱操作、檢舉、置底、鎖文、標記改由 bof.svc 處理**

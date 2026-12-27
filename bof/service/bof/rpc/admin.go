@@ -39,10 +39,5 @@ func init() {
 		"REMOVE_COMMUNITY": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			return nil, f.RemoveCommunity(r.Actor, r.Text("community_name"), r.Text("reason"))
 		},
-		// By the gateway, after the user changed the password, or reset it
-		// by a code mailed to email.
-		"BBS_PASSWORD_CHANGED": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
-			return nil, f.PasswordChanged(r.Actor, r.Text("email"))
-		},
 	})
 }
