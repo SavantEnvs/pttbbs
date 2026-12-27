@@ -23,6 +23,7 @@ import (
 
 	"bof/lib/bbs"
 	"bof/lib/svcconf"
+	"bof/lib/svcrpc"
 	"bof/service/readmark/daemon"
 	"bof/service/readmark/store"
 )
@@ -77,7 +78,7 @@ func main() {
 		*daemonize = false
 	}
 	if *daemonize {
-		if daemon.IsSocketOccupied(sock) {
+		if svcrpc.IsSocketOccupied(sock) {
 			fmt.Fprintf(os.Stderr, "[readmark.svc] %s is in use by another instance\n", sock)
 			os.Exit(1)
 		}
@@ -133,9 +134,9 @@ func main() {
 	}
 	srv = daemon.NewServer(st)
 	srv.Verbose = *verbose || *debug
-	// The board list needs the last post of each board (UNREAD_BOARDS).
+	// The board list needs the last post of each board (BBS_GET_UNREAD_BOARDS).
 	if shm, err := bbs.AttachSHM(); err != nil {
-		log.Printf("[readmark.svc] no SHM, UNREAD_BOARDS tells nothing: %v", err)
+		log.Printf("[readmark.svc] no SHM, which boards are unread is not known: %v", err)
 	} else {
 		srv.LastPostTimes = shm.LastPostTimes
 	}
