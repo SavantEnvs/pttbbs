@@ -4,6 +4,7 @@
 package store
 
 import (
+	"bof/lib/svcmsg"
 	"bytes"
 	"errors"
 	"fmt"
@@ -644,19 +645,14 @@ func TestRecord(t *testing.T) {
 	m := &Mail{ID: 7, FileSize: 9, Published: 10, Updated: 11, DeletedAt: 12, Deleted: true,
 		Creator: "a", Recipient: "b", DeletedBy: "abcdefghijklmnopqrstu", File: "M.1.A.001",
 		Owner: "o", Title: "\u6a19\u984c \U000F00A4", Read: true, Marked: true, Money: 5}
-	b := m.Record()
-	if len(b) != RecordFixed+9+5+1+len(m.Title)+1+1+21 {
-		t.Fatalf("size %d", len(b))
-	}
-	d, err := ReadRecord(bytes.NewReader(b))
+	var b svcmsg.Msg
+	m.AddTo(&b)
+	d, err := MailOf(b)
 	if err != nil || d.ID != 7 || d.FileSize != 9 || d.Published != 10 || d.Updated != 11 ||
 		d.DeletedAt != 12 || d.Creator != "a" || d.Recipient != "b" ||
 		d.DeletedBy != m.DeletedBy || !d.Deleted || d.File != m.File || d.Owner != "o" ||
 		d.Title != m.Title || !d.Read || !d.Marked || d.Replied || d.Money != 5 {
 		t.Errorf("decoded %+v", d)
-	}
-	if _, err := ReadRecord(bytes.NewReader(b[:len(b)-1])); err == nil {
-		t.Error("short record read")
 	}
 }
 

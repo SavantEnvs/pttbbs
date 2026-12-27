@@ -877,7 +877,7 @@ func scan(r reader, p byte, fn func(k, v []byte)) error {
 }
 
 // PruneFiles removes the mail files of mailbox from the cache, keeping
-// .DIR, for readers that get them by GET_PRIVATE_MESSAGE_CACHED: only
+// .DIR, for readers that get them by BBS_GET_CACHED_PRIVATE_MESSAGE: only
 // those whose content the database has. Returns how many were removed.
 func (s *Store) PruneFiles(mailbox string) (int, error) {
 	if err := checkMailbox(mailbox); err != nil {

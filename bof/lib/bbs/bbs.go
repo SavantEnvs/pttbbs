@@ -73,10 +73,8 @@ static void home_mail_alert(const char *userid) {
 import "C"
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,6 +84,9 @@ import (
 
 	"bof/lib/big5uao"
 	"bof/lib/fhdr"
+	"bof/lib/svcmsg"
+	"bof/lib/svcrpc"
+	"bof/service/mailbox/protocol"
 	"bof/service/person/legacyslots"
 )
 
@@ -1001,32 +1002,16 @@ func AlertNewMail(userid string) {
 // in UTF-8 and alerts the user if online.
 func DeliverMailboxUTF8(userid, owner, title, content string) error {
 	sock := filepath.Join(BBSHome(), "run", "mailbox.svc.sock")
-	conn, err := net.DialTimeout("unix", sock, 5*time.Second)
-	if err != nil {
+	// bof/service/mailbox/client is not used, so this package does not pull
+	// in its database.
+	var m svcmsg.Msg
+	m.Add("bbs_mailbox", userid)
+	m.Add("recipient_name", userid)
+	m.Add("bbs_owner", owner)
+	m.Add("name", title)
+	m.Add("content", content)
+	if _, err := svcrpc.Call(sock, 60*time.Second, protocol.CmdCreatePrivateMessage, m); err != nil {
 		return fmt.Errorf("mailbox.svc: %v", err)
-	}
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(60 * time.Second))
-	w := bufio.NewWriter(conn)
-	// bof/service/mailbox/README.md; bof/service/mailbox/client is not used, so this
-	// package does not pull in its database.
-	fmt.Fprintf(w, "CREATE_PRIVATE_MESSAGE %s - %s 0 0 %d %d %d\n", userid, userid,
-		len(owner), len(title), len(content))
-	w.WriteString(owner)
-	w.WriteString(title)
-	w.WriteString(content)
-	if err := w.Flush(); err != nil {
-		return fmt.Errorf("mailbox.svc: %v", err)
-	}
-	if uc, ok := conn.(*net.UnixConn); ok {
-		uc.CloseWrite()
-	}
-	line, err := bufio.NewReader(conn).ReadString('\n')
-	if err != nil {
-		return fmt.Errorf("mailbox.svc: %v", err)
-	}
-	if line = strings.TrimRight(line, "\n"); line != "OK" && !strings.HasPrefix(line, "OK ") {
-		return fmt.Errorf("mailbox.svc: %s", line)
 	}
 	return nil
 }

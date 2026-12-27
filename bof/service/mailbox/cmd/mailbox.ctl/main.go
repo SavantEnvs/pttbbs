@@ -62,7 +62,7 @@ Commands:
   unlock <id|-all>
   locks
   verify [-fix]                  Check references, keys and contents
-  metrics                        Pebble's metrics
+  status                         the commands done, Pebble's metrics
   stats                          counts of commands and cache writes since the last stats log line
   backup [name|/abs/path]        Pebble checkpoint (default under db/mailbox.db/backup)
   daily-backup [flags] [name]    For cron: checkpoint, copy, verify, prune
@@ -197,7 +197,7 @@ func run() int {
 		if err := cl.Ping(); err != nil {
 			return fail(err)
 		}
-		fmt.Println("PONG")
+		fmt.Println("OK")
 
 	case "import-all":
 		jobs := fs.Int("j", 8, "Mailboxes imported at the same time")
@@ -433,7 +433,7 @@ func run() int {
 	case "locks":
 		return printLocks()
 
-	case "metrics":
+	case "status", "metrics":
 		m, err := cl.Metrics()
 		if err != nil {
 			return fail(err)

@@ -5,8 +5,6 @@ package daemon
 
 import (
 	"encoding/json"
-	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +12,8 @@ import (
 	"time"
 
 	"bof/lib/filecache"
+	"bof/lib/svcmsg"
+	"bof/lib/svcrpc"
 	"bof/lib/svcstats"
 	"bof/service/mailbox/client"
 	"bof/service/mailbox/store"
@@ -63,16 +63,14 @@ func newBoxEnv(t *testing.T) *boxEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := listen(s.cfg.Socket)
-	if err != nil {
+	if err := s.rpc.Listen(s.cfg.Socket); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		close(s.stop)
-		l.Close()
+		s.rpc.Stop()
 		st.Close()
 	})
-	go s.serve(l)
+	go s.rpc.Serve()
 	return &boxEnv{s: s, bbs: bbs, cache: cache, home: home,
 		cl: &client.Client{Socket: s.cfg.Socket, Timeout: 10 * time.Second}}
 }
@@ -120,7 +118,7 @@ func TestBoxCommands(t *testing.T) {
 	if !os.SameFile(fi1, fi2) {
 		t.Errorf("not a hard link")
 	}
-	if _, err := cl.Create("Tester", "-", "-", client.Texts{}, nil,
+	if _, err := cl.Create("Tester", "", "", client.Texts{}, nil,
 		&store.Ref{Mailbox: "Tester", Filename: "M.1.A.000"}); !client.IsCode(err, "couldnt_find_private_message") {
 		t.Errorf("copy of missing: %v", err)
 	}
@@ -249,28 +247,37 @@ func TestBoxImport(t *testing.T) {
 	}
 }
 
+// ask sends a command with the fields kv and gives the reply.
+func (e *boxEnv) ask(cmd string, kv ...string) (svcmsg.Msg, error) {
+	var m svcmsg.Msg
+	for i := 0; i < len(kv); i += 2 {
+		m.Add(kv[i], kv[i+1])
+	}
+	return svcrpc.Call(e.s.cfg.Socket, 10*time.Second, cmd, m)
+}
+
 func TestBoxErrors(t *testing.T) {
 	e := newBoxEnv(t)
-	for line, code := range map[string]string{
-		"CREATE_PRIVATE_MESSAGE Tester - - 0 0 0 0 x":   "bbs_bad_request",
-		"CREATE_PRIVATE_MESSAGE Tester - - 0":           "bbs_bad_request",
-		"CREATE_PRIVATE_MESSAGE Tester - - 0 0 999 0 0": "bbs_bad_request",
-		"NOPE":                                                  "bbs_bad_request",
-		"GET_PRIVATE_MESSAGE Tester M.1.A.000":                  "couldnt_find_private_message",
-		"GET_PRIVATE_MESSAGE ../etc passwd":                     "bbs_bad_request",
-		"GET_PRIVATE_MESSAGES Tester spam":                      "bbs_bad_request",
-		"BBS_RENDER_MAILBOX Tester":                             "bbs_couldnt_find_mailbox",
-		"CREATE_PRIVATE_MESSAGE Tester - - 0 0 0 0 99999999999": "invalid_body_field",
-		"CREATE_PRIVATE_MESSAGE Tester - - 0 0 0 0 40000000":    "invalid_body_field",
-		"BBS_RENAME_MAILBOX Nobody Other":                       "bbs_couldnt_find_mailbox",
+	big := strings.Repeat("a", MaxMailSize+1)
+	for _, c := range []struct {
+		code, cmd string
+		kv        []string
+	}{
+		{"bbs_bad_request", "CREATE_PRIVATE_MESSAGE", []string{"bbs_mailbox", "Tester"}},
+		{"bbs_bad_request", "CREATE_PRIVATE_MESSAGE", []string{"content", "x"}},
+		{"bbs_bad_request", "CREATE_PRIVATE_MESSAGE", []string{"bbs_mailbox", "Tester", "content", "x", "bbs_modes", "65536"}},
+		{"bbs_bad_request", "CREATE_PRIVATE_MESSAGE", []string{"bbs_mailbox", "Tester", "content", "x", "bbs_owner", strings.Repeat("a", 999)}},
+		{"invalid_body_field", "CREATE_PRIVATE_MESSAGE", []string{"bbs_mailbox", "Tester", "content", big}},
+		{"unknown_command", "NOPE", nil},
+		{"couldnt_find_private_message", "GET_PRIVATE_MESSAGE", []string{"bbs_mailbox", "Tester", "bbs_mail_file", "M.1.A.000"}},
+		{"bbs_bad_request", "GET_PRIVATE_MESSAGE", []string{"bbs_mailbox", "../etc", "bbs_mail_file", "passwd"}},
+		{"bbs_bad_request", "GET_PRIVATE_MESSAGES", []string{"bbs_mailbox", "Tester", "bbs_trash", "spam"}},
+		{"bbs_couldnt_find_mailbox", "BBS_RENDER_MAILBOX", []string{"bbs_mailbox", "Tester"}},
+		{"bbs_couldnt_find_mailbox", "BBS_RENAME_MAILBOX", []string{"bbs_mailbox", "Nobody", "new_mailbox", "Other"}},
 	} {
-		_, err := e.cl.Simple(line)
-		if !client.IsCode(err, code) {
-			t.Errorf("%s: %v, want %s", line, err, code)
+		if _, err := e.ask(c.cmd, c.kv...); !client.IsCode(err, c.code) {
+			t.Errorf("%s %.80q: %v, want %s", c.cmd, c.kv, err, c.code)
 		}
-	}
-	if _, err := e.cl.Simple("CREATE_PRIVATE_MESSAGE Tester - - 0 0 0 0 10", []byte("short")); !client.IsCode(err, "bbs_bad_request") {
-		t.Errorf("short content: %v", err)
 	}
 	if st, err := e.cl.Stat("Nobody"); err != nil || st != (store.Stats{}) {
 		t.Errorf("stat of none: %v %+v", err, st)
@@ -356,7 +363,7 @@ func TestStats(t *testing.T) {
 		&store.Ref{Mailbox: "Tester", Filename: m.Filename()}); err != nil {
 		t.Fatal(err)
 	}
-	cl.Do("NO_SUCH_COMMAND")
+	e.ask("NO_SUCH_COMMAND")
 	out, err := cl.Stats()
 	if err != nil {
 		t.Fatal(err)
@@ -369,7 +376,7 @@ func TestStats(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := rep.Extra.Cache
-	if rep.Commands["CREATE_PRIVATE_MESSAGE"].Count != 2 || rep.Commands["NO_SUCH_COMMAND"].Errors != 1 ||
+	if rep.Commands["CREATE_PRIVATE_MESSAGE"].Count != 2 || rep.Commands["UNKNOWN"].Errors != 1 ||
 		c.Files != 1 || c.FileBytes != 7 || c.Links != 1 || c.DirAppends != 2 || c.DirBytes != 2*store.HeaderSize {
 		t.Fatalf("stats %s", out)
 	}
@@ -395,16 +402,19 @@ func TestGetCached(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	get := func() []string {
+	ask := func(file string) (svcmsg.Msg, error) {
+		return e.ask("BBS_GET_CACHED_PRIVATE_MESSAGE", "bbs_mailbox", "Tester", "bbs_mail_file", file)
+	}
+	get := func() string {
 		t.Helper()
-		w, err := cl.Simple("GET_PRIVATE_MESSAGE_CACHED Tester " + m.Filename())
-		if err != nil || len(w) != 2 || w[0] != "7" || w[1] == "-" {
-			t.Fatalf("cached: %q %v", w, err)
+		r, err := ask(m.Filename())
+		if err != nil || r.Int("bbs_bytes") != 7 {
+			t.Fatalf("cached: %q %v", r, err)
 		}
-		if b, err := os.ReadFile(w[1]); err != nil || string(b) != "content" {
+		if b, err := os.ReadFile(r.Text("path")); err != nil || string(b) != "content" {
 			t.Fatalf("file %q: %v", b, err)
 		}
-		return w
+		return r.Text("path")
 	}
 	w1 := get()
 	// The files of the homes go; the cache still has it, from the database.
@@ -414,10 +424,10 @@ func TestGetCached(t *testing.T) {
 	if _, err := os.Stat(e.cache.Path("Tester", m.Filename())); !os.IsNotExist(err) {
 		t.Fatalf("file kept: %v", err)
 	}
-	if w2 := get(); w2[1] != w1[1] {
+	if w2 := get(); w2 != w1 {
 		t.Fatalf("another file: %q %q", w1, w2)
 	}
-	if _, err := cl.Simple("GET_PRIVATE_MESSAGE_CACHED Tester M.1.A.000"); err == nil {
+	if _, err := ask("M.1.A.000"); err == nil {
 		t.Fatal("found a missing mail")
 	}
 	fc := e.s.fileCacheReport(false)
@@ -426,15 +436,8 @@ func TestGetCached(t *testing.T) {
 	}
 	// Without a cache: inline.
 	e.s.cfg.Files = nil
-	r, err := cl.Do("GET_PRIVATE_MESSAGE_CACHED Tester " + m.Filename())
-	if err != nil || len(r.Words) != 2 || r.Words[1] != "-" {
-		t.Fatalf("inline: %v %v", r, err)
-	}
-	b := make([]byte, r.Int(0))
-	io.ReadFull(r.R, b)
-	r.Close()
-	if string(b) != "content" {
-		t.Fatalf("inline %q", b)
+	if r, err := ask(m.Filename()); err != nil || r.Text("path") != "" || r.Text("content") != "content" {
+		t.Fatalf("inline: %q %v", r, err)
 	}
 }
 
@@ -473,16 +476,9 @@ func TestSearchMails(t *testing.T) {
 	if _, err := cl.Create("Alice", "Tester", "Alice", boxTexts("Tester", "hello", 0), []byte("normal mail"), nil); err != nil {
 		t.Fatal(err)
 	}
-	req, _ := json.Marshal(SearchMailsRequest{Creator: "Alice", Q: "BUY", DeleteBy: "sysop"})
-	r, err := cl.Do(fmt.Sprintf("BBS_SEARCH_PRIVATE_MESSAGES %d", len(req)), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines, err := r.Lines(int(r.Int(0)))
-	deleted := r.Int(1)
-	r.Close()
-	if err != nil || len(lines) != 1 || deleted != 1 || !strings.Contains(lines[0], "\tTester\t") {
-		t.Fatalf("search: deleted=%d lines=%q err=%v", deleted, lines, err)
+	ms, deleted, err := cl.Search(store.SearchMailsRequest{Creator: "Alice", Q: "BUY", DeleteBy: "sysop"})
+	if err != nil || len(ms) != 1 || deleted != 1 || ms[0].Mailbox != "Tester" {
+		t.Fatalf("search: deleted=%d %+v err=%v", deleted, ms, err)
 	}
 	// Moved to Tester's trash: inbox is now empty, trash has 1.
 	if n, _, _ := cl.List("Tester", false, false, 0, 0); n != 0 {

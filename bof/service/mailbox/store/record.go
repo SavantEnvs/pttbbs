@@ -8,10 +8,11 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 
 	"bof/lib/fhdr"
 	"bof/lib/recenc"
+	"bof/lib/svcmsg"
+	"bof/lib/wire"
 )
 
 // BlobID is the SHA-256 of a content.
@@ -23,7 +24,7 @@ func (b BlobID) String() string { return fmt.Sprintf("%x", b[:]) }
 func HashContent(data []byte) BlobID { return sha256.Sum256(data) }
 
 // Mail is a private_message in a mailbox (bbs_mailbox). Texts are UTF-8;
-// the fileheader_t of .DIR and of the wire is made from the fields (Header).
+// the fileheader_t of .DIR is made from the fields (Header).
 type Mail struct {
 	ID      uint64
 	Mailbox string // as registered
@@ -168,58 +169,58 @@ func decodeMail(v []byte) (*Mail, error) {
 	return m, d.Err
 }
 
-// RecordFixed is the size of the fixed part of a record on the wire
-// (README.md); the texts follow it.
-const RecordFixed = 5*8 + 4 + 2 + 7*2
-
-// Record is the mail on the wire, little endian: the numbers, then the
-// lengths and the UTF-8 of the file name, date, owner, title, creator,
-// recipient and deleted_by. bytes is the size of the file in the home.
-func (m *Mail) Record() []byte {
-	texts := []string{m.File, m.ListDate(), m.Owner, m.Title, m.Creator, m.Recipient, m.DeletedBy}
-	b := make([]byte, RecordFixed, RecordFixed+64+len(m.Title))
-	o := 0
-	for _, v := range []uint64{m.ID, m.FileSize, uint64(m.Published), uint64(m.Updated), uint64(m.DeletedAt)} {
-		binary.LittleEndian.PutUint64(b[o:], v)
-		o += 8
-	}
-	binary.LittleEndian.PutUint32(b[o:], m.Money)
-	binary.LittleEndian.PutUint16(b[o+4:], m.Filemode())
-	o += 6
-	for _, t := range texts {
-		t = t[:min(len(t), 0xffff)]
-		binary.LittleEndian.PutUint16(b[o:], uint16(len(t)))
-		o += 2
-		b = append(b, t...)
-	}
-	return b
+// mailFields is a mail as it is sent (package wire).
+type mailFields struct {
+	ID          uint64 `json:"id"`
+	Mailbox     string `json:"bbs_mailbox"`
+	File        string `json:"bbs_mail_file"`
+	Name        string `json:"name"`
+	Owner       string `json:"bbs_owner"`
+	Creator     string `json:"creator_name"`
+	Recipient   string `json:"recipient_name"`
+	PublishedAt int64  `json:"published_at"`
+	UpdatedAt   int64  `json:"updated_at"`
+	DeletedAt   int64  `json:"deleted_at"`
+	DeletedBy   string `json:"bbs_deleted_by"`
+	Date        string `json:"bbs_date"`
+	Modes       uint16 `json:"bbs_modes"`
+	Money       uint32 `json:"bbs_money"`
+	Bytes       uint64 `json:"bbs_bytes"` // of the file in the home
 }
 
-// ReadRecord reads a record (Record); the fields not on the wire are zero,
-// Deleted is DeletedAt != 0, and Size and FileSize are both bytes.
-func ReadRecord(r io.Reader) (*Mail, error) {
-	b := make([]byte, RecordFixed)
-	if _, err := io.ReadFull(r, b); err != nil {
+// AddTo adds the mail to m; in a list, each begins with its "id".
+func (m *Mail) AddTo(out *svcmsg.Msg) {
+	wire.Add(out, mailFields{m.ID, m.Mailbox, m.File, m.Title, m.Owner, m.Creator, m.Recipient,
+		m.Published, m.Updated, m.DeletedAt, m.DeletedBy, m.ListDate(), m.Filemode(), m.Money, m.FileSize})
+}
+
+// MailOf is the mail that AddTo added; the fields not sent are zero, Deleted
+// is DeletedAt != 0, and Size and FileSize are both the bytes of the file.
+func MailOf(in svcmsg.Msg) (*Mail, error) {
+	var f mailFields
+	if err := wire.Get(in, &f); err != nil {
 		return nil, err
 	}
-	m := &Mail{}
-	o := 0
-	u := func() uint64 { v := binary.LittleEndian.Uint64(b[o:]); o += 8; return v }
-	m.ID, m.FileSize = u(), u()
-	m.Size = m.FileSize
-	m.Published, m.Updated, m.DeletedAt = int64(u()), int64(u()), int64(u())
-	m.Money = binary.LittleEndian.Uint32(b[o:])
-	m.SetFilemode(binary.LittleEndian.Uint16(b[o+4:]))
-	o += 6
-	var date string // ListDate, of Published
-	for _, p := range []*string{&m.File, &date, &m.Owner, &m.Title, &m.Creator, &m.Recipient, &m.DeletedBy} {
-		t := make([]byte, binary.LittleEndian.Uint16(b[o:]))
-		o += 2
-		if _, err := io.ReadFull(r, t); err != nil {
-			return nil, err
-		}
-		*p = string(t)
-	}
-	m.Deleted = m.DeletedAt != 0
+	m := &Mail{ID: f.ID, Mailbox: f.Mailbox, File: f.File, Title: f.Name, Owner: f.Owner, Creator: f.Creator,
+		Recipient: f.Recipient, Published: f.PublishedAt, Updated: f.UpdatedAt, DeletedAt: f.DeletedAt,
+		DeletedBy: f.DeletedBy, Deleted: f.DeletedAt != 0, Money: f.Money, Size: f.Bytes, FileSize: f.Bytes}
+	m.SetFilemode(f.Modes)
 	return m, nil
+}
+
+// SearchMailsRequest is the fields of BBS_SEARCH_PRIVATE_MESSAGES, named
+// like nest's SEARCH_POSTS (Lemmy's Search fields, with bbs_ for PTT).
+type SearchMailsRequest struct {
+	Q         string `json:"q,omitempty"`
+	Mailbox   string `json:"bbs_mailbox,omitempty"`
+	Creator   string `json:"creator_name,omitempty"`
+	TitleOnly bool   `json:"title_only,omitempty"`
+	Sort      string `json:"sort,omitempty"` // New (default), Old
+	Page      int    `json:"page,omitempty"` // from 1
+	Limit     int    `json:"limit,omitempty"`
+	Since     int64  `json:"bbs_since,omitempty"`
+	Until     int64  `json:"bbs_until,omitempty"`
+	ShowTrash bool   `json:"bbs_show_trash,omitempty"`
+	Regexp    string `json:"bbs_regexp,omitempty"`
+	DeleteBy  string `json:"bbs_delete_by,omitempty"` // non-empty: move matches to trash
 }

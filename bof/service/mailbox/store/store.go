@@ -176,7 +176,7 @@ type Options struct {
 	// Cache is the file cache; nil for none (tools reading a backup).
 	Cache Cache
 	// NoMailFiles keeps only .DIR in the cache: the mail files are not
-	// written, readers get them by GET_PRIVATE_MESSAGE_CACHED.
+	// written, readers get them by BBS_GET_CACHED_PRIVATE_MESSAGE.
 	NoMailFiles bool
 	// ImportOnUse imports a mailbox never imported on its first command,
 	// from its files (while moving a running site to mailbox.svc; see

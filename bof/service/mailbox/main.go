@@ -19,6 +19,7 @@ import (
 
 	"bof/lib/bbs"
 	"bof/lib/filecache"
+	"bof/lib/svcrpc"
 	"bof/service/mailbox/config"
 	"bof/service/mailbox/daemon"
 	"bof/service/mailbox/store"
@@ -121,7 +122,7 @@ func main() {
 	daemonize := flag.Bool("d", true, "Daemonize mode (fork and exit 0 after setup ok)")
 	verbose := flag.Bool("v", false, "Verbose")
 	fileCacheDir := flag.String("file-cache-dir", filepath.Join(bbsHome, "cache", "mail"),
-		"Files of GET_PRIVATE_MESSAGE_CACHED")
+		"Files of BBS_GET_CACHED_PRIVATE_MESSAGE")
 	fileCacheSize := flag.String("file-cache-size", "1G", "Bytes of the file cache (K, M, G; 0: none)")
 	importOnUse := flag.Bool("import-on-use", false,
 		"Import a mailbox never imported from its files on its first use (moving a running site)")
@@ -149,7 +150,7 @@ func main() {
 		*daemonize = false
 	}
 	if *daemonize {
-		if daemon.IsSocketOccupied(*socket) {
+		if svcrpc.IsSocketOccupied(*socket) {
 			fmt.Fprintf(os.Stderr, "[mailbox.svc] Error: another instance is running\n")
 			os.Exit(1)
 		}
