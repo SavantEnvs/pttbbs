@@ -277,7 +277,7 @@ test_create_post(void)
     reply("CREATE_POST", "OK 1");
     EXPECT_OK(bof_create_post(&alice, &req, NULL));
     EXPECT(received("CREATE_POST " BOARD " M.100.A.AAA alice 9223372036854775850 "));
-    EXPECT(received_ending("CREATE_POST " BOARD " M.100.A.AAA ", " -"));
+    EXPECT(received_ending("CREATE_POST " BOARD " M.100.A.AAA ", " - bbs"));
     EXPECT_INT(read_dir(recs, 4), 1);
     EXPECT_STR(recs[0].filename, "M.100.A.AAA");
 
@@ -306,7 +306,7 @@ test_create_post(void)
     EXPECT_OK(bof_create_post(&alice, &req, NULL));
     // STR_POST_MARK URL_DISPLAYNAME ": u\n" in UTF-8
     EXPECT(received_ending("CREATE_POST " BOARD " M.103.A.EEE ",
-                           " e280bb20e69687e7aba0e7b6b2e59d803a20750a"));
+                           " e280bb20e69687e7aba0e7b6b2e59d803a20750a bbs"));
     req.bbs_url = NULL;
     unlink("draft.tmp");
 }
@@ -570,13 +570,16 @@ test_list_post_likes(void)
     EXPECT_STR(likes[0].creator, "carol");
     EXPECT_INT(likes[0].score, 0);
 
-    // Where they came from is for admins only. (Without a board cache, the
-    // board cannot be found for a person: only the files backend is tried
-    // here for that.)
+    // Where they came from is for admins only.
     person.bbs_person = &user;
     req.page = 1;
-    EXPECT_INT(bof_list_post_likes(&person, &req, &res),
-               BOF_ERR_COULDNT_FIND_COMMUNITY);
+    EXPECT_OK(bof_list_post_likes(&person, &req, &res));
+    EXPECT_INT(res.count, 2);
+    EXPECT_STR(likes[0].creator, "alice");
+    EXPECT_STR(likes[0].bbs_from, "");
+    user.bbs_perms = PERM_SYSOP;
+    EXPECT_OK(bof_list_post_likes(&person, &req, &res));
+    EXPECT_STR(likes[0].bbs_from, "10.0.0.1");
 
     // Votes kept with comments only: not in the files.
     bof_community_set(&bof_community_files, NULL);
@@ -1136,13 +1139,6 @@ test_cache_failure_pages_and_addresses(void)
     bof_post_response_t res = { .bbs_header = &got };
     bof_comment_t cs[4];
 
-    // The board in the board cache, as the BBS keeps it.
-    SHM = calloc(1, sizeof(SHM_t));
-    bcache = SHM->bcache;
-    strlcpy(bcache[0].brdname, BOARD, sizeof(bcache[0].brdname));
-    SHM->Bnumber = 1;
-    SHM->bsorted[0][0] = 0;
-
     // nest.svc has the post, the list of the cache cannot take it: the
     // record is still given, as nest.svc has it.
     mkdir(BDIR "/broken.DIR", 0755);
@@ -1193,9 +1189,7 @@ test_cache_failure_pages_and_addresses(void)
     EXPECT_OK(bof_get_comments(&get, &gres));
     EXPECT(strstr(cs[0].bbs_tail, "1.2.3.4") != NULL);
 
-    free(SHM);
-    SHM = NULL;
-    bcache = NULL;
+    bcache[0].brdattr = 0;
 }
 
 /* ------------------------------------------------------------------------
@@ -2091,7 +2085,8 @@ test_communities(void)
     bof_create_community_t cr = { .bbs_header = &bh };
     bof_create_community_response_t crres;
     strlcpy(bh.brdname, BOARD, sizeof(bh.brdname));
-    // A board cache, as the BBS keeps it in shared memory.
+    // Into an empty board cache.
+    SHM_t *shm = SHM;
     SHM = calloc(1, sizeof(SHM_t));
     bcache = SHM->bcache;
     forget();
@@ -2106,7 +2101,8 @@ test_communities(void)
     EXPECT(received("EDIT_COMMUNITY 1"));
     EXPECT_STR(getbcache(1)->desc, "edited");
     free(SHM);
-    SHM = NULL;
+    SHM = shm;
+    bcache = SHM->bcache;
 
     mkdir("boards/O", 0755);
     mkdir("boards/O/Old", 0755);
@@ -2180,6 +2176,11 @@ main(void)
     mkdir(BDIR, 0755);
     mkdir("log", 0755);
     add_test_account(2, "spammer", 1600000000, 99);
+    // The board cache, as the BBS keeps it in shared memory.
+    SHM = calloc(1, sizeof(SHM_t));
+    bcache = SHM->bcache;
+    strlcpy(bcache[0].brdname, BOARD, sizeof(bcache[0].brdname));
+    SHM->Bnumber = 1;
     start_server();
     bof_nest_set_socket(SOCK);
     bof_community_reset();
@@ -2219,6 +2220,7 @@ main(void)
     RUN(test_system_owner_names);
 
     bof_community_reset();
+    free(SHM);
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
     if (system(cmd) != 0)
         fprintf(stderr, "could not remove %s\n", dir);

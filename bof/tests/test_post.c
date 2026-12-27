@@ -98,6 +98,7 @@ setup(void)
     make_post("M.1700000001.A.001", "alice", "first", 0);
     make_post("M.1700000002.A.002", "bob", "second", 0);
     make_post("M.1700000003.A.003", "carol", "third", 0);
+    make_post("M.1700000004.A.004", "dave", "fourth", 0);
 }
 
 static bof_post_ref_t
@@ -183,13 +184,13 @@ test_remove_post(void)
     EXPECT_INT(read_dir(recs, 8), 3);
     EXPECT_STR(recs[1].title, "custom");
 
-    // An anonymous post says it was removed, not deleted.
-    bof_remove_post_t anon = {
+    // Without a reason: only that it was removed, and whose it was.
+    bof_remove_post_t plain = {
         .post = ref(recs, 3), .removed = 1, .bbs_keep_record = 1,
     };
-    EXPECT_OK(bof_remove_post(&mod, &anon, &res));
+    EXPECT_OK(bof_remove_post(&mod, &plain, &res));
     EXPECT_INT(read_dir(recs, 8), 3);
-    EXPECT_STR(recs[2].title, STR_SAFEREMOVE_TITLE);
+    EXPECT_STR(recs[2].title, STR_SAFEREMOVE_TITLE " <dave>");
 }
 
 static void
