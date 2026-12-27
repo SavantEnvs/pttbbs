@@ -57,20 +57,17 @@ int
 shim_set_npolls(const char *board, int npolls)
 {
     bof_community_t c;
-    boardheader_t bh;
     int err;
 
     if ((err = bof_get_community(board, &c)) != BOF_OK)
         return err;
-    // Not a copy of getbcache(): it is in the encoding of the files.
-    if (get_boardheader(&bh, c.bbs_board_id) <= 0)
-        return BOF_ERR_COULDNT_FIND_COMMUNITY;
     npolls = MIN(MAX(npolls, 0), UINT8_MAX);
-    if (bh.npolls == npolls)
+    if (c.bbs_polls == npolls)
         return BOF_OK;
-    bh.npolls = npolls;
+    c.bbs_polls = npolls;
     bof_edit_community_t req = { .bbs_board_id = c.bbs_board_id,
-                                 .bbs_header = &bh };
+                                 .community = &c,
+                                 .set = BOF_COMMUNITY_POLLS };
     return bof_edit_community(NULL, &req);
 }
 

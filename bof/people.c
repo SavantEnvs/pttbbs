@@ -14,76 +14,25 @@
 #include "bof_int.h"
 #include "bof_storage.h"
 
-// The board cache (shared memory), defined by the programs of the BBS
-// (mbbsd/var.c) and attached by them; bof does not take the rest of var.h.
-extern SHM_t *SHM;
-
-// Boards the system keeps read only, whatever their attributes.
-static int
-read_only_board(const char *name)
-{
-    return strcasecmp(name, BN_SECURITY) == 0 ||
-           strcasecmp(name, BN_ALLPOST) == 0;
-}
-
-static uint32_t moderator_key(const user_t *u);
-
-// What the rules of reading (bof_bbs_can_read()) look at, into out
-// (zeroed by the caller): no names, which the lists of boards do not
-// need for it.
-static void
-fill_community_access(int bid, const boardheader_t *bh,
-                      bof_community_t *out)
-{
-    out->nsfw = (bh->brdattr & BRD_OVER18) != 0;
-    out->hidden = (bh->brdattr & BRD_HIDE) != 0;
-    out->bbs_board_id = bid;
-    out->bbs_attr = bh->brdattr;
-    out->bbs_level = bh->level;
-    _Static_assert(MAX_BMs <= BOF_MODERATORS_MAX, "BOF_MODERATORS_MAX");
-    // One whose account is gone still counts, as 0 (nobody).
-    for (int i = 0; i < MAX_BMs; i++)
-        if (bh->moderators[i].unum)
-            out->moderators[out->nmoderators++] =
-                moderator_key(&bh->moderators[i]);
-}
-
-static void
-fill_community(int bid, const boardheader_t *bh, bof_community_t *out)
-{
-    memset(out, 0, sizeof(*out));
-    strlcpy(out->name, bh->brdname, sizeof(out->name));
-    strlcpy(out->title, bh->desc, sizeof(out->title));
-    fill_community_access(bid, bh, out);
-    out->bbs_read_only = read_only_board(bh->brdname);
-    out->bbs_post_limit_logins = bh->post_limit_logins;
-    out->bbs_post_limit_badpost = bh->post_limit_badpost;
-}
-
 bof_error_t
 bof_get_community(const char *name, bof_community_t *out)
 {
-    const boardheader_t *bh;
-    int bid;
-
     if (!name || !*name || !out)
         return BOF_ERR_INVALID_BODY_FIELD;
-    if (!SHM || !bcache || !(bid = getbnum(name)) ||
-        !(bh = getbcache(bid))->brdname[0])
+    if (!bof_host_get_community(bof_host_find_community(name), out, 0))
         return BOF_ERR_COULDNT_FIND_COMMUNITY;
-    fill_community(bid, bh, out);
     bof_bbs_community_id(out->name, &out->id);
     return BOF_OK;
 }
 
-// Whether account p is among the moderators of bh, as
+// Whether account p is among the moderators of c, as
 // bof_bbs_is_moderator() (which checks the account first).
 static int
-moderates(const bof_person_t *p, const boardheader_t *bh)
+moderates(const bof_person_t *p, const bof_community_t *c)
 {
     uint32_t me = bof_person_key(p);
-    for (int i = 0; i < MAX_BMs; i++)
-        if (me && moderator_key(&bh->moderators[i]) == me)
+    for (int i = 0; i < c->nmoderators; i++)
+        if (me && c->moderators[i] == me)
             return 1;
     return 0;
 }
@@ -91,12 +40,12 @@ moderates(const bof_person_t *p, const boardheader_t *bh)
 int
 bof_bbs_is_moderator_at(const bof_person_t *p, int bbs_board_id)
 {
-    const boardheader_t *bh;
+    bof_community_t c;
 
-    if (!bof_moderator_account(p) || !SHM || !bcache || bbs_board_id <= 0 ||
-        bbs_board_id > MAX_BOARD || !(bh = getbcache(bbs_board_id))->brdname[0])
+    if (!bof_moderator_account(p) ||
+        !bof_host_get_community(bbs_board_id, &c, 1))
         return 0;
-    return moderates(p, bh);
+    return moderates(p, &c);
 }
 
 // Group trees are shallow; a walk up a chain of groups gives up after this
@@ -106,24 +55,23 @@ bof_bbs_is_moderator_at(const bof_person_t *p, int bbs_board_id)
 int
 bof_bbs_group_roles_at(const bof_person_t *p, int bbs_group_id)
 {
-    const boardheader_t *bh;
+    bof_community_t c;
     int gid = bbs_group_id, roles = 0;
 
-    if (!p || !SHM || !bcache || !p->bbs_local_user ||
+    if (!p || !p->bbs_local_user ||
         (p->bbs_perms & PERM_NOCITIZEN) || !(p->bbs_perms & PERM_BASIC) ||
         !(p->bbs_perms & PERM_ACCEPTED))
         return 0;
-    for (int depth = 0; depth < BOF_GROUP_DEPTH_MAX && 1 < gid &&
-         gid <= MAX_BOARD; depth++) {
-        bh = getbcache(gid);
-        if (!GROUP_LISTS_BOARDS(bh))
+    for (int depth = 0; depth < BOF_GROUP_DEPTH_MAX && 1 < gid; depth++) {
+        if (!bof_host_get_community(gid, &c, 1) ||
+            !bof_bbs_lists_communities(&c))
             break;
-        if (moderates(p, bh))
-            roles |= bh->gid == 1 ? BOF_BBS_GROUP_OP | BOF_BBS_GROUP_LEAD :
-                                    BOF_BBS_GROUP_OP;
-        if (bh->gid == gid)
+        if (moderates(p, &c))
+            roles |= c.bbs_group_id == 1 ?
+                BOF_BBS_GROUP_OP | BOF_BBS_GROUP_LEAD : BOF_BBS_GROUP_OP;
+        if (c.bbs_group_id == gid)
             break;
-        gid = bh->gid;
+        gid = c.bbs_group_id;
     }
     return roles;
 }
@@ -131,51 +79,38 @@ bof_bbs_group_roles_at(const bof_person_t *p, int bbs_group_id)
 int
 bof_bbs_group_roles(const bof_person_t *p, const bof_community_t *c)
 {
-    int gid;
+    bof_community_t now;
 
-    if (!p || !c || !SHM || !bcache || c->bbs_board_id <= 0 ||
-        c->bbs_board_id > MAX_BOARD)
+    // Its group now: c may be from before it moved, or made by the caller.
+    if (!p || !c || !bof_host_get_community(c->bbs_board_id, &now, 1))
         return 0;
-    gid = getbcache(c->bbs_board_id)->gid;
-    if (gid == c->bbs_board_id)       // a few old groups are in themselves
+    if (now.bbs_group_id == c->bbs_board_id)    // a few old groups are in themselves
         return 0;
-    return bof_bbs_group_roles_at(p, gid);
+    return bof_bbs_group_roles_at(p, now.bbs_group_id);
 }
 
 bof_error_t
 bof_bbs_get_community_at(int bbs_board_id, bof_community_t *out)
 {
-    const boardheader_t *bh;
-
     if (!out)
         return BOF_ERR_INVALID_BODY_FIELD;
-    if (!SHM || !bcache || bbs_board_id <= 0 || bbs_board_id > MAX_BOARD ||
-        !(bh = getbcache(bbs_board_id))->brdname[0])
-        return BOF_ERR_COULDNT_FIND_COMMUNITY;
-    fill_community(bbs_board_id, bh, out);
-    return BOF_OK;
+    return bof_host_get_community(bbs_board_id, out, 0) ? BOF_OK :
+        BOF_ERR_COULDNT_FIND_COMMUNITY;
 }
 
 bof_error_t
 bof_bbs_can_read_at(const bof_person_t *person, int bbs_board_id,
                     bof_bbs_rule_t *rule)
 {
-    const boardheader_t *bh;
     bof_community_t c;
 
-    if (!SHM || !bcache || bbs_board_id <= 0 || bbs_board_id > MAX_BOARD ||
-        !(bh = getbcache(bbs_board_id))->brdname[0]) {
+    // Not zeroed (lists call it for every board): the rules of reading look
+    // at nothing else.
+    if (!bof_host_get_community(bbs_board_id, &c, 1)) {
         if (rule)
             *rule = BOF_BBS_RULE_NO_COMMUNITY;
         return BOF_ERR_COULDNT_FIND_COMMUNITY;
     }
-    // Not zeroed whole (lists call it for every board): the names are
-    // left empty, the rest is set.
-    c.id = 0;
-    c.name[0] = c.title[0] = '\0';
-    c.bbs_read_only = c.bbs_post_limit_logins = c.bbs_post_limit_badpost = 0;
-    c.nmoderators = 0;
-    fill_community_access(bbs_board_id, bh, &c);
     return bof_bbs_can_read(person, &c, rule);
 }
 
@@ -189,25 +124,24 @@ bof_list_communities(const bof_list_communities_t *req,
         req->page < 0)
         return BOF_ERR_INVALID_BODY_FIELD;
     out->count = 0;
-    if (!SHM || !bcache)
-        return BOF_OK;
     skip = req->page > 1 ? (req->page - 1) * req->limit : 0;
-    n = SHM->Bnumber;
+    n = bof_host_communities();
     for (int bid = 1; bid <= n && out->count < req->limit; bid++) {
-        const boardheader_t *bh = getbcache(bid);
+        bof_community_t *c = &out->communities[out->count];
         // Not group headers nor empty places; public ones unless asked.
-        if (!bh->brdname[0] || (bh->brdattr & BRD_GROUPBOARD))
+        if (!bof_host_get_community(bid, c, 1) ||
+            (c->bbs_attr & BRD_GROUPBOARD))
             continue;
-        if (!req->bbs_all && ((bh->brdattr & BRD_HIDE) ||
-                              (bh->level && !(bh->brdattr & BRD_POSTMASK))))
+        if (!req->bbs_all && ((c->bbs_attr & BRD_HIDE) ||
+                              (c->bbs_level && !(c->bbs_attr & BRD_POSTMASK))))
             continue;
         if (skip > 0) {
             skip--;
             continue;
         }
-        fill_community(bid, bh, &out->communities[out->count]);
-        bof_bbs_community_id(bh->brdname,
-                             &out->communities[out->count].id);
+        if (!bof_host_get_community(bid, c, 0))
+            continue;
+        bof_bbs_community_id(c->name, &c->id);
         out->count++;
     }
     return BOF_OK;
@@ -240,13 +174,6 @@ static const bof_accounts_ops_t passwd_accounts = {
     passwd_search, passwd_query,
 };
 static const bof_accounts_ops_t *accounts = &passwd_accounts;
-
-// The person ID of a moderator entry.
-static uint32_t
-moderator_key(const user_t *u)
-{
-    return user_person(u);
-}
 
 void
 bof_accounts_set(const bof_accounts_ops_t *ops)

@@ -377,8 +377,7 @@ draw(const char *board_name, int bet, const char *bm_userid)
     boardheader_t nbh;
     if (get_boardheader(&nbh, bid) > 0 && nbh.lottery) {
         nbh.lottery = 0;
-        bof_edit_community_t ed = { .bbs_board_id = bid, .bbs_header = &nbh };
-        if (bof_edit_community(NULL, &ed) != BOF_OK)
+        if (bof_edit_board_header(NULL, bid, &nbh) != BOF_OK)
             fprintf(stderr, "Error: cannot clear the lottery mark of '%s'.\n", brdname);
     }
 
@@ -500,8 +499,7 @@ check(int fix)
         if (!fix)
             continue;
         bh.lottery = want;
-        bof_edit_community_t ed = { .bbs_board_id = bid, .bbs_header = &bh };
-        if (bof_edit_community(NULL, &ed) != BOF_OK) {
+        if (bof_edit_board_header(NULL, bid, &bh) != BOF_OK) {
             fprintf(stderr, "Error: cannot write the header of %s\n",
                     bh.brdname);
             failed++;
@@ -618,9 +616,7 @@ prune(int days, int all_open, int dry)
         pruned++;
         if (bh.lottery) {
             bh.lottery = 0;
-            bof_edit_community_t ed = {
-                .bbs_board_id = bid, .bbs_header = &bh };
-            if (bof_edit_community(NULL, &ed) != BOF_OK)
+            if (bof_edit_board_header(NULL, bid, &bh) != BOF_OK)
                 fprintf(stderr, "Error: cannot clear the lottery mark of %s\n",
                         bh.brdname);
         }

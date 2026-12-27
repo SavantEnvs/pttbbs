@@ -717,7 +717,9 @@ static const char *
 bcfg_get_petition_limits(const bconfig_ctx_t *cx, const BConfigItem *item GCC_UNUSED,
                      char *buf, size_t sz)
 {
-    return bof_bbs_petition_limits(cx->bp, buf, sz);
+    bof_community_t c;
+    return bof_bbs_petition_limits(bof_community_import_stored(
+        &c, cx->bp, currbid), buf, sz);
 }
 
 #define PERM_POSTLIMIT  (PERM_BOARDS | PERM_SYSGROUPOP)

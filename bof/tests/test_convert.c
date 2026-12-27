@@ -194,6 +194,126 @@ test_list(void)
     EXPECT(memcmp(&got, &fh, sizeof(fh)) == 0);
 }
 
+/* ------------------------------------------------------------------------
+ * Boards
+ * ------------------------------------------------------------------------ */
+
+// A header with every byte set, those bof does not know too.
+static boardheader_t
+full_board(void)
+{
+    boardheader_t bh;
+
+    memset(&bh, 0x5a, sizeof(bh));
+    strlcpy(bh.brdname, "FullBoard", sizeof(bh.brdname));
+    memset(bh.bclass, 0, sizeof(bh.bclass));
+    wide(bh.bclass, 2);
+    wide(bh.desc, BTLEN / 2);
+    wide(bh.moderator_notes, IDLEN / 2);
+    bh.brdattr = 0xfffffff0u;
+    bh.moderators[0] = (user_t){ .unum = (int)(PERSON_TAG | 7),
+                                 .firstlogin = 70 };
+    bh.moderators[1] = (user_t){ .unum = 5, .firstlogin = 50 };  // of old
+    bh.moderators[2] = (user_t){ .unum = (int)(PERSON_TAG | 8),
+                                 .firstlogin = 80 };
+    bh.moderators[3] = (user_t){ .unum = 0 };
+    for (int i = 0; i < MAX_BOTTOM_POSTS; i++)
+        bh.bottom[i] = 0xfffffffffffffff0ULL + i;
+    return bh;
+}
+
+static void
+test_community_round_trip(void)
+{
+    boardheader_t bh = full_board(), back = bh;
+    bof_community_t c;
+
+    bof_community_import_stored(&c, &bh, 3);
+    EXPECT_INT(c.bbs_board_id, 3);
+    EXPECT_STR(c.name, "FullBoard");
+    EXPECT_INT(strlen(c.title), BTLEN / 2 * (MB_IS_UTF8 ? 3 : 2));
+    EXPECT_INT(c.nmoderators, 3);
+    EXPECT_INT(c.moderators[0], 7);
+    EXPECT_INT(c.moderators[1], 0);
+    EXPECT_INT(c.moderators[2], 8);
+    EXPECT_INT(c.bbs_group_id, 0x5a5a5a5a);
+    // Written again as it is: not a byte changes.
+    EXPECT_INT(bof_community_export_stored(&back, &c, BOF_COMMUNITY_ALL, 0), 0);
+    EXPECT(memcmp(&back, &bh, sizeof(bh)) == 0);
+    // Into a new one: all that bof knows.
+    memset(&back, 0, sizeof(back));
+    EXPECT_INT(bof_community_export_stored(&back, &c, BOF_COMMUNITY_ALL, 0), 0);
+    EXPECT_STR(back.desc, bh.desc);
+    EXPECT_STR(back.bclass, bh.bclass);
+    EXPECT_STR(back.moderator_notes, bh.moderator_notes);
+    EXPECT(memcmp(back.bottom, bh.bottom, sizeof(bh.bottom)) == 0);
+    EXPECT_INT(back.npolls, bh.npolls);
+    EXPECT_INT(back.moderators[1].unum, (int)(PERSON_TAG | 8));
+}
+
+// Only what is asked changes, bit by bit of the attributes.
+static void
+test_community_changes(void)
+{
+    boardheader_t bh = full_board(), want = bh;
+    bof_community_t c = { .name = "not asked", .bbs_attr = 0xff,
+                          .bbs_polls = 300, .moderators = { 8, 9 },
+                          .nmoderators = 2 };
+
+    EXPECT_INT(bof_community_export_stored(&bh, &c, BOF_COMMUNITY_ATTR, 0x0f),
+               0);
+    want.brdattr = 0xffffffffu;
+    EXPECT(memcmp(&bh, &want, sizeof(bh)) == 0);
+    EXPECT_INT(bof_community_export_stored(&bh, &c, BOF_COMMUNITY_POLLS, 0),
+               BOF_COMMUNITY_POLLS);
+    want.npolls = 255;
+    EXPECT(memcmp(&bh, &want, sizeof(bh)) == 0);
+    // Who stays keeps the whole entry.
+    EXPECT_INT(bof_community_export_stored(&bh, &c, BOF_COMMUNITY_MODERATORS,
+                                           0), 0);
+    EXPECT_INT(bh.moderators[0].unum, (int)(PERSON_TAG | 8));
+    EXPECT_INT(bh.moderators[0].firstlogin, 80);
+    EXPECT_INT(bh.moderators[1].unum, (int)(PERSON_TAG | 9));
+    EXPECT_INT(bh.moderators[2].unum, 0);
+    // Emptied: nothing of it is left for the next board.
+    c.name[0] = '\0';
+    bof_community_export_stored(&bh, &c, BOF_COMMUNITY_NAME, 0);
+    memset(&want, 0, sizeof(want));
+    EXPECT(memcmp(&bh, &want, sizeof(bh)) == 0);
+}
+
+// Through the API, into the disk and the board cache.
+static void
+test_edit_board_header(void)
+{
+    boardheader_t disk = full_board(), bh, got;
+
+    disk.gid = 1;
+    disk.bnote = 0;
+    append_record(FN_BOARD, &disk, sizeof(disk));
+    SHM = calloc(1, sizeof(SHM_t));
+    bcache = SHM->bcache;
+    SHM->Bnumber = 1;
+    bcache[0] = disk;
+
+    // As mbbsd does: the header in the cache changed, or a copy of it.
+    bcache[0].bnote = 1;
+    EXPECT_INT(get_boardheader(&bh, 1), 1);
+    EXPECT_OK(bof_edit_board_header(NULL, 1,
+                                    NEED_STORAGE_CONV ? &bh : &bcache[0]));
+    EXPECT_INT(get_boardheader(&bh, 1), 1);
+    bh.level = 4;
+    EXPECT_OK(bof_edit_board_header(NULL, 1, &bh));
+    EXPECT_INT(get_record(FN_BOARD, &got, sizeof(got), 1), 1);
+    disk.bnote = 1;
+    disk.level = 4;
+    EXPECT(memcmp(&got, &disk, sizeof(got)) == 0);
+    EXPECT(memcmp(&bcache[0], &disk, sizeof(got)) == 0);
+    free(SHM);
+    SHM = NULL;
+    bcache = NULL;
+}
+
 int bof_test_failures;
 
 int
@@ -209,6 +329,9 @@ main(void)
     RUN(test_post_keeps_unknown);
     RUN(test_post_cut);
     RUN(test_list);
+    RUN(test_community_round_trip);
+    RUN(test_community_changes);
+    RUN(test_edit_board_header);
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
     if (system(cmd) != 0)
         fprintf(stderr, "could not remove %s\n", dir);

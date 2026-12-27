@@ -141,15 +141,14 @@ shim_board(const char *user, const char *board, shim_board_t *out)
     memset(out, 0, sizeof(*out));
     if ((err = shim_enter(&x, user, "", board)) != BOF_OK)
         return err;
-    const boardheader_t *bh = getbcache(x.board.bbs_board_id);
     out->id = x.board.bbs_board_id;
     strlcpy(out->name, x.board.name, sizeof(out->name));
     out->can_moderate = bof_bbs_may_moderate(&x.person, &x.board);
     out->petition = !!(x.board.bbs_attr & BRD_PETITION);
     // As the header keeps them: by tens, and from 255 down (0: any).
-    out->petition_min_logins = (int)bh->petition_limit_logins * 10;
-    out->petition_max_badpost = bh->petition_limit_badpost ?
-        255 - (int)bh->petition_limit_badpost : -1;
+    out->petition_min_logins = x.board.bbs_petition_limit_logins * 10;
+    out->petition_max_badpost = x.board.bbs_petition_limit_badpost ?
+        255 - x.board.bbs_petition_limit_badpost : -1;
     return BOF_OK;
 }
 

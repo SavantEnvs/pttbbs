@@ -1,13 +1,12 @@
 /*
- * convert.c - the records of the BBS from and to those of bof (Birds Of
- * Feather), and the lists of posts (.DIR) as bof reads them.
+ * convert.c - the records of the BBS from and to the structs of bof (Birds
+ * Of Feather).
  *
  * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
  * SPDX-License-Identifier: MIT
  */
 
 #include "files_int.h"
-#include "bof_convert.h"
 
 // Room for any text field of a record in every encoding.
 #define TEXT_SIZE 256
@@ -157,52 +156,247 @@ bof_post_export_stored(fileheader_t *fh, const bof_post_t *p)
 }
 
 /* ------------------------------------------------------------------------
- * The lists of posts (.DIR), for bof (bof_host.h)
+ * Boards
  * ------------------------------------------------------------------------ */
 
-int
-bof_host_count_posts(const char *list)
+_Static_assert(BOF_COMMUNITY_NAME_MAX >= BRDNAME_SIZE, "names are cut");
+_Static_assert(sizeof(((bof_community_t *)0)->title) > BTLEN * 3 / 2,
+               "titles are cut");
+_Static_assert(sizeof(((bof_community_t *)0)->bbs_moderator_notes) >
+               IDLEN * 3 / 2, "notes are cut");
+_Static_assert(MAX_BMs <= BOF_MODERATORS_MAX, "BOF_MODERATORS_MAX");
+_Static_assert(MAX_BOTTOM_POSTS == BOF_BBS_PINNED_MAX, "BOF_BBS_PINNED_MAX");
+
+// Boards the system keeps read only, whatever their attributes.
+static int
+read_only_board(const char *name)
 {
-    int n = get_num_records(list, sizeof(fileheader_t));
-    return n > 0 ? n : 0;
+    return strcasecmp(name, BN_SECURITY) == 0 ||
+           strcasecmp(name, BN_ALLPOST) == 0;
 }
 
-int
-bof_host_read_posts(const char *list, bof_post_t *out, int index, int number,
-                    int *fd)
+void
+bof_community_import_access(bof_community_t *c, const boardheader_t *bh,
+                            int bid)
 {
-    fileheader_t buf[64];
-    int own = -1, n = 0;
+    c->nsfw = (bh->brdattr & BRD_OVER18) != 0;
+    c->hidden = (bh->brdattr & BRD_HIDE) != 0;
+    c->bbs_board_id = bid;
+    c->bbs_attr = bh->brdattr;
+    c->bbs_level = bh->level;
+    c->bbs_group_id = bh->gid;
+    c->nmoderators = 0;
+    // One whose account is gone still counts, as 0 (nobody).
+    for (int i = 0; i < MAX_BMs; i++)
+        if (bh->moderators[i].unum)
+            c->moderators[c->nmoderators++] = user_person(&bh->moderators[i]);
+}
 
-    if (!fd)
-        fd = &own;
-    while (n < number) {
-        int want = number - n < (int)ARRAY_SIZE(buf) ? number - n :
-            (int)ARRAY_SIZE(buf);
-        int got = get_records_keep(list, buf, sizeof(buf[0]), index + n, want,
-                                   fd);
-        if (got < 0 && n == 0)
-            n = -1;
-        if (got <= 0)
-            break;
-        for (int i = 0; i < got; i++)
-            bof_post_import_stored(&out[n++], &buf[i]);
-        if (got < want)
-            break;
+static bof_community_t *
+import_community(bof_community_t *c, const boardheader_t *bh, int bid,
+                 int stored)
+{
+    size_t nclass = sizeof(bh->bclass);
+
+    memset(c, 0, sizeof(*c));
+    bof_community_import_access(c, bh, bid);
+    import_text(c->name, sizeof(c->name), bh->brdname, sizeof(bh->brdname), 0);
+    import_text(c->title, sizeof(c->title), bh->desc, sizeof(bh->desc),
+                stored);
+    // Old ones are followed by a space in place of the NUL.
+    if (NEED_STORAGE_CONV && stored && bh->bclass[BCLEN] == ' ')
+        nclass = BCLEN;
+    import_text(c->bbs_class, sizeof(c->bbs_class), bh->bclass, nclass,
+                stored);
+    import_text(c->bbs_moderator_notes, sizeof(c->bbs_moderator_notes),
+                bh->moderator_notes, sizeof(bh->moderator_notes), stored);
+    c->bbs_read_only = read_only_board(c->name);
+    c->bbs_post_limit_logins = bh->post_limit_logins;
+    c->bbs_post_limit_badpost = bh->post_limit_badpost;
+    c->bbs_petition_limit_logins = bh->petition_limit_logins;
+    c->bbs_petition_limit_badpost = bh->petition_limit_badpost;
+    c->bbs_show_notes = bh->bnote;
+    c->bbs_lottery = bh->lottery;
+    c->bbs_polls = bh->npolls;
+    c->bbs_comment_pause = bh->fastcomment_pause;
+    for (int i = 0; i < MAX_BOTTOM_POSTS; i++)
+        c->bbs_pinned[i] = bh->bottom[i];
+    return c;
+}
+
+bof_community_t *
+bof_community_import(bof_community_t *c, const boardheader_t *bh, int bid)
+{
+    return import_community(c, bh, bid, 0);
+}
+
+bof_community_t *
+bof_community_import_stored(bof_community_t *c, const boardheader_t *bh,
+                            int bid)
+{
+    return import_community(c, bh, bid, 1);
+}
+
+// Those of c, each as its entry was if it had one: an entry has more than
+// the person ID, and that of an account that is gone (0) only itself.
+static void
+export_moderators(boardheader_t *bh, const bof_community_t *c)
+{
+    user_t was[MAX_BMs];
+    int n = 0;
+
+    memcpy(was, bh->moderators, sizeof(was));
+    memset(bh->moderators, 0, sizeof(bh->moderators));
+    for (int i = 0; i < c->nmoderators && n < MAX_BMs; i++) {
+        int k = 0;
+        while (k < MAX_BMs &&
+               (!was[k].unum || user_person(&was[k]) != c->moderators[i]))
+            k++;
+        if (k < MAX_BMs) {
+            bh->moderators[n++] = was[k];
+            was[k].unum = 0;
+        } else if (c->moderators[i]) {
+            user_set_person(&bh->moderators[n++], c->moderators[i]);
+        }
     }
-    if (own >= 0)
-        close(own);
-    return n;
 }
 
-int
-bof_host_find_post(const char *list, const char *file, bof_post_t *out)
+unsigned
+bof_community_export_stored(boardheader_t *bh, const bof_community_t *c,
+                            uint32_t set, uint32_t attr_mask)
 {
-    fileheader_t fh;
-    int i = search_dir_by_filename(list, file, &fh);
+    unsigned cut = 0, big = 0;
 
-    // As stored, for the whole title.
-    if (i > 0 && out && bof_host_read_posts(list, out, i, 1, NULL) != 1)
-        bof_post_import(out, &fh);
-    return i;
+    // The slot of a board deleted is as a new one.
+    if ((set & BOF_COMMUNITY_NAME) && !c->name[0])
+        memset(bh, 0, sizeof(*bh));
+    if ((set & BOF_COMMUNITY_NAME) &&
+        export_text(bh->brdname, sizeof(bh->brdname), c->name, 0))
+        cut |= BOF_COMMUNITY_NAME;
+    if ((set & BOF_COMMUNITY_TITLE) &&
+        export_text(bh->desc, sizeof(bh->desc), c->title, 1))
+        cut |= BOF_COMMUNITY_TITLE;
+    if ((set & BOF_COMMUNITY_CLASS) &&
+        export_text(bh->bclass, sizeof(bh->bclass), c->bbs_class, 1))
+        cut |= BOF_COMMUNITY_CLASS;
+    if ((set & BOF_COMMUNITY_MODERATOR_NOTES) &&
+        export_text(bh->moderator_notes, sizeof(bh->moderator_notes),
+                    c->bbs_moderator_notes, 1))
+        cut |= BOF_COMMUNITY_MODERATOR_NOTES;
+    if (set & BOF_COMMUNITY_ATTR) {
+        uint32_t mask = attr_mask ? attr_mask : ~0u;
+        bh->brdattr = (bh->brdattr & ~mask) | (c->bbs_attr & mask);
+    }
+    if (set & BOF_COMMUNITY_LEVEL)
+        bh->level = c->bbs_level;
+    if (set & BOF_COMMUNITY_GROUP)
+        bh->gid = c->bbs_group_id;
+    if (set & BOF_COMMUNITY_MODERATORS)
+        export_moderators(bh, c);
+#define BYTE(field, value, flag) do {                                       \
+        bh->field = clamp((value), 0, UINT8_MAX, &big);                     \
+        if (big)                                                            \
+            cut |= (flag);                                                  \
+        big = 0;                                                            \
+    } while (0)
+    if (set & BOF_COMMUNITY_SHOW_NOTES)
+        BYTE(bnote, c->bbs_show_notes, BOF_COMMUNITY_SHOW_NOTES);
+    if (set & BOF_COMMUNITY_LOTTERY)
+        BYTE(lottery, c->bbs_lottery, BOF_COMMUNITY_LOTTERY);
+    if (set & BOF_COMMUNITY_POLLS)
+        BYTE(npolls, c->bbs_polls, BOF_COMMUNITY_POLLS);
+    if (set & BOF_COMMUNITY_COMMENT_PAUSE)
+        BYTE(fastcomment_pause, c->bbs_comment_pause,
+             BOF_COMMUNITY_COMMENT_PAUSE);
+    if (set & BOF_COMMUNITY_POST_LIMITS) {
+        BYTE(post_limit_logins, c->bbs_post_limit_logins,
+             BOF_COMMUNITY_POST_LIMITS);
+        BYTE(post_limit_badpost, c->bbs_post_limit_badpost,
+             BOF_COMMUNITY_POST_LIMITS);
+    }
+    if (set & BOF_COMMUNITY_PETITION_LIMITS) {
+        BYTE(petition_limit_logins, c->bbs_petition_limit_logins,
+             BOF_COMMUNITY_PETITION_LIMITS);
+        BYTE(petition_limit_badpost, c->bbs_petition_limit_badpost,
+             BOF_COMMUNITY_PETITION_LIMITS);
+    }
+#undef BYTE
+    if (set & BOF_COMMUNITY_PINNED)
+        for (int i = 0; i < MAX_BOTTOM_POSTS; i++)
+            bh->bottom[i] = c->bbs_pinned[i];
+    return cut;
+}
+
+static uint32_t
+changes(const bof_community_t *a, const bof_community_t *b)
+{
+    uint32_t set = 0;
+
+#define DIFF(cond, flag) set |= (cond) ? (flag) : 0
+    DIFF(strcmp(a->name, b->name), BOF_COMMUNITY_NAME);
+    DIFF(strcmp(a->title, b->title), BOF_COMMUNITY_TITLE);
+    DIFF(strcmp(a->bbs_class, b->bbs_class), BOF_COMMUNITY_CLASS);
+    DIFF(strcmp(a->bbs_moderator_notes, b->bbs_moderator_notes),
+         BOF_COMMUNITY_MODERATOR_NOTES);
+    DIFF(a->bbs_attr != b->bbs_attr, BOF_COMMUNITY_ATTR);
+    DIFF(a->bbs_level != b->bbs_level, BOF_COMMUNITY_LEVEL);
+    DIFF(a->bbs_group_id != b->bbs_group_id, BOF_COMMUNITY_GROUP);
+    DIFF(a->nmoderators != b->nmoderators ||
+         memcmp(a->moderators, b->moderators, sizeof(a->moderators)),
+         BOF_COMMUNITY_MODERATORS);
+    DIFF(a->bbs_show_notes != b->bbs_show_notes, BOF_COMMUNITY_SHOW_NOTES);
+    DIFF(a->bbs_lottery != b->bbs_lottery, BOF_COMMUNITY_LOTTERY);
+    DIFF(a->bbs_polls != b->bbs_polls, BOF_COMMUNITY_POLLS);
+    DIFF(a->bbs_comment_pause != b->bbs_comment_pause,
+         BOF_COMMUNITY_COMMENT_PAUSE);
+    DIFF(a->bbs_post_limit_logins != b->bbs_post_limit_logins ||
+         a->bbs_post_limit_badpost != b->bbs_post_limit_badpost,
+         BOF_COMMUNITY_POST_LIMITS);
+    DIFF(a->bbs_petition_limit_logins != b->bbs_petition_limit_logins ||
+         a->bbs_petition_limit_badpost != b->bbs_petition_limit_badpost,
+         BOF_COMMUNITY_PETITION_LIMITS);
+    DIFF(memcmp(a->bbs_pinned, b->bbs_pinned, sizeof(a->bbs_pinned)),
+         BOF_COMMUNITY_PINNED);
+#undef DIFF
+    return set;
+}
+
+bof_error_t
+bof_edit_board_header(const bof_actor_t *actor, int bid,
+                      const boardheader_t *bh)
+{
+    boardheader_t was;
+    bof_community_t old, c;
+    bof_edit_community_t req = { .bbs_board_id = bid, .community = &c };
+
+    bof_community_import(&c, bh, bid);
+    // From the disk too: bh may be the one in the board cache, changed there.
+    if (get_boardheader(&was, bid) > 0) {
+        bof_community_import(&old, &was, bid);
+        req.set = changes(&old, &c);
+        req.bbs_attr_mask = old.bbs_attr ^ c.bbs_attr;
+    }
+    if (bid < 1 || get_record(FN_BOARD, &was, sizeof(was), bid) != 1)
+        memset(&was, 0, sizeof(was));
+    boardheader_storage_to_mem(&was, 1);
+    bof_community_import(&old, &was, bid);
+    req.set |= changes(&old, &c);
+    req.bbs_attr_mask |= old.bbs_attr ^ c.bbs_attr;
+    return bof_edit_community(actor, &req);
+}
+
+bof_error_t
+bof_create_board_header(const bof_actor_t *actor, int bid,
+                        const boardheader_t *bh, int *new_bid)
+{
+    bof_community_t c;
+    bof_create_community_t req = {
+        .bbs_board_id = bid, .community = bof_community_import(&c, bh, bid),
+    };
+    bof_create_community_response_t res = { 0 };
+    bof_error_t err = bof_create_community(actor, &req, &res);
+
+    if (err == BOF_OK && new_bid)
+        *new_bid = res.bbs_board_id;
+    return err;
 }

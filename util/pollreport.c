@@ -197,8 +197,7 @@ update_npolls(int bid, const char *bname)
     if (get_boardheader(&bh, bid) <= 0 || bh.npolls == n)
         return;
     bh.npolls = n;
-    bof_edit_community_t ed = { .bbs_board_id = bid, .bbs_header = &bh };
-    if (bof_edit_community(NULL, &ed) != BOF_OK)
+    if (bof_edit_board_header(NULL, bid, &bh) != BOF_OK)
         fprintf(stderr, "pollreport: cannot set npolls of %s\n", bname);
 }
 

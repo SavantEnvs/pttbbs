@@ -30,14 +30,13 @@ shim_staff(const char *user, const char *board, shim_staff_t *out)
     memset(out, 0, sizeof(*out));
     if ((err = enter_admin(&x, user, "", board)) != BOF_OK)
         return err;
-    const boardheader_t *bh = getbcache(x.board.bbs_board_id);
-    strlcpy(out->board, bh->brdname, sizeof(out->board));
-    // From the cache: boardheader_t has no room for the whole in UTF-8.
-    storage_to_mb(bh->moderator_notes, out->notes, sizeof(out->notes));
-    for (int i = 0; i < MAX_BMs; i++) {
+    strlcpy(out->board, x.board.name, sizeof(out->board));
+    strlcpy(out->notes, x.board.bbs_moderator_notes, sizeof(out->notes));
+    for (int i = 0; i < x.board.nmoderators; i++) {
         char *name = out->moderators[out->nmoderators];
-        if (user_name(&bh->moderators[i], name, sizeof(out->moderators[0])) == 0 &&
-            name[0])
+        if (x.board.moderators[i] &&
+            person_userid(x.board.moderators[i], name,
+                          sizeof(out->moderators[0])) == 0 && name[0])
             out->nmoderators++;
     }
     return BOF_OK;
@@ -48,28 +47,31 @@ shim_set_staff(const char *user, const char *from, const char *board,
                const uint64_t *persons, int npersons, const char *notes)
 {
     shim_ctx_t x;
-    boardheader_t bh;
-    int err, bid;
+    bof_community_t c;
+    int err;
 
     if ((err = enter_admin(&x, user, from, board)) != BOF_OK)
         return err;
-    bid = x.board.bbs_board_id;
-    if (npersons > MAX_BMs || get_boardheader(&bh, bid) <= 0)
+    if (npersons > MAX_BMs)
         return BOF_ERR_INVALID_BODY_FIELD;
-    memset(bh.moderators, 0, sizeof(bh.moderators));
+    memset(&c, 0, sizeof(c));
     for (int i = 0; i < npersons; i++)
-        user_set_person(&bh.moderators[i], (uint32_t)persons[i]);
-    bof_edit_community_t req = { .bbs_board_id = bid, .bbs_header = &bh,
-                                 .bbs_moderator_notes = notes };
+        c.moderators[c.nmoderators++] = (uint32_t)persons[i];
+    strlcpy(c.bbs_moderator_notes, notes, sizeof(c.bbs_moderator_notes));
+    mbs_safe_trim(c.bbs_moderator_notes);
+    bof_edit_community_t req = {
+        .bbs_board_id = x.board.bbs_board_id, .community = &c,
+        .set = BOF_COMMUNITY_MODERATORS | BOF_COMMUNITY_MODERATOR_NOTES,
+    };
     return bof_edit_community(&x.actor, &req);
 }
 
 // The permission that moderators of the board need, by what kind it is.
 static uint32_t
-moderator_perm(const boardheader_t *bh, const char **name)
+moderator_perm(const bof_community_t *c, const char **name)
 {
-    uint32_t perm = !(bh->brdattr & BRD_GROUPBOARD) ? PERM_BM :
-        bh->gid == 1 ? PERM_GROUP_LEAD : PERM_GROUP_OP;
+    uint32_t perm = !(c->bbs_attr & BRD_GROUPBOARD) ? PERM_BM :
+        c->bbs_group_id == 1 ? PERM_GROUP_LEAD : PERM_GROUP_OP;
 
     *name = "管理";
     for (int i = 0; i < NUMPERMS; i++)
@@ -115,7 +117,7 @@ shim_grant_moderator(const char *user, const char *from, const char *board,
         return err;
     if ((uid = passwd_load_user(person, &u)) <= 0)
         return BOF_ERR_COULDNT_FIND_PERSON;
-    uint32_t perm = moderator_perm(getbcache(x.board.bbs_board_id), &name);
+    uint32_t perm = moderator_perm(&x.board, &name);
     if (u.userlevel & perm)
         return BOF_OK;
     // By the BBS: who runs a group may not set permissions otherwise.

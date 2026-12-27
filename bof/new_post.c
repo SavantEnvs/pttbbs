@@ -56,13 +56,13 @@ static void
 copy_to(const char *board, const char *owner, const bof_actor_t *actor,
         const bof_create_post_t *req, const bof_post_t *listed)
 {
-    int bid = getbnum(board);
+    int bid = bof_host_find_community(board);
     bof_post_t fh = *listed;
     char dir[PATHLEN], title[STRLEN * 3];
     bof_create_post_t copy = *req;
     bof_actor_t site = *actor;
 
-    if (bid <= 0 || bid > MAX_BOARD)
+    if (bid <= 0)
         return;
     // What multi has then is not money, e.g. the author of an anonymous post.
     if (listed->bbs_modes & INVALIDMONEY_MODES)
@@ -99,13 +99,14 @@ void
 bof_bbs_list_new_post(const bof_actor_t *actor, const bof_create_post_t *req,
                       const bof_post_t *listed)
 {
-    int bid = getbnum(req->community);
+    bof_community_t c;
     bof_person_t p;
 
-    if (bid <= 0 || bid > MAX_BOARD || bof_get_person(actor->name, &p) != BOF_OK)
+    if (!bof_host_get_community(bof_host_find_community(req->community), &c,
+                                1) ||
+        bof_get_person(actor->name, &p) != BOF_OK)
         return;
-    const boardheader_t *bp = getbcache(bid);
-    if (IS_OPENBRD(bp)) {
+    if (bof_bbs_is_open(&c)) {
         if (p.bbs_numlogindays < NEWIDPOST_LIMIT_DAYS)
             copy_to(BN_NEWIDPOST, NULL, actor, req, listed);
         copy_to(BN_ALLPOST, NULL, actor, req, listed);
@@ -113,7 +114,7 @@ bof_bbs_list_new_post(const bof_actor_t *actor, const bof_create_post_t *req,
 #if !IS_ENABLED(CONFIG_NEST)
     // Who wrote the posts there, for the admins (nest.svc already keeps
     // the real creator_id on each post).
-    if (bp->brdattr & BRD_ANONYMOUS)
+    if (c.bbs_attr & BRD_ANONYMOUS)
         copy_to(BN_UNANONYMOUS, p.name, actor, req, listed);
 #endif
 }

@@ -105,6 +105,23 @@ bof_bbs_muted_until(const bof_person_t *p, const bof_community_t *c)
     return 0;
 }
 
+int
+bof_bbs_lists_communities(const bof_community_t *c)
+{
+    return (c->bbs_attr & BRD_GROUPBOARD) && !(c->bbs_attr & BRD_TOP);
+}
+
+int
+bof_bbs_is_open(const bof_community_t *c)
+{
+    if (c->bbs_attr & (BRD_HIDE | BRD_TOP))
+        return 0;
+    // Or read by those of permissions that everybody gets.
+    return !c->bbs_level || (c->bbs_attr & BRD_POSTMASK) ||
+        !(c->bbs_level & ~(PERM_BASIC | PERM_CHAT | PERM_PAGE | PERM_POST |
+                           PERM_ACCEPTED));
+}
+
 bof_error_t
 bof_bbs_can_read(const bof_person_t *p, const bof_community_t *c,
                  bof_bbs_rule_t *rule)

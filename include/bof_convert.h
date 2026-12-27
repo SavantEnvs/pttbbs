@@ -41,6 +41,28 @@ unsigned bof_post_export_stored(fileheader_t *fh, const bof_post_t *p);
  * NULL if fh is. */
 #define BOF_POST(fh) bof_post_import(&(bof_post_t){ .bbs_modes = 0 }, (fh))
 
+/* A board header, that of slot bid. */
+bof_community_t *bof_community_import(bof_community_t *c,
+                                      const boardheader_t *bh, int bid);
+bof_community_t *bof_community_import_stored(bof_community_t *c,
+                                             const boardheader_t *bh, int bid);
+/* Only what the rules of reading look at (bof_host_get_community()). */
+void bof_community_import_access(bof_community_t *c, const boardheader_t *bh,
+                                 int bid);
+/* The fields in set (BOF_COMMUNITY_*, attr_mask as in bof_edit_community_t)
+ * into the header as stored. Returns those cut. */
+unsigned bof_community_export_stored(boardheader_t *bh,
+                                     const bof_community_t *c, uint32_t set,
+                                     uint32_t attr_mask);
+
+/* bof_edit_community() with what bh (in memory) says other than the board
+ * list on disk, for the slot bid; and bof_create_community() of bh, into slot
+ * bid, or a new one (0), given in *new_bid (may be NULL). */
+bof_error_t bof_edit_board_header(const bof_actor_t *actor, int bid,
+                                  const boardheader_t *bh);
+bof_error_t bof_create_board_header(const bof_actor_t *actor, int bid,
+                                    const boardheader_t *bh, int *new_bid);
+
 #ifdef __cplusplus
 }
 #endif

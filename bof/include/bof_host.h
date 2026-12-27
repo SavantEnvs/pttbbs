@@ -22,13 +22,9 @@
 #include "bof_struct.h"
 #include "bof_util.h"
 
-/* Memory that the BBS shares, attached before bof is used (gateway.c asks
- * for it: NULL if the BBS is not running); the boards in it. */
-SHM_t *attach_check_SHM(void);
-extern SHM_t *SHM;
-extern boardheader_t *bcache;
-#define getbcache(bid) (bcache + bid - 1)
-#define getbrt(bid) (&SHM->brt[(bid) - 1])
+/* Attaches the memory that the BBS shares, before bof is used (gateway.c):
+ * 0, or -1 if the BBS is not running. */
+int bof_host_attach(void);
 
 /* How titles of replies and crossposts start. */
 extern char * const str_reply;
@@ -58,22 +54,28 @@ void scratch_path(char *buf, size_t sz, const char *name);
 /* Where what is removed goes: name in dir, made if needed. */
 void purged_path(char *buf, size_t sz, const char *dir, const char *name);
 
-/* Boards, by bid (1-based). get_boardheader() reads one from the cache: 1,
- * 0 if there is none, or -1; modify_boardheader() writes it to the disk and
- * the cache: 0, or -1. Both have texts in the encoding of the program. */
-int get_boardheader(boardheader_t *bh, int bid);
-int modify_boardheader(const boardheader_t *bh, int bid);
-int num_boards(void);
-/* The bid of a name, or 0; by its Lemmy name (lowercase) too. */
-int getbnum(const char *bname);
-int getbnum_by_community_name(const char *bname);
-/* What the cache has of a board: posts, pinned posts (their positions;
- * save is told if the board has to be written), the time of its last post,
- * its permissions, and who may read it if it is hidden. */
+/* Communities (boards), by their places in the board cache (bbs_board_id,
+ * from 1): how many places it has (0 if it is not attached), the place of a
+ * name (0: none), also by its Lemmy name (lowercase), and the community at a
+ * place: 1, or 0 if there is none. With access_only, only what the rules of
+ * reading look at is set (nsfw to bbs_level, moderators, bbs_group_id), for
+ * the lists of boards. */
+struct bof_community_t;
+int bof_host_communities(void);
+int bof_host_find_community(const char *name);
+int bof_host_find_lemmy_community(const char *name);
+int bof_host_get_community(int id, struct bof_community_t *out,
+                           int access_only);
+/* When it had its last post (0: not known), and how many are in it now. */
+int64_t bof_host_last_post_at(int id);
+int bof_host_users_in(int id);
+/* Whether the post named file is pinned in it, with how many are in *count;
+ * and to pin the post (at index of the list) or not. */
+int bof_host_is_pinned(int id, const char *file, int *count);
+void bof_host_pin_post(int id, const char *file, int index, int pinned);
+/* What the cache has of a board: posts, the time of its last post, its
+ * permissions, and who may read it if it is hidden. */
 void touchbpostnum(int bid, int delta);
-void setbottomtotal(int bid);
-int resolve_board_bottoms(int bid, int32_t out_recs[MAX_BOTTOM_POSTS],
-                          int (*save)(int bid, const boardheader_t *bh));
 void board_set_lastposttime(int bid, time_t t);
 void board_touch_perm(int bid, time_t now_time);
 void hbflreload(int bid);
@@ -110,8 +112,6 @@ int bof_host_read_posts(const char *list, struct bof_post_t *out, int index,
                         int number, int *fd);
 int bof_host_find_post(const char *list, const char *file,
                        struct bof_post_t *out);
-/* The number that names the file fn of a post (AID). */
-aidu_t fn2aidu(const char *fn);
 
 /* The rest is of bof.svc (service/bof/) alone; programs that link only libbof
  * need not have them. */

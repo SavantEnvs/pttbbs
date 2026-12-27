@@ -2099,9 +2099,7 @@ test_communities(void)
     // A board header goes into .BRD, then nest.svc is told of the slot; if
     // nest.svc does not take it, .BRD has it all the same.
     boardheader_t bh = { 0 };
-    bof_edit_community_t ed = { .bbs_board_id = 1, .bbs_header = &bh };
-    bof_create_community_t cr = { .bbs_header = &bh };
-    bof_create_community_response_t crres;
+    int made = 0;
     strlcpy(bh.brdname, BOARD, sizeof(bh.brdname));
     // Into an empty board cache.
     SHM_t *shm = SHM;
@@ -2109,13 +2107,13 @@ test_communities(void)
     bcache = SHM->bcache;
     forget();
     reply("EDIT_COMMUNITY", "OK 5");
-    EXPECT_OK(bof_create_community(&alice, &cr, &crres));
-    EXPECT_INT(crres.bbs_board_id, 1);
+    EXPECT_OK(bof_create_board_header(&alice, 0, &bh, &made));
+    EXPECT_INT(made, 1);
     EXPECT(received("EDIT_COMMUNITY 1"));
     forget();
     reply("EDIT_COMMUNITY", "ERR down");
     strlcpy(bh.desc, "edited", sizeof(bh.desc));
-    EXPECT_OK(bof_edit_community(&alice, &ed));
+    EXPECT_OK(bof_edit_board_header(&alice, 1, &bh));
     EXPECT(received("EDIT_COMMUNITY 1"));
     EXPECT_STR(getbcache(1)->desc, "edited");
     free(SHM);

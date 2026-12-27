@@ -460,14 +460,13 @@ nest_create_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     }
     // The shown name may be a nickname (anonymous posts), but the account
     // is always who posted it; system posts have none.
-    boardheader_t bh;
-    int bid = getbnum(req->community);
-    int has_bh = (bid > 0 && bid <= MAX_BOARD &&
-                  get_boardheader(&bh, bid) > 0);
+    bof_community_t c;
+    int found = bof_host_get_community(
+        bof_host_find_community(req->community), &c, 1);
     int filemode = fh->bbs_modes;
     author = fh->creator_name[0] ? fh->creator_name : who(actor);
-    if (has_bh && (bh.brdattr & BRD_ANONYMOUS) &&
-        (bh.brdattr & BRD_DEFAULTANONYMOUS) && actor && actor->name &&
+    if (found && (c.bbs_attr & BRD_ANONYMOUS) &&
+        (c.bbs_attr & BRD_DEFAULTANONYMOUS) && actor && actor->name &&
         strcasecmp(author, actor->name) == 0) {
         author = "Anonymous.";
     }
@@ -488,8 +487,8 @@ nest_create_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         sig[0] = '\0';
     hex_word(sig_hex, sizeof(sig_hex), sig);
     int is_newid = 0;
-    if (has_bh && actor && actor->bbs_person &&
-        actor->bbs_person->bbs_numlogindays < 14 && IS_OPENBRD(&bh))
+    if (found && actor && actor->bbs_person &&
+        actor->bbs_person->bbs_numlogindays < 14 && bof_bbs_is_open(&c))
         is_newid = 1;
     snprintf(hdr, sizeof(hdr),
              "CREATE_POST %s %s %s %" PRIu64 " %d %d %ld 0 %zu %zu %s %s%s\n",

@@ -137,7 +137,7 @@ shim_set_post_title(const char *user, const char *from, const shim_key_t *post,
 static int
 keeps_records(const shim_ctx_t *x)
 {
-    return getbrt(x->board.bbs_board_id)->nuser >= SAFE_ARTICLE_DELETE_NUSER;
+    return bof_host_users_in(x->board.bbs_board_id) >= SAFE_ARTICLE_DELETE_NUSER;
 }
 
 static void

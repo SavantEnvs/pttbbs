@@ -44,7 +44,6 @@
 #include "bof_int.h"
 
 // The board cache (site-wide), as people.c reads it.
-extern SHM_t *SHM;
 
 #define RDMK_MAX_RANGES   (96)
 #define RDMK_MAX_RECENT   (80)
@@ -573,15 +572,14 @@ rdmk_list_dir(uint32_t bid, rdmk_time_t lo, rdmk_time_t *out, int max,
 {
     bof_post_t fh[128];
     char path[PATHLEN];
-    const boardheader_t *bh;
+    bof_community_t c;
     int id, n = 0, scanned = 0, below = 0;
     rdmk_time_t oldest = UINT32_MAX;
 
     *verified = UINT32_MAX;
-    if (!SHM || !bcache || bid < 1 || bid > MAX_BOARD ||
-        !(bh = getbcache(bid))->brdname[0])
+    if (!bof_host_get_community((int)bid, &c, 0))
         return -1;
-    setbfile(path, bh->brdname, FN_DIR);
+    setbfile(path, c.name, FN_DIR);
     id = bof_host_count_posts(path);
     while (id >= 1 && scanned < RDMK_JOIN_SCAN && below < 16) {
         int first = id - 127 > 1 ? id - 127 : 1;
@@ -794,8 +792,7 @@ rdmk_load(void)
 static rdmk_time_t
 rdmk_last_post_shm(int bid)
 {
-    return SHM && bid >= 1 && bid <= MAX_BOARD ?
-           (rdmk_time_t)time_to_time4(getbrt(bid)->lastposttime) : 0;
+    return (rdmk_time_t)bof_host_last_post_at(bid);
 }
 static rdmk_time_t (*rdmk_last_post)(int bid) = rdmk_last_post_shm;
 
@@ -1264,7 +1261,7 @@ bof_mark_post_as_read(const bof_mark_post_as_read_t *req)
 
         if ((err = bof_bbs_get_post_key(req->post_ids[i], &key)) != BOF_OK)
             break;
-        if (!(bid = getbnum(key.community))) {
+        if (!(bid = bof_host_find_community(key.community))) {
             err = BOF_ERR_COULDNT_FIND_POST;
             break;
         }

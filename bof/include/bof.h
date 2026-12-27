@@ -516,13 +516,16 @@ typedef int32_t bof_community_id_t;
 
 #define BOF_MODERATORS_MAX 8
 
+/* The most posts pinned in a community. */
+#define BOF_BBS_PINNED_MAX 5
+
 /* A community (board) as Lemmy shows one (GetCommunity), with what the
- * rules of the BBS need (bof_bbs_can_*()). Texts are in the encoding of
- * the files. */
+ * rules of the BBS need (bof_bbs_can_*()) and what the BBS keeps of a board
+ * beyond them. Texts are in the encoding of the program. */
 typedef struct bof_community_t {
     bof_community_id_t id;     /* 0 unless the backend keeps IDs */
     char name[BOF_COMMUNITY_NAME_MAX];
-    char title[64];            /* the description of the board */
+    char title[128];           /* the description of the board */
     int nsfw;                  /* only for adults (BRD_OVER18) */
     int hidden;                /* a hidden board (Lemmy's visibility) */
     /* BBS: its place in the board cache (bid; taken again by a new board
@@ -539,6 +542,16 @@ typedef struct bof_community_t {
      * entry whose account is gone). */
     uint32_t moderators[BOF_MODERATORS_MAX];
     int nmoderators;
+    int bbs_group_id;          /* the group it is in (1: the root) */
+    char bbs_class[16];        /* shown before the title */
+    char bbs_moderator_notes[64];
+    int bbs_show_notes;        /* the notes are shown on entering */
+    int bbs_lottery;           /* the state of its lottery */
+    int bbs_polls;             /* polls open */
+    int bbs_comment_pause;     /* seconds between comments */
+    int bbs_petition_limit_logins;  /* as the board header keeps them: */
+    int bbs_petition_limit_badpost; /* in tens; 255 less the most */
+    uint64_t bbs_pinned[BOF_BBS_PINNED_MAX];  /* as the BBS names posts */
 } bof_community_t;
 
 /* Lemmy's GetCommunity, by name: from the board cache of the BBS (each
@@ -577,22 +590,38 @@ bof_error_t bof_bbs_community_id(const char *name, bof_community_id_t *id);
  * it is an admin (sysop) or a board admin (PERM_BOARDS), or as noted
  * (not_an_admin). */
 
-struct boardheader_t;
+/* The fields of bof_community_t that bof_edit_community() may change. */
+#define BOF_COMMUNITY_NAME             (1u << 0)
+#define BOF_COMMUNITY_TITLE            (1u << 1)
+#define BOF_COMMUNITY_ATTR             (1u << 2)    /* bbs_attr */
+#define BOF_COMMUNITY_LEVEL            (1u << 3)
+#define BOF_COMMUNITY_MODERATORS       (1u << 4)    /* and nmoderators */
+#define BOF_COMMUNITY_MODERATOR_NOTES  (1u << 5)
+#define BOF_COMMUNITY_GROUP            (1u << 6)
+#define BOF_COMMUNITY_CLASS            (1u << 7)
+#define BOF_COMMUNITY_SHOW_NOTES       (1u << 8)
+#define BOF_COMMUNITY_LOTTERY          (1u << 9)
+#define BOF_COMMUNITY_POLLS            (1u << 10)
+#define BOF_COMMUNITY_COMMENT_PAUSE    (1u << 11)
+#define BOF_COMMUNITY_POST_LIMITS      (1u << 12)
+#define BOF_COMMUNITY_PETITION_LIMITS  (1u << 13)
+#define BOF_COMMUNITY_PINNED           (1u << 14)
+#define BOF_COMMUNITY_ALL              ((1u << 15) - 1)
 
-/* Lemmy's EditCommunity: PTT gives the whole board header (boardheader_t,
- * as the caller made it) of slot bbs_board_id (1-based) of .BRD, and bof writes
- * it into .BRD and the board cache, and tells the backend (nest.svc mirrors
+/* Lemmy's EditCommunity: changes the fields in set of the board at slot
+ * bbs_board_id (1-based), to those of community; the rest of the board, and
+ * what the BBS keeps of it that bof does not know, stays. bof writes it into
+ * the board list and the board cache, and tells the backend (nest.svc mirrors
  * the slot). The caller keeps what else goes with it (sorting the board
- * cache, ...). The slot may also hold what is not a community: a link to a
- * board, or no board (no name), when a board or link is deleted. The
- * moderators of the board may do it too. Errors: invalid_body_field,
+ * cache, ...). A name of "" empties the slot, for a board or link that is
+ * deleted (its title may say so). The moderators of the board may do it too.
+ * nsfw and hidden go by bbs_attr. Errors: invalid_body_field,
  * couldnt_update_community. */
 typedef struct bof_edit_community_t {
     int bbs_board_id;
-    const struct boardheader_t *bbs_header;
-    const char *title;      /* overrides bbs_header->desc, whose room is cut
-                             * short in UTF-8; NULL: as in bbs_header */
-    const char *bbs_moderator_notes;    /* the same, for its notes */
+    const bof_community_t *community;
+    uint32_t set;               /* BOF_COMMUNITY_*; 0: just written again */
+    uint32_t bbs_attr_mask;     /* the bits of bbs_attr to take; 0: all */
 } bof_edit_community_t;
 
 bof_error_t bof_edit_community(const bof_actor_t *actor,
@@ -630,7 +659,7 @@ const bof_bbs_setting_t *bof_bbs_get_setting(uint32_t attr);
  * can not be set. */
 int bof_bbs_may_set_downvote(uint32_t attr);
 /* The limits of petitions of a board, in words. Returns buf. */
-char *bof_bbs_petition_limits(const struct boardheader_t *bh, char *buf,
+char *bof_bbs_petition_limits(const bof_community_t *community, char *buf,
                               size_t sz);
 
 /* BBS: what the moderators of a board write for it. kind: notes (shown on
@@ -679,13 +708,12 @@ bof_error_t bof_bbs_set_community_users(const bof_actor_t *actor,
                                         const bof_bbs_community_user_t *users,
                                         int count);
 
-/* Lemmy's CreateCommunity: as bof_edit_community(), into a free slot the
- * caller chose (bbs_board_id), or with bbs_board_id 0 into a new slot after
- * the last; *out gets the slot. */
+/* Lemmy's CreateCommunity: all of community (but its id) into a free slot
+ * the caller chose (bbs_board_id), or with bbs_board_id 0 into a new slot
+ * after the last; *out gets the slot. */
 typedef struct bof_create_community_t {
     int bbs_board_id;                /* 0: a new slot */
-    const struct boardheader_t *bbs_header;
-    const char *title;               /* as in bof_edit_community_t */
+    const bof_community_t *community;
 } bof_create_community_t;
 
 typedef struct bof_create_community_response_t {
@@ -895,6 +923,11 @@ int bof_bbs_group_roles_at(const bof_person_t *person, int bbs_group_id);
  * person (not_a_moderator). */
 int bof_bbs_may_moderate(const bof_person_t *person,
                          const bof_community_t *community);
+
+/* BBS: whether community is a group that lists its boards, and whether it is
+ * one that anybody may read (its posts are listed for all). */
+int bof_bbs_lists_communities(const bof_community_t *community);
+int bof_bbs_is_open(const bof_community_t *community);
 
 /* BBS: whether person may read community. Errors: couldnt_find_community
  * (hidden), bbs_not_allowed; *rule (if not NULL) tells which rule. When

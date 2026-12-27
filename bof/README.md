@@ -112,7 +112,7 @@ if (err != BOF_OK)
 |---|---|---|
 | Errors | `couldnt_find_post`, ... | `bof_error_t`, `bof_error_name()` |
 | People | `person`, `local_user`, `GetPersonDetails`, `person_id` in requests | `bof_person_id_t` (from person.svc), `bof_actor_t`, `bof_person_t`, `bof_get_person()`; `bof_person_ref_t` names a person by ID, userid or account, and `bof_bbs_resolve_person()` finds it (deleted ones too); `bof_bbs_person_id()` gives the person ID of an account for replies (`creator_id`); `SaveUserSettings`, `ChangePassword`, `GenerateTotpSecret`, `UpdateTotp` and `AddAdmin` are `bof_save_user_settings()`, `bof_change_password()`, `bof_generate_totp_secret()`, `bof_update_totp()` and `bof_add_admin()`; changes of an account (checked against the actor: account admins, or the person for its own settings): `bof_bbs_set_perms()`, `bof_bbs_set_roles()`, `bof_bbs_set_2fa()`, `bof_bbs_set_registration()`, `bof_bbs_save_settings()` (`SaveUserSettings`) |
-| Communities | `community`, `GetCommunity`, `ListCommunities`, `CreateCommunity`, `EditCommunity`, `RemoveCommunity` | `bof_community_t`, `bof_get_community()`, `bof_list_communities()`, `bof_bbs_community_id()`, `bof_create_community()` and `bof_edit_community()` (with the whole board header, `boardheader_t`), `bof_bbs_edit_settings()` (only what moderators change), `bof_remove_community()`; renaming, merging and rebuilding boards: `bof_bbs_rename_community()` (as Discourse renames a category), `bof_bbs_merge_communities()` (as Discourse moves topics), `bof_bbs_rebuild_community()` |
+| Communities | `community`, `GetCommunity`, `ListCommunities`, `CreateCommunity`, `EditCommunity`, `RemoveCommunity` | `bof_community_t`, `bof_get_community()`, `bof_list_communities()`, `bof_bbs_community_id()`, `bof_create_community()` and `bof_edit_community()` (the fields asked; what the BBS keeps beyond them stays), `bof_bbs_edit_settings()` (only what moderators change), `bof_remove_community()`; renaming, merging and rebuilding boards: `bof_bbs_rename_community()` (as Discourse renames a category), `bof_bbs_merge_communities()` (as Discourse moves topics), `bof_bbs_rebuild_community()` |
 | Rules | checked in each call (bans, hidden posts, moderators) | `bof_bbs_can_read()` (`bof_bbs_can_read_at()` for the lists of boards), `bof_bbs_can_post()`, `bof_bbs_can_comment()`, `bof_bbs_is_moderator()`, `bof_bbs_may_moderate()` (with Discourse's category moderators: `bof_bbs_group_roles()`); checked by the API for an actor with `bbs_person` |
 | IDs | `post.id`, `comment.id` (nest.svc's: a serial; the post and floor) | `bof_post_id_t`, `bof_comment_id()`, `bof_bbs_get_post_id()`, `bof_bbs_get_post_key()`, `bof_bbs_find_post()` |
 | Posts | `CreatePost`, `EditPost`, `DeletePost`, `RemovePost`, `FeaturePost` | `bof_create_post()`, `bof_edit_post()`, `bof_delete_post()`, `bof_remove_post()`, `bof_feature_post()`; what PTT calls locking a post is hiding it, `bof_bbs_hide_post()` (`FILE_HIDE`; the content is kept as a revision and the file shows a placeholder; Lemmy clients see it removed), not Lemmy's `LockPost`, which is not there yet; restoring from the archive is `bof_bbs_restore_post()` (as Discourse's recover), not `deleted: false` / `removed: false` |
@@ -290,12 +290,13 @@ only through `bof_site`. Programs link both with `$(BOF_LIBS)`
 | Directory | What | Header |
 |---|---|---|
 | `common/bof/files/` | The files of a BBS, as primitives with no actor or rules: records of lists, the content of posts, the line of a comment, aggregate boards, the time capsule | [`include/bof_files.h`](../include/bof_files.h) |
-| `common/bof/convert.c` | The records of the BBS from and to the structs of BoF (import and export) | [`include/bof_convert.h`](../include/bof_convert.h) |
+| `common/bof/convert.c`, `host.c` | The records of the BBS from and to the structs of BoF (import and export); the lists and the board cache as BoF asks for them (`bof_host.h`) | [`include/bof_convert.h`](../include/bof_convert.h) |
 | `common/bof/fs/` | The files backend (`bof_community_files`): the calls of the API done with the files; of the mailboxes (`bof_mailbox_files`, `mail.c`) | [`include/bof_fs.h`](../include/bof_fs.h) |
 
-Posts and mails in the API are `bof_post_t`, whichever backend keeps them;
-the record of a list (`fileheader_t` of `.DIR`) is known only to the BBS. The
-files backend converts at its edge, and mbbsd, whose lists read `.DIR`,
+Posts and mails in the API are `bof_post_t` and boards `bof_community_t`,
+whichever backend keeps them; the records of the BBS (`fileheader_t` of
+`.DIR`, `boardheader_t` of `.BRD` and the board cache) are known only to it.
+The files backend converts at its edge, and mbbsd, whose lists read `.DIR`,
 only where it calls BoF. An export changes the fields that differ and keeps
 the rest of the record, and tells what it had no room for.
 

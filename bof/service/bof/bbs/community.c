@@ -41,7 +41,7 @@ shim_edit_community(const char *user, const char *from, const char *board,
         { s->downvote, 0, BRD_NO_DOWNVOTE },
     };
     shim_ctx_t x;
-    boardheader_t bh;
+    bof_community_t c;
     int err;
 
     if ((err = enter_moderator(&x, user, from, board)) != BOF_OK)
@@ -65,12 +65,14 @@ shim_edit_community(const char *user, const char *from, const char *board,
         return err;
 
     // This goes with the notes, and is not a setting of BoF.
-    if (s->bnote < 0 || get_boardheader(&bh, x.board.bbs_board_id) <= 0 ||
-        !bh.bnote == !s->bnote)
+    if (s->bnote < 0 ||
+        bof_bbs_get_community_at(x.board.bbs_board_id, &c) != BOF_OK ||
+        !c.bbs_show_notes == !s->bnote)
         return BOF_OK;
-    bh.bnote = s->bnote;
+    c.bbs_show_notes = s->bnote;
     bof_edit_community_t ed = { .bbs_board_id = x.board.bbs_board_id,
-                                .bbs_header = &bh };
+                                .community = &c,
+                                .set = BOF_COMMUNITY_SHOW_NOTES };
     return bof_edit_community(&x.actor, &ed);
 }
 
@@ -79,7 +81,8 @@ shim_create_community(const char *user, const char *from, const char *name,
                       const char *title, int group_id, int nsfw, int hidden)
 {
     bof_create_community_response_t res = { 0 };
-    boardheader_t bh = { .brdattr = BRD_SCORE, .gid = group_id };
+    bof_community_t c = { .bbs_attr = BRD_SCORE, .bbs_group_id = group_id };
+    bof_community_t group;
     char dir[PATHLEN], root[GEM_ROOT_SIZE];
     shim_ctx_t x;
     int err;
@@ -89,21 +92,24 @@ shim_create_community(const char *user, const char *from, const char *name,
     if (!(x.person.bbs_perms & (PERM_SYSOP | PERM_BOARDS)))
         return BOF_ERR_NOT_AN_ADMIN;
     // As group_exists() of mbbsd; 1 is the root.
-    if (group_id < 1 || group_id > MAX_BOARD ||
-        (group_id != 1 && !GROUP_LISTS_BOARDS(getbcache(group_id))))
+    if (group_id < 1 ||
+        (group_id != 1 &&
+         (bof_bbs_get_community_at(group_id, &group) != BOF_OK ||
+          !bof_bbs_lists_communities(&group))))
         return BOF_ERR_INVALID_BODY_FIELD;
-    if (strlcpy(bh.brdname, name, sizeof(bh.brdname)) >= sizeof(bh.brdname))
+    if (strlcpy(c.name, name, sizeof(c.name)) >= sizeof(c.name))
         return BOF_ERR_INVALID_BODY_FIELD;
     if (nsfw)
-        bh.brdattr |= BRD_OVER18;
+        c.bbs_attr |= BRD_OVER18;
     if (hidden)
-        bh.brdattr |= BRD_HIDE | BRD_POSTMASK;
-    bof_create_community_t req = { .bbs_header = &bh,
-                                   .title = *title ? title : NULL };
+        c.bbs_attr |= BRD_HIDE | BRD_POSTMASK;
+    strlcpy(c.title, title, sizeof(c.title));
+    mbs_safe_trim(c.title);
+    bof_create_community_t req = { .community = &c };
 
     // The directory first, as mbbsd does: it is there if the board is, or if
     // one was left behind, whose files a new board must not get.
-    setbpath(dir, bh.brdname);
+    setbpath(dir, c.name);
     if (Mkdir(dir) != 0)
         return errno == EEXIST ? BOF_ERR_COMMUNITY_ALREADY_EXISTS :
                                  BOF_ERR_COULDNT_UPDATE_COMMUNITY;
@@ -111,9 +117,9 @@ shim_create_community(const char *user, const char *from, const char *name,
         rmdir(dir);
         return err;
     }
-    snprintf(root, sizeof(root), "board:%s", bh.brdname);
+    snprintf(root, sizeof(root), "board:%s", c.name);
     if (gem_root_create(root) != 0)
-        fprintf(stderr, "[bof.svc] no gem area for %s\n", bh.brdname);
+        fprintf(stderr, "[bof.svc] no gem area for %s\n", c.name);
     return BOF_OK;
 }
 

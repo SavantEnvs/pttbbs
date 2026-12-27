@@ -158,7 +158,7 @@ shim_remove_board(const char *user, const char *from, const char *board,
                   const char *reason)
 {
     char title[128], body[STRLEN * 6];
-    boardheader_t bh;
+    bof_community_t c;
     shim_ctx_t x;
     int err, bid, links = 0;
 
@@ -169,9 +169,10 @@ shim_remove_board(const char *user, const char *from, const char *board,
         return BOF_ERR_NOT_AN_ADMIN;
     bid = x.board.bbs_board_id;
     // Boards still in it would be in no group.
-    if (getbcache(bid)->brdattr & BRD_GROUPBOARD)
-        for (int i = 1, n = num_boards(); i <= n; i++)
-            if (i != bid && getbcache(i)->brdname[0] && getbcache(i)->gid == bid)
+    if (x.board.bbs_attr & BRD_GROUPBOARD)
+        for (int i = 1, n = bof_host_communities(); i <= n; i++)
+            if (i != bid && bof_host_get_community(i, &c, 1) &&
+                c.bbs_group_id == bid)
                 return BOF_ERR_BBS_NOT_ALLOWED;
 
     bof_remove_community_t req = { .community = x.board.name, .removed = 1,
@@ -183,11 +184,12 @@ shim_remove_board(const char *user, const char *from, const char *board,
     pollsvc_remove_community(bid);
     x.actor.bbs_person = NULL;
     bof_bbs_remove_community_links(&x.actor, bid, &links);
-    memset(&bh, 0, sizeof(bh));
+    memset(&c, 0, sizeof(c));
     snprintf(title, sizeof(title), "%s 看板 %s 刪除", x.board.name,
              x.person.name);
-    mb_to_storage(title, bh.desc, sizeof(bh.desc));
-    bof_edit_community_t ed = { .bbs_board_id = bid, .bbs_header = &bh };
+    strlcpy(c.title, title, sizeof(c.title));
+    bof_edit_community_t ed = { .bbs_board_id = bid, .community = &c,
+                                .set = BOF_COMMUNITY_ALL };
     err = bof_edit_community(&x.actor, &ed);
     sort_bcache();
     log_admin("DelBoard", x.person.name, x.board.name);

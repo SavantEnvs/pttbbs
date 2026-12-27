@@ -14,9 +14,6 @@
 #include "bof_storage.h"
 #include "gem.h"
 
-// The board cache of the BBS (each process attaches it).
-extern SHM_t *SHM;
-
 // The one backend; NULL until set (or first used: the default one).
 static const bof_community_ops_t *backend;
 static void *backend_ctx;
@@ -683,61 +680,29 @@ bof_bbs_hide_post(const bof_actor_t *actor, const bof_bbs_hide_post_t *req,
     return err;
 }
 
-static int
-save_bottom_header(int bid, const boardheader_t *bh)
-{
-    return modify_boardheader(bh, bid);
-}
-
 bof_error_t
 bof_feature_post(const bof_actor_t *actor, const bof_feature_post_t *req,
                  bof_post_response_t *out)
 {
     bof_post_response_t local = { 0 };
-    int bid = 0, slot_idx = -1, num = 0;
-    boardheader_t bh;
-    aidu_t target_raw = 0;
+    int id, pinned, count;
 
     GATE_POST(bof_feature_post_t, post);
     CHECK(actor, req->post.community, MAY_MODERATE, NULL);
 
-    if (SHM && bcache && req->post.bbs_header) {
-        bid = getbnum(req->post.community);
-        if (bid >= 1 && bid <= MAX_BOARD && getbcache(bid)) {
-            resolve_board_bottoms(bid, NULL, save_bottom_header);
-            get_boardheader(&bh, bid);
-            target_raw = aidu_raw(fn2aidu(req->post.bbs_header->bbs_post_file));
-            if (target_raw != 0) {
-                for (int i = 0; i < MAX_BOTTOM_POSTS; i++) {
-                    if (aidu_raw(bh.bottom[i]) == 0)
-                        continue;
-                    if (aidu_raw(bh.bottom[i]) == target_raw)
-                        slot_idx = i;
-                    num++;
-                }
-                if (req->featured && slot_idx < 0 && num >= MAX_BOTTOM_POSTS)
-                    return BOF_ERR_BBS_NOT_ALLOWED;
-            }
-        }
-    }
+    // The community keeps which posts are pinned, for any client.
+    id = req->post.bbs_header ?
+        bof_host_find_community(req->post.community) : 0;
+    pinned = id && bof_host_is_pinned(
+        id, req->post.bbs_header->bbs_post_file, &count);
+    if (id && req->featured && !pinned && count >= BOF_BBS_PINNED_MAX)
+        return BOF_ERR_BBS_NOT_ALLOWED;
 
     bof_error_t err = WRITE(feature_post, out ? out : &local, actor, req);
-    if (err != BOF_OK || target_raw == 0 || bid < 1 || bid > MAX_BOARD)
-        return err;
-
-    // Keep boardheader_t.bottom[] in sync so mbbsd sees pins from any client.
-    if (req->featured && slot_idx < 0) {
-        bh.bottom[num] = aidu_with_idx(target_raw, req->post.bbs_index);
-        if (modify_boardheader(&bh, bid) == 0)
-            setbottomtotal(bid);
-    } else if (!req->featured && slot_idx >= 0) {
-        for (int i = slot_idx; i + 1 < MAX_BOTTOM_POSTS; i++)
-            bh.bottom[i] = bh.bottom[i + 1];
-        bh.bottom[MAX_BOTTOM_POSTS - 1] = 0;
-        if (modify_boardheader(&bh, bid) == 0)
-            setbottomtotal(bid);
-    }
-    return BOF_OK;
+    if (err == BOF_OK && id && !pinned != !req->featured)
+        bof_host_pin_post(id, req->post.bbs_header->bbs_post_file,
+                          req->post.bbs_index, req->featured);
+    return err;
 }
 
 bof_error_t
@@ -1180,7 +1145,7 @@ bof_get_posts(const bof_get_posts_t *req, bof_get_posts_response_t *out)
     if ((err = READ(get_posts, req, out)) != BOF_OK ||
         (!out->read && !out->bbs_changed))
         return err;
-    bid = SHM && bcache ? getbnum(req->community) : 0;
+    bid = bof_host_find_community(req->community);
     for (int i = 0; i < out->count; i++) {
         int v = bid ? bof_bbs_post_is_unread(bid, out->posts[i].bbs_post_file,
                                              out->posts[i].updated_at) : 1;
@@ -1412,25 +1377,12 @@ check_admin(const bof_actor_t *actor, const char *community, int group_roles)
         return ca_;                                                         \
 } while (0)
 
-// Whether h may be written into slot bid: a board (or link) of a valid
-// name, or an empty slot (no name; mbbsd leaves a note in it).
-static int
-valid_header(int bid, const boardheader_t *h)
-{
-    if (bid < 1 || bid > MAX_BOARD || !h)
-        return 0;
-    return !h->brdname[0] || is_valid_brdname(h->brdname);
-}
-
 // Whether name would share the community name of a board other than bid.
 static int
 community_name_taken(const char *name, int bid)
 {
-    int other;
+    int other = bof_host_find_lemmy_community(name);
 
-    if (!SHM || !bcache || !name[0])
-        return 0;
-    other = getbnum_by_community_name(name);
     return other && other != bid;
 }
 
@@ -1440,19 +1392,21 @@ bof_edit_community(const bof_actor_t *actor, const bof_edit_community_t *req)
     const bof_person_t *p = person_of(actor);
     bof_community_t c;
 
-    if (!req || !req->bbs_header)
+    if (!req || !req->community || req->bbs_board_id < 1 ||
+        req->bbs_board_id > MAX_BOARD)
         return BOF_ERR_INVALID_BODY_FIELD;
     int found = bof_bbs_get_community_at(req->bbs_board_id, &c) == BOF_OK;
+    const char *name = req->community->name;
     // A board keeps the name it has, even one the rules of names no longer
-    // allow (older boards may have only 2 letters); a new name must be valid.
-    if (!valid_header(req->bbs_board_id, req->bbs_header) &&
-        !(found && req->bbs_board_id >= 1 && req->bbs_board_id <= MAX_BOARD &&
-          strcmp(c.name, req->bbs_header->brdname) == 0))
-        return BOF_ERR_INVALID_BODY_FIELD;
-    // Only a new name is checked: older boards may already clash.
-    if (!(found && strcmp(c.name, req->bbs_header->brdname) == 0) &&
-        community_name_taken(req->bbs_header->brdname, req->bbs_board_id))
-        return BOF_ERR_COMMUNITY_ALREADY_EXISTS;
+    // allow (older boards may have only 2 letters) or that clashes; a new
+    // name must be valid. None: the slot is emptied.
+    if ((req->set & BOF_COMMUNITY_NAME) && name[0] &&
+        !(found && strcmp(c.name, name) == 0)) {
+        if (!is_valid_brdname(name))
+            return BOF_ERR_INVALID_BODY_FIELD;
+        if (community_name_taken(name, req->bbs_board_id))
+            return BOF_ERR_COMMUNITY_ALREADY_EXISTS;
+    }
     // Its moderators change the settings of a board, and the operators of
     // its groups the rest of it, as admins do.
     if (p) {
@@ -1469,24 +1423,16 @@ bof_create_community(const bof_actor_t *actor,
 {
     bof_create_community_response_t local = { 0 };
 
-    if (!req ||
-        (req->bbs_board_id &&
-         !valid_header(req->bbs_board_id, req->bbs_header)) ||
-        !req->bbs_header || !is_valid_brdname(req->bbs_header->brdname))
+    if (!req || !req->community || req->bbs_board_id < 0 ||
+        req->bbs_board_id > MAX_BOARD ||
+        !is_valid_brdname(req->community->name))
         return BOF_ERR_INVALID_BODY_FIELD;
-    if (community_name_taken(req->bbs_header->brdname, req->bbs_board_id))
+    if (community_name_taken(req->community->name, req->bbs_board_id))
         return BOF_ERR_COMMUNITY_ALREADY_EXISTS;
     CHECK_ADMIN(actor, NULL, 0);
     if (out)
         memset(out, 0, sizeof(*out));
     return WRITE(create_community, out ? out : &local, actor, req);
-}
-
-// Whether moderator entry u is the account of req.
-static int
-moderator_is(const user_t *u, const bof_bbs_remove_moderator_t *req)
-{
-    return user_person(u) == req->bbs_person;
 }
 
 bof_error_t
@@ -1498,29 +1444,24 @@ bof_bbs_remove_moderator(const bof_actor_t *actor,
     if (!req || !req->bbs_person)
         return BOF_ERR_INVALID_BODY_FIELD;
     CHECK_ADMIN(actor, NULL, 0);
-    for (int bid = 1; SHM && bid <= num_boards(); bid++) {
-        boardheader_t bh;
-        bof_edit_community_t ed = { .bbs_board_id = bid, .bbs_header = &bh };
-        int m, kept = 0, found = 0;
+    for (int bid = 1, n = bof_host_communities(); bid <= n; bid++) {
+        bof_community_t c;
+        bof_edit_community_t ed = {
+            .bbs_board_id = bid, .community = &c,
+            .set = BOF_COMMUNITY_MODERATORS,
+        };
+        int kept = 0;
 
-        if (get_boardheader(&bh, bid) <= 0)
+        if (!bof_host_get_community(bid, &c, 0))
             continue;
-        for (m = 0; m < MAX_BMs && !found; m++)
-            found = moderator_is(&bh.moderators[m], req);
-        if (!found)
+        for (int m = 0; m < c.nmoderators; m++)
+            if (c.moderators[m] != req->bbs_person)
+                c.moderators[kept++] = c.moderators[m];
+        if (kept == c.nmoderators)
             continue;
-        for (m = 0; m < MAX_BMs; m++) {
-            if (bh.moderators[m].unum == 0 ||
-                moderator_is(&bh.moderators[m], req))
-                continue;
-            if (kept != m)
-                bh.moderators[kept] = bh.moderators[m];
-            kept++;
-        }
-        for (; kept < MAX_BMs; kept++)
-            memset(&bh.moderators[kept], 0, sizeof(bh.moderators[kept]));
+        c.nmoderators = kept;
         log_filef("log/removebm.log", "[%s] %s\n",
-                  req->name ? req->name : "?", bh.brdname);
+                  req->name ? req->name : "?", c.name);
         if (CALL(edit_community, actor, &ed) == BOF_OK)
             changed++;
     }
@@ -1689,7 +1630,7 @@ bof_bbs_rename_community(const bof_actor_t *actor,
         !is_valid_brdname(req->new_name))
         return BOF_ERR_INVALID_BODY_FIELD;
     if (community_name_taken(req->new_name,
-                             SHM && bcache ? getbnum(req->community) : 0))
+                             bof_host_find_community(req->community)))
         return BOF_ERR_COMMUNITY_ALREADY_EXISTS;
     CHECK_ADMIN(actor, req->community, BOF_BBS_GROUP_OP);
     return CALL(rename_community, actor, req);
@@ -1748,14 +1689,16 @@ bof_bbs_create_community_link(const bof_actor_t *actor,
         req->bbs_target_id < 1 || req->bbs_target_id > MAX_BOARD ||
         req->bbs_group_id == req->bbs_target_id)
         return BOF_ERR_INVALID_BODY_FIELD;
-    if (SHM && bcache) {
-        const boardheader_t *gh = getbcache(req->bbs_group_id);
-        const boardheader_t *th = getbcache(req->bbs_target_id);
-        if (req->bbs_group_id != 1 && !GROUP_LISTS_BOARDS(gh))
+    if (bof_host_communities()) {
+        bof_community_t group, target;
+        if (req->bbs_group_id != 1 &&
+            !(bof_host_get_community(req->bbs_group_id, &group, 1) &&
+              bof_bbs_lists_communities(&group)))
             return BOF_ERR_COULDNT_FIND_COMMUNITY;
-        if (!th->brdname[0])
+        if (!bof_host_get_community(req->bbs_target_id, &target, 1))
             return BOF_ERR_COULDNT_FIND_COMMUNITY;
-        if ((th->brdattr & BRD_GROUPBOARD) || th->gid == req->bbs_group_id)
+        if ((target.bbs_attr & BRD_GROUPBOARD) ||
+            target.bbs_group_id == req->bbs_group_id)
             return BOF_ERR_INVALID_BODY_FIELD;
     }
     bof_error_t err = check_group_lead(actor, req->bbs_group_id);
