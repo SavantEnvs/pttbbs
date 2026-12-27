@@ -17,6 +17,7 @@ import (
 	"syscall"
 
 	"bof/lib/svcconf"
+	"bof/lib/svcrpc"
 	"bof/service/stash/daemon"
 	"bof/service/stash/store"
 )
@@ -57,7 +58,7 @@ func main() {
 		*daemonize = false
 	}
 	if *daemonize {
-		if daemon.IsSocketOccupied(sock) {
+		if svcrpc.IsSocketOccupied(sock) {
 			fmt.Fprintf(os.Stderr, "[stash.svc] %s is in use by another instance\n", sock)
 			os.Exit(1)
 		}
