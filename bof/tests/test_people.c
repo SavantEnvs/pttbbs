@@ -12,22 +12,22 @@
 
 // Accounts for bof (bof_accounts_set()), instead of the person SHM: at
 // slots 1 to 8, found by person ID.
-static userec_t test_accounts[8];
+static bof_bbs_account_t test_accounts[8];
 
 static int
 test_account_search(const char *userid)
 {
     for (int i = 0; i < 8; i++)
-        if (test_accounts[i].userid[0] && !strcasecmp(test_accounts[i].userid, userid))
-            return (int)test_accounts[i].person_id;
+        if (test_accounts[i].name[0] && !strcasecmp(test_accounts[i].name, userid))
+            return test_accounts[i].id;
     return 0;
 }
 
 static int
-test_account_query(int id, userec_t *out)
+test_account_query(int id, bof_bbs_account_t *out)
 {
     for (int i = 0; i < 8; i++)
-        if (test_accounts[i].userid[0] && (int)test_accounts[i].person_id == id) {
+        if (test_accounts[i].name[0] && test_accounts[i].id == id) {
             *out = test_accounts[i];
             return 0;
         }
@@ -42,12 +42,12 @@ static void
 add_test_account(int unum, const char *userid, uint32_t firstlogin,
                  uint32_t person_id)
 {
-    userec_t *u = &test_accounts[unum - 1];
+    bof_bbs_account_t *u = &test_accounts[unum - 1];
     memset(u, 0, sizeof(*u));
-    strlcpy(u->userid, userid, sizeof(u->userid));
-    u->firstlogin = (time4_t)firstlogin;
-    u->person_id = person_id;
-    u->userlevel = PERM_BASIC;
+    strlcpy(u->name, userid, sizeof(u->name));
+    u->published_at = firstlogin;
+    u->id = (bof_person_id_t)person_id;
+    u->bbs_perms = PERM_BASIC;
     bof_accounts_set(&test_accounts_ops);
     // No person.svc in tests.
     person_svc_set_socket("/nonexistent/person.svc.sock");

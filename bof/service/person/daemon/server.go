@@ -2,57 +2,20 @@
 // SPDX-License-Identifier: MIT
 
 // Package daemon serves the persons on a UNIX socket, one request per
-// connection, as the other services of the BBS:
+// connection. Requests and replies are messages of package svcmsg: a command
+// with its fields; then OK with what came of it, or ERR with "error", named
+// as Lemmy's errors. Texts of accounts are as their records have them (Big5),
+// others UTF-8.
 //
-//	PERSON <id>\n                       -> OK <n>\n + the person (JSON)
-//	BY_NAME <name>\n                    -> OK <n>\n + the ID of the account (0: none)
-//	ANONYMOUS <n>\n + nickname          -> OK <n>\n + the ID of the nickname
-//	LEGACY <name>\n                     -> OK <n>\n + the ID of the old userid
-//	REGISTER <n> [ip]\n + userec_t      -> OK <n>\n + the ID of a new account,
-//	                                       if under the registration limits;
-//	                                       its email, if any, was verified
-//	NAME_AVAILABLE <name> [id]\n        -> OK 0\n if no account but id has or
-//	                                       had it (names are never reused)
-//	EMAIL_AVAILABLE <n> [id]\n + email  -> OK 0\n if account id (0: a new
-//	                                       one) may verify it
-//	EMAIL_OWNER <n>\n + email           -> OK <n>\n + who verified it (0:
-//	                                       blocked; couldnt_find_person: none)
-//	EMAILS <id>\n                       -> OK <n>\n + the emails id verified
-//	                                       (JSON)
-//	BLOCK_EMAILS <n>\n + emails, a line each
-//	                                    -> OK <n>\n + how many were new
-//	SET_PASSWORD <id> <userid> <n>\n + pw_fhash and pw_bhash of userec_t
-//	                                    -> OK <n>\n + the ID; ends its logins
-//	NAME_HISTORY <name>\n               -> OK <n>\n + who had it when (JSON)
-//	WHO_HAD <name> <time>\n             -> OK <n>\n + the ID then (0: none)
-//	PURGE <id> <userid> [n]\n + why (JSON store.Deletion)
-//	                                    -> OK <n>\n + the archive of the account
-//	                                       (JSON)
-//	RENAME <id> <from> <to>\n           -> OK <n>\n + the ID
-//	GET_ACCOUNT <id>\n                  -> OK <n>\n + its userec_t
-//	LIST_ACCOUNTS <from> <n>\n          -> OK <n>\n + up to n accounts from
-//	                                       person from on: ID (u32) + userec_t
-//	BACKUP [name]\n                     -> OK <n>\n + the directory of a checkpoint
-//	INACTIVE <id>\n                     -> OK 1\n + "0" or "1"
-//	UNLOCK <id> [why]\n                 -> OK 0\n
-//	CLEAR_EMAILS <0|1> <n>\n + path     -> OK <n>\n + lines (1: dry run)
-//	REG_HISTORY <id>\n                  -> OK <n>\n + RegState (JSON)
-//	METRICS\n, PING\n
-//
-// and the logins (login.go, telnet.go) and money (money.go).
-//
-// Errors are "ERR <reason>\n", reasons named as Lemmy's errors.
+// The commands are in commands.go, money.go, login.go, telnet.go, totp.go
+// and regform.go; README.md lists them.
 package daemon
 
 import (
-	"bufio"
-	"bytes"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"os"
@@ -64,15 +27,14 @@ import (
 	"sync/atomic"
 	"time"
 
+	"bof/lib/svcmsg"
 	"bof/lib/svcstats"
 	"bof/service/person/legacyslots"
-	"bof/service/person/profile"
 	"bof/service/person/store"
-	"bof/service/register/disposable"
+	"bof/lib/wire"
 )
 
 const (
-	maxPayload    = 1 << 20
 	ioTimeout     = 5 * time.Second
 	backupTimeout = 5 * time.Minute
 	// Accounts imported at once (one sync of person.db).
@@ -106,7 +68,9 @@ type Fields struct {
 // Accounts is the records of the accounts, by person ID, and the person
 // SHM made from them (passwd.Passwd).
 type Accounts interface {
-	Register(id uint32, rec []byte) error
+	Register(id uint32, a *store.Account) error
+	// Account is what a record says.
+	Account(rec []byte) *store.Account
 	// Import keeps rec, as stored (from .PASSWDS), as the record of id.
 	Import(id uint32, rec []byte) error
 	Read(id uint32) ([]byte, error)
@@ -116,7 +80,7 @@ type Accounts interface {
 	// ScanDisk reads the accounts of .PASSWDS of an older site, by slot
 	// (an error wrapping os.ErrNotExist if there is no .PASSWDS).
 	ScanDisk(fn func(uid int, rec []byte) error) error
-	SetPassword(id uint32, hashes []byte) error
+	SetPassword(id uint32, fhash, bhash string) error
 	SetMoney(id uint32, money int32) error
 	SetCounters(id uint32, c *store.Counters) error
 	SetUserlevel(id uint32, level uint32) error
@@ -158,7 +122,6 @@ type Server struct {
 	// MatchID checks whether a raw record belongs to a live account id without
 	// calling parse (nil: fall back to parse).
 	MatchID  func([]byte, uint32) bool
-	recSize  int
 	listener net.Listener
 	wg       sync.WaitGroup
 	stop     chan struct{}
@@ -212,13 +175,12 @@ type Server struct {
 	Fatalf func(format string, v ...any)
 
 	watchMu  sync.Mutex
-	watchers map[chan string]struct{}
+	watchers map[chan []byte]struct{}
 }
 
-// NewServer serves st and its logins sess, with accts (recSize bytes a
-// record, read by parse).
-func NewServer(st *store.Store, sess *store.Sessions, accts Accounts, recSize int, parse func([]byte) Fields) *Server {
-	return &Server{store: st, sess: sess, accts: accts, parse: parse, recSize: recSize,
+// NewServer serves st and its logins sess, with accts (read by parse).
+func NewServer(st *store.Store, sess *store.Sessions, accts Accounts, parse func([]byte) Fields) *Server {
+	return &Server{store: st, sess: sess, accts: accts, parse: parse,
 		started: time.Now(), stop: make(chan struct{}), stats: svcstats.New()}
 }
 
@@ -395,650 +357,9 @@ func (s *Server) Stop() {
 	}
 }
 
-func reply(w io.Writer, payload []byte) {
-	fmt.Fprintf(w, "OK %d\n", len(payload))
-	w.Write(payload)
-}
-
-func replyErr(w io.Writer, reason string) { fmt.Fprintf(w, "ERR %s\n", reason) }
-
-// reason names err for the wire: the errors of store are Lemmy's names.
-func reason(err error) string {
-	var pe *profile.Error
-	if errors.As(err, &pe) {
-		return pe.Name
-	}
-	for _, e := range []error{store.ErrNotFound, store.ErrNameAmbiguous, store.ErrNameTaken,
-		store.ErrDeleted, store.ErrFull, store.ErrBadName, errTooManyUsers, errNotSame, errRegLimit,
-		store.ErrEmailTaken, store.ErrEmailBlocked, store.ErrBadVerification,
-		store.ErrInsufficient, errNo2FA, errBadRequest, errIncorrectTOTP,
-		errLocked, errBusy, store.ErrRegFormNotFound, store.ErrRegFormDecided} {
-		if errors.Is(err, e) {
-			return e.Error()
-		}
-	}
-	return "bbs_person_unavailable"
-}
-
-var (
-	errTooManyUsers = errors.New("bbs_too_many_users")
-	errNotSame      = errors.New("bbs_account_changed")
-	errRegLimit     = errors.New("bbs_registration_limit")
-)
-
-func parseU32(s string) (uint32, bool) {
-	v, err := strconv.ParseUint(s, 10, 32)
-	return uint32(v), err == nil
-}
-
-func readPayload(r *bufio.Reader, f string) ([]byte, bool) {
-	n, err := strconv.Atoi(f)
-	if err != nil || n < 0 || n > maxPayload {
-		return nil, false
-	}
-	buf := make([]byte, n)
-	if _, err := io.ReadFull(r, buf); err != nil {
-		return nil, false
-	}
-	return buf, true
-}
-
-func idPayload(id uint32) []byte { return []byte(strconv.FormatUint(uint64(id), 10)) }
-
-type statusWriter struct {
-	*bufio.Writer
-	seen   bool
-	failed bool
-}
-
-func (w *statusWriter) Write(p []byte) (int, error) {
-	if !w.seen && len(p) > 0 {
-		w.seen = true
-		w.failed = p[0] == 'E'
-	}
-	return w.Writer.Write(p)
-}
-
-func (s *Server) handle(conn net.Conn) {
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(ioTimeout))
-	r := bufio.NewReader(conn)
-	line, err := r.ReadString('\n')
-	if err != nil {
-		return
-	}
-	f := strings.Fields(line)
-	if len(f) == 0 {
-		replyErr(conn, "bad_request")
-		return
-	}
-	bw := bufio.NewWriter(conn)
-	defer bw.Flush()
-	w := &statusWriter{Writer: bw}
-	start := time.Now()
-	cmd := f[0]
-	fail := func(cmd string, err error) {
-		if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrNameTaken) {
-			if s.Verbose {
-				log.Printf("[person.svc] %s: %v", cmd, err)
-			}
-		} else {
-			log.Printf("[person.svc] %s: %v", cmd, err)
-		}
-		replyErr(w, reason(err))
-	}
-	defer func() {
-		d := time.Since(start)
-		s.stats.Observe(cmd, d, w.failed)
-		if s.Verbose {
-			log.Printf("[person.svc] %s (%s)", strings.TrimSpace(line), d)
-		}
-	}()
-
-	switch f[0] {
-	case "REGFORM_SUBMIT", "REGFORM_GET", "REGFORM_HISTORY", "REGFORM_HISTORY_ALL", "IMPORT_REGFORM_EVENTS", "REGFORM_DELETE", "REGFORM_COUNT", "REGFORM_LIST", "REGFORM_APPROVE":
-		s.handleRegForm(f[0], f, r, fail, func(b []byte) { reply(w, b) }, func(msg string) { replyErr(w, msg) })
-		return
-	case "PING":
-		reply(w, nil)
-	case "WATCH":
-		s.handleWatch(conn)
-		return
-	case "METRICS":
-		next, _ := s.store.NextID()
-		reply(w, []byte(fmt.Sprintf("up %s\nnext person id %d\nperson SHM %d of %d accounts\n\n%s",
-			time.Since(s.started).Round(time.Second), next, s.accts.Count(), s.shmCap.Load(),
-			s.store.Metrics())))
-	case "STATS":
-		b, _ := json.MarshalIndent(s.stats.Report(false), "", "  ")
-		reply(w, append(b, '\n'))
-	case "PROFILE":
-		id, ok := uint32(0), len(f) == 2
-		if ok {
-			id, ok = parseU32(f[1])
-		}
-		if !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		p, err := s.Profile(id)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		b, _ := json.Marshal(map[profile.Field]string{profile.Realname: p.Realname,
-			profile.Career: p.Career, profile.Address: p.Address})
-		reply(w, b)
-	case "PERSON":
-		id, ok := uint32(0), len(f) == 2
-		if ok {
-			id, ok = parseU32(f[1])
-		}
-		if !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		p, err := s.store.Get(id)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		v, _ := json.Marshal(p)
-		reply(w, v)
-	case "GET_ACCOUNT":
-		id, ok := uint32(0), len(f) == 2
-		if ok {
-			id, ok = parseU32(f[1])
-		}
-		if !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		rec, err := s.Account(id)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, rec)
-	case "LIST_ACCOUNTS":
-		from, ok := uint32(0), len(f) == 3
-		n := 0
-		if ok {
-			from, ok = parseU32(f[1])
-			n, err = strconv.Atoi(f[2])
-			ok = ok && err == nil && n > 0
-		}
-		if !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		out, err := s.ListAccounts(from, n)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, out)
-	case "REG_HISTORY":
-		id, ok := uint32(0), len(f) == 2
-		if ok {
-			id, ok = parseU32(f[1])
-		}
-		if !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		out, err := s.RegHistory(id)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, out)
-	case "INACTIVE", "UNLOCK":
-		id, ok := uint32(0), (f[0] == "INACTIVE" && len(f) == 2) || (f[0] == "UNLOCK" && len(f) == 3)
-		if ok {
-			id, ok = parseU32(f[1])
-		}
-		if !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		if f[0] == "UNLOCK" {
-			if err := s.Unlock(id, f[2]); err != nil {
-				fail(line, err)
-				return
-			}
-			reply(w, nil)
-			return
-		}
-		in, err := s.Inactive(id)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, []byte{"01"[b2i(in)]})
-	case "BY_NAME":
-		if len(f) != 2 {
-			replyErr(w, "bad_request")
-			return
-		}
-		id, err := s.store.ByName(f[1])
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, idPayload(id))
-	case "ANONYMOUS":
-		if len(f) != 2 {
-			replyErr(w, "bad_request")
-			return
-		}
-		nick, ok := readPayload(r, f[1])
-		if !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		id, err := s.store.Anonymous(string(nick))
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, idPayload(id))
-	case "LEGACY":
-		if len(f) != 2 {
-			replyErr(w, "bad_request")
-			return
-		}
-		id, err := s.store.Legacy(f[1])
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, idPayload(id))
-	case "REGISTER":
-		if len(f) != 2 && len(f) != 3 {
-			replyErr(w, "bad_request")
-			return
-		}
-		rec, ok := readPayload(r, f[1])
-		if !ok || len(rec) != s.recSize {
-			replyErr(w, "bad_request")
-			return
-		}
-		ip := ""
-		if len(f) == 3 {
-			ip = f[2]
-		}
-		id, err := s.Register(rec, ip)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, []byte(fmt.Sprintf("%d", id)))
-	case "SET_PASSWORD":
-		if len(f) != 4 {
-			replyErr(w, "bad_request")
-			return
-		}
-		pid, ok := parseU32(f[1])
-		b, ok2 := readPayload(r, f[3])
-		if !ok || !ok2 || pid == 0 {
-			replyErr(w, "bad_request")
-			return
-		}
-		id, err := s.SetPassword(pid, f[2], b)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, idPayload(id))
-	case "NAME_HISTORY":
-		if len(f) != 2 {
-			replyErr(w, "bad_request")
-			return
-		}
-		uses, err := s.store.NameHistory(f[1])
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		v, _ := json.Marshal(uses)
-		reply(w, v)
-	case "WHO_HAD":
-		t, err := strconv.ParseInt(safeField(f, 2), 10, 64)
-		if len(f) != 3 || err != nil {
-			replyErr(w, "bad_request")
-			return
-		}
-		id, err := s.store.WhoHad(f[1], t)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, idPayload(id))
-	case "NAME_AVAILABLE":
-		id, ok := uint32(0), len(f) == 2 || len(f) == 3
-		if len(f) == 3 {
-			id, ok = parseU32(f[2])
-		}
-		if !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		if err := s.store.NameRefused(f[1], id); err != nil {
-			fail(line, err)
-		} else {
-			reply(w, nil)
-		}
-	case "EMAIL_AVAILABLE", "EMAIL_OWNER":
-		id, ok := uint32(0), len(f) == 2 || (len(f) == 3 && f[0] == "EMAIL_AVAILABLE")
-		if len(f) == 3 {
-			id, ok = parseU32(f[2])
-		}
-		email, ok2 := readPayload(r, safeField(f, 1))
-		if !ok || !ok2 {
-			replyErr(w, "bad_request")
-			return
-		}
-		if f[0] == "EMAIL_AVAILABLE" {
-			if err := s.store.EmailAvailable(string(email), id); err != nil {
-				fail(line, err)
-			} else {
-				reply(w, nil)
-			}
-			return
-		}
-		owner, found, err := s.store.EmailOwner(string(email))
-		if err == nil && !found {
-			err = store.ErrNotFound
-		}
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, idPayload(owner))
-	case "EMAIL_USERS":
-		email, ok := readPayload(r, safeField(f, 1))
-		if len(f) != 2 || !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		out, err := s.EmailUsers(string(email))
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, out)
-	case "EMAILS":
-		id, ok := uint32(0), len(f) == 2
-		if ok {
-			id, ok = parseU32(f[1])
-		}
-		if !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		emails, err := s.store.Emails(id)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		v, _ := json.Marshal(emails)
-		reply(w, v)
-	case "EMAIL_TIMES":
-		id, ok := uint32(0), len(f) == 2
-		if ok {
-			id, ok = parseU32(f[1])
-		}
-		if !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		emails, err := s.store.EmailsWithTime(id)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		v, _ := json.Marshal(emails)
-		reply(w, v)
-	case "EMAIL_EVENTS":
-		id, ok := uint32(0), len(f) == 2
-		if ok {
-			id, ok = parseU32(f[1])
-		}
-		if !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		events, err := s.store.EmailEvents(id)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		v, _ := json.Marshal(events)
-		reply(w, v)
-	case "VERIFY_SET":
-		id, ok := parseU32(safeField(f, 1))
-		method, ok2 := parseU32(safeField(f, 2))
-		t, err := strconv.ParseInt(safeField(f, 3), 10, 64)
-		key, ok3 := readPayload(r, safeField(f, 4))
-		if len(f) != 5 || !ok || !ok2 || err != nil || !ok3 {
-			replyErr(w, "bad_request")
-			return
-		}
-		if err := s.store.SetVerification(id, method, string(key), t); err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, nil)
-	case "VERIFICATIONS":
-		id, ok := parseU32(safeField(f, 1))
-		if len(f) != 2 || !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		vs, err := s.store.Verifications(id)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, verificationLines(vs, false))
-	case "BLOCKS":
-		id, ok := parseU32(safeField(f, 1))
-		if len(f) != 2 || !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		ps, err := s.store.Blocks(id)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		v, _ := json.Marshal(ps)
-		reply(w, v)
-	case "BLOCK":
-		id, ok := parseU32(safeField(f, 1))
-		target, ok2 := parseU32(safeField(f, 2))
-		flag := safeField(f, 3)
-		if len(f) != 4 || !ok || !ok2 || (flag != "0" && flag != "1") {
-			replyErr(w, "bad_request")
-			return
-		}
-		tp, err := s.store.SetBlock(id, target, flag == "1")
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		v, _ := json.Marshal(tp)
-		reply(w, v)
-	case "VERIFIED_BY":
-		method, ok := parseU32(safeField(f, 1))
-		key, ok2 := readPayload(r, safeField(f, 2))
-		if len(f) != 3 || !ok || !ok2 {
-			replyErr(w, "bad_request")
-			return
-		}
-		vs, err := s.store.VerifiedBy(method, string(key))
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, verificationLines(vs, true))
-	case "IMPORT_REGMAILD":
-		conn.SetDeadline(time.Now().Add(backupTimeout)) // a chunk of many rows
-		body, ok := readPayload(r, safeField(f, 1))
-		if len(f) != 2 || !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		out, err := s.ImportRegmaild(body)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, []byte(out))
-	case "NO_EMAIL":
-		conn.SetDeadline(time.Now().Add(backupTimeout)) // a scan of all the accounts
-		out, err := s.NoEmail()
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, out)
-	case "CLEAR_EMAILS":
-		conn.SetDeadline(time.Now().Add(backupTimeout)) // a scan of all the accounts
-		body, ok := readPayload(r, safeField(f, 2))
-		if len(f) != 3 || !ok || (f[1] != "0" && f[1] != "1") {
-			replyErr(w, "bad_request")
-			return
-		}
-		fd, err := os.Open(string(body)) // the list of domains, too large for a payload
-		if err != nil {
-			replyErr(w, "bad_request")
-			return
-		}
-		domains := disposable.Parse(fd)
-		fd.Close()
-		out, err := s.ClearEmails(domains, f[1] == "1")
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, out)
-	case "RESTORE_EMAILS":
-		conn.SetDeadline(time.Now().Add(backupTimeout)) // a scan of all the accounts
-		body, ok := readPayload(r, safeField(f, 2))
-		if len(f) != 3 || !ok || (f[1] != "0" && f[1] != "1") {
-			replyErr(w, "bad_request")
-			return
-		}
-		out, err := s.RestoreEmails(body, f[1] == "1")
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, []byte(out))
-	case "BLOCK_EMAILS":
-		conn.SetDeadline(time.Now().Add(backupTimeout)) // a chunk of many emails
-		body, ok := readPayload(r, safeField(f, 1))
-		if len(f) != 2 || !ok {
-			replyErr(w, "bad_request")
-			return
-		}
-		n, err := s.store.BlockEmails(strings.Fields(string(body)))
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		log.Printf("[person.svc] BLOCK_EMAILS: %d new", n)
-		reply(w, idPayload(uint32(n)))
-	case "PURGE":
-		if len(f) != 3 && len(f) != 4 {
-			replyErr(w, "bad_request")
-			return
-		}
-		pid, ok := parseU32(f[1])
-		var d *store.Deletion
-		if len(f) == 4 {
-			js, ok2 := readPayload(r, f[3])
-			d = &store.Deletion{}
-			ok = ok && ok2 && json.Unmarshal(js, d) == nil
-		}
-		if !ok || pid == 0 {
-			replyErr(w, "bad_request")
-			return
-		}
-		archive, err := s.Purge(pid, f[2], d)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, archive)
-	case "RENAME":
-		var o store.RenameOptions
-		for _, flag := range f[min(len(f), 4):] {
-			switch flag {
-			case "lookalike":
-				o.Lookalike = true
-			case "release":
-				o.Release = true
-			default:
-				f = nil
-			}
-		}
-		if len(f) < 4 {
-			replyErr(w, "bad_request")
-			return
-		}
-		pid, ok := parseU32(f[1])
-		if !ok || pid == 0 {
-			replyErr(w, "bad_request")
-			return
-		}
-		id, err := s.Rename(pid, f[2], f[3], o)
-		if err != nil {
-			fail(line, err)
-			return
-		}
-		reply(w, idPayload(id))
-	case "BACKUP":
-		if len(f) > 2 {
-			replyErr(w, "bad_request")
-			return
-		}
-		name := time.Now().Format("20060102-150405")
-		if len(f) == 2 {
-			name = f[1]
-		}
-		if strings.ContainsAny(name, "/\\") || name == "." || name == ".." {
-			replyErr(w, "bad_request")
-			return
-		}
-		dest := filepath.Join(s.store.BackupDir(), name)
-		if _, err := os.Stat(dest); err == nil {
-			replyErr(w, "backup_exists")
-			return
-		}
-		conn.SetDeadline(time.Now().Add(backupTimeout))
-		if err := s.store.Checkpoint(dest); err != nil {
-			log.Printf("[person.svc] BACKUP %s: %v", dest, err)
-			replyErr(w, "couldnt_backup")
-			return
-		}
-		log.Printf("[person.svc] backup in %s", dest)
-		reply(w, []byte(dest))
-	default:
-		if !s.handleLogin(f, r, w) && !s.handleTelnet(f, r, w) && !s.handleMoney(f, r, w) {
-			cmd = "UNKNOWN"
-			replyErr(w, "unknown_command")
-		}
-	}
-}
-
-// Register makes the account rec (a userec_t in memory encoding, from the
-// registration of mbbsd from ip) and returns its person ID.
-func (s *Server) Register(rec []byte, ip string) (uint32, error) {
-	f := s.parse(rec)
-	if f.UserID == "" {
+// Register makes the account a, registered from ip, and returns its person ID.
+func (s *Server) Register(a *store.Account, ip string) (uint32, error) {
+	if a.Name == "" {
 		return 0, store.ErrBadName
 	}
 	s.acct.Lock()
@@ -1049,24 +370,24 @@ func (s *Server) Register(rec []byte, ip string) (uint32, error) {
 	if err := s.checkShmRoom(); err != nil {
 		return 0, err
 	}
-	p, err := s.store.CreateVerified(f.UserID, f.Firstlogin, string(f.Registration.Email))
+	p, err := s.store.CreateVerified(a.Name, uint32(a.Published), string(a.Email))
 	if err != nil {
 		return 0, err
 	}
-	if err := s.accts.Register(p.ID, rec); err != nil {
+	if err := s.accts.Register(p.ID, a); err != nil {
 		// The ID is spent, but not the name: it was never used.
 		if perr := s.store.Abandon(p.ID); perr != nil {
-			log.Printf("[person.svc] REGISTER %s: purge #%d: %v", f.UserID, p.ID, perr)
+			log.Printf("[person.svc] REGISTER %s: purge #%d: %v", a.Name, p.ID, perr)
 		}
 		return 0, err
 	}
-	if _, err := s.store.SetMoney(p.ID, int64(f.Money)); err != nil {
-		log.Printf("[person.svc] REGISTER %s: money: %v", f.UserID, err)
+	if _, err := s.store.SetMoney(p.ID, a.Money); err != nil {
+		log.Printf("[person.svc] REGISTER %s: money: %v", a.Name, err)
 	}
 	if err := s.store.AddRegistration(s.clock().Unix(), p.ID, ip); err != nil {
-		log.Printf("[person.svc] REGISTER %s: count: %v", f.UserID, err)
+		log.Printf("[person.svc] REGISTER %s: count: %v", a.Name, err)
 	}
-	log.Printf("[person.svc] REGISTER %s: #%d from %s", f.UserID, p.ID, ip)
+	log.Printf("[person.svc] REGISTER %s: #%d from %s", a.Name, p.ID, ip)
 	return p.ID, nil
 }
 
@@ -1097,18 +418,18 @@ func (s *Server) underLimits(ip string) error {
 
 // SetPassword writes the password hashes of account id, named userid, and
 // ends its logins.
-func (s *Server) SetPassword(id uint32, userid string, hashes []byte) (uint32, error) {
+func (s *Server) SetPassword(id uint32, userid, fhash, bhash string) error {
 	s.acct.Lock()
 	defer s.acct.Unlock()
 	f, err := s.accountRec(id)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if !strings.EqualFold(f.UserID, userid) {
-		return 0, store.ErrNotFound
+		return store.ErrNotFound
 	}
-	if err := s.accts.SetPassword(id, hashes); err != nil {
-		return 0, err
+	if err := s.accts.SetPassword(id, fhash, bhash); err != nil {
+		return err
 	}
 	n, err := s.sess.DeleteTokens(id)
 	if err != nil {
@@ -1116,35 +437,31 @@ func (s *Server) SetPassword(id uint32, userid string, hashes []byte) (uint32, e
 	}
 	log.Printf("[person.svc] SET_PASSWORD %s: #%d, %d logins ended", f.UserID, id, n)
 	s.notifyAuthChanged(id, "password")
-	return id, nil
+	return nil
 }
 
-func safeField(f []string, i int) string {
-	if i < len(f) {
-		return f[i]
-	}
-	return ""
-}
-
-// ListAccounts returns up to n accounts from person from on, in order of
-// person ID: each its ID (u32 LE) and its userec_t, as GET_ACCOUNT.
-func (s *Server) ListAccounts(from uint32, n int) ([]byte, error) {
-	n = min(n, (maxPayload-64)/(4+s.recSize))
-	var out []byte
+// ListAccounts gives up to n accounts from person from on, in order of person
+// ID, fewer if they are too large for a reply.
+func (s *Server) ListAccounts(from uint32, n int) (svcmsg.Msg, error) {
+	var out svcmsg.Msg
+	size := 0
 	err := s.accts.List(max(from, 1), func(id uint32, rec []byte) bool {
 		if !s.matchID(rec, id) {
 			return true
 		}
-		out = binary.LittleEndian.AppendUint32(out, id)
-		out = append(out, rec...)
+		start := len(out)
+		wire.Add(&out, s.accts.Account(rec))
+		for _, f := range out[start:] {
+			size += len(f.Key) + len(f.Value) + 8
+		}
 		n--
-		return n > 0
+		return n > 0 && size < maxAccounts
 	})
 	return out, err
 }
 
-// Account returns the userec_t of account id, as the BBS stores it.
-func (s *Server) Account(id uint32) ([]byte, error) {
+// Account gives account id, as its record has it.
+func (s *Server) Account(id uint32) (*store.Account, error) {
 	if id == 0 {
 		return nil, store.ErrNotFound
 	}
@@ -1162,7 +479,7 @@ func (s *Server) Account(id uint32) ([]byte, error) {
 	if !s.matchID(rec, id) {
 		return nil, store.ErrNotFound
 	}
-	return rec, nil
+	return s.accts.Account(rec), nil
 }
 
 // Archive is what is kept of a purged account, for the archive of its
@@ -1333,10 +650,10 @@ func (s *Server) Import() error {
 	return nil
 }
 
-// EmailUsers tells whether email is blocked ("blocked 0|1"), then each
-// account that ever verified it: "id name time current deleted" (current:
-// still its contact email).
-func (s *Server) EmailUsers(email string) ([]byte, error) {
+// EmailUsers tells whether email is "blocked", then lists each account that
+// ever verified it: id, name, time, current (still its contact email) and
+// deleted.
+func (s *Server) EmailUsers(email string) (svcmsg.Msg, error) {
 	owner, found, err := s.store.EmailOwner(email)
 	if err != nil {
 		return nil, err
@@ -1346,8 +663,7 @@ func (s *Server) EmailUsers(email string) ([]byte, error) {
 		return nil, err
 	}
 	norm := store.NormalizeEmail(email)
-	var b bytes.Buffer
-	fmt.Fprintf(&b, "blocked %d\n", b2i(found && owner == 0))
+	m := number("blocked", int64(b2i(found && owner == 0)))
 	for _, u := range users {
 		name, current, deleted := "?", false, true
 		if p, err := s.store.Get(u.ID); err == nil {
@@ -1356,9 +672,18 @@ func (s *Server) EmailUsers(email string) ([]byte, error) {
 		if f, err := s.accountRec(u.ID); err == nil {
 			current = store.NormalizeEmail(string(f.Registration.Email)) == norm
 		}
-		fmt.Fprintf(&b, "%d %s %d %d %d\n", u.ID, name, u.Time, b2i(current), b2i(deleted))
+		m.AddInt("id", int64(u.ID))
+		m.Add("name", name)
+		m.AddInt("time", u.Time)
+		m.AddInt("current", int64(b2i(current)))
+		m.AddInt("deleted", int64(b2i(deleted)))
 	}
-	return b.Bytes(), nil
+	return m, nil
+}
+
+func parseU32(s string) (uint32, bool) {
+	v, err := strconv.ParseUint(s, 10, 32)
+	return uint32(v), err == nil
 }
 
 func b2i(v bool) int {

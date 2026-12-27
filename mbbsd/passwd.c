@@ -64,7 +64,7 @@ pwcu_counters(userec_t *u)
     bof_person_ref_t me = pwcu_me();
     if (bof_bbs_get_counters(&me, &c) != BOF_OK)
 	return -1;
-    bof_bbs_counters_into(&c, u);
+    bof_counters_export(u, &c);
     return 0;
 }
 
@@ -140,7 +140,7 @@ pwcu_adjust(bof_bbs_adjust_t *a, const char *reason)
     a->reason = reason;
     if (bof_bbs_adjust(NULL, a, &c) != BOF_OK)
 	return -1;
-    bof_bbs_counters_into(&c, &u);
+    bof_counters_export(&u, &c);
     cuser.money = u.money;
     cuser.badpost = u.badpost;
     cuser.vl_count = u.vl_count;

@@ -5,13 +5,13 @@ package main
 
 import (
 	"bufio"
-	"fmt"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"bof/lib/svcmsg"
 	"bof/service/person/legacyslots"
 	"bof/service/person/store"
 )
@@ -30,13 +30,12 @@ func fakeBackupServer(t *testing.T, st *store.Store, sock string) {
 			if err != nil {
 				return
 			}
-			line, _ := bufio.NewReader(conn).ReadString('\n')
-			f := strings.Fields(line)
-			dest := filepath.Join(st.BackupDir(), f[len(f)-1])
+			_, m, _ := svcmsg.Read(bufio.NewReader(conn), 1000)
+			dest := filepath.Join(st.BackupDir(), m.Text("name"))
 			if err := st.Checkpoint(dest); err != nil {
-				fmt.Fprintf(conn, "ERR couldnt_backup\n")
+				conn.Write(svcmsg.Encode("ERR", svcmsg.Msg{{Key: "error", Value: []byte("couldnt_backup")}}))
 			} else {
-				fmt.Fprintf(conn, "OK %d\n%s", len(dest), dest)
+				conn.Write(svcmsg.Encode("OK", svcmsg.Msg{{Key: "path", Value: []byte(dest)}}))
 			}
 			conn.Close()
 		}

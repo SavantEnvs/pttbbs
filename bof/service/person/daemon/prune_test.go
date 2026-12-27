@@ -150,17 +150,15 @@ func TestRegHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := s.RegHistory(1)
-	if err != nil || !strings.Contains(string(out), `"accepted_application":false`) ||
-		strings.Contains(string(out), `"bbs_first_accepted":0`) ||
-		!strings.Contains(string(out), `"why":"unregistered by a sysop"`) {
-		t.Fatalf("%s %v", out, err)
+	if err != nil || out.Accepted || out.FirstAccepted == 0 || len(out.Events) == 0 ||
+		out.Events[len(out.Events)-1].Why != "unregistered by a sysop" {
+		t.Fatalf("%+v %v", out, err)
 	}
 	// Registered before the upgrade, time unknown: its firstlogin.
-	if out, _ = s.RegHistory(2); !strings.Contains(string(out), `"bbs_first_accepted":200`) {
-		t.Fatalf("#2: %s", out)
-	}
-	if out, _ = s.RegHistory(3); !strings.Contains(string(out), `"bbs_first_accepted":300`) {
-		t.Fatalf("#3: %s", out)
+	for id, want := range map[uint32]int64{2: 200, 3: 300} {
+		if out, err := s.RegHistory(id); err != nil || out.FirstAccepted != want {
+			t.Fatalf("#%d: %+v %v", id, out, err)
+		}
 	}
 }
 
@@ -227,10 +225,9 @@ func TestRegStateEmailVerified(t *testing.T) {
 	if err := s.BackfillEmails(); err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[uint32]string{1: `"email_verified":true`, 2: `"email_verified":false`} {
-		if out, err := s.RegHistory(id); err != nil || !strings.Contains(string(out), want) ||
-			!strings.Contains(string(out), `"bbs_first_accepted":0`) {
-			t.Errorf("#%d: %s %v", id, out, err)
+	for id, want := range map[uint32]bool{1: true, 2: false} {
+		if out, err := s.RegHistory(id); err != nil || out.EmailVerified != want || out.FirstAccepted != 0 {
+			t.Errorf("#%d: %+v %v", id, out, err)
 		}
 	}
 }

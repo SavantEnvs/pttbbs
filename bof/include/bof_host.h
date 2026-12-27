@@ -86,16 +86,22 @@ int bump_hbfl_generation(void);
 
 /* Accounts, by person ID. searchuser() and get_user_firstlogin() give that
  * of a name, or 0 (the latter also -1); rightid is the name as its owner
- * spells it. passwd_query(): 0, or -1. */
+ * spells it. bof_host_get_account(): 0, or -1; bof_host_find_account(): the
+ * person ID of the account named name, or -1. */
+struct bof_bbs_account_t;
 int searchuser(const char *userid, char *rightid);
-int passwd_query(int id, userec_t *buf);
-/* From the encoding of the program to that of records (bof_charset.h). */
-void userec_mem_to_storage(userec_t *u);
-int checkuser_passwd(const userec_t *u, char *test);
-void setuser_passwd(userec_t *u, const char *plain);
+int bof_host_get_account(int id, struct bof_bbs_account_t *out);
+int bof_host_find_account(const char *name, struct bof_bbs_account_t *out);
+/* Whether plain (wiped) is the password of the hashes fhash and bhash; and to
+ * make them. */
+#define BOF_HOST_FHASH_SIZE 16
+#define BOF_HOST_BHASH_SIZE 72
+int bof_host_check_password(const char *fhash, const char *bhash, char *plain);
+void bof_host_hash_password(const char *plain, char fhash[BOF_HOST_FHASH_SIZE],
+                            char bhash[BOF_HOST_BHASH_SIZE]);
 int get_user_firstlogin(const char *userid, uint32_t *out_firstlogin);
-void log_account_event(const char *action, int id, const userec_t *u,
-                       const char *from);
+void log_account_event(const char *action, int id,
+                       const struct bof_bbs_account_t *a, const char *from);
 
 /* The line of an account in a list of users (e.g. who sees a board). */
 void userlist_format(char *buf, size_t sz, const char *userid,
@@ -122,8 +128,6 @@ void setbpath(char *buf, const char *boardname);
 void sort_bcache(void);
 void setbtotal(int bid);
 void board_touch_sr(int bid, time_t now_time);
-/* The account of a name: its person ID, or -1. */
-int passwd_load_user(const char *userid, userec_t *buf);
 int purge_user_account(int id, const char *userid, const char *action_tag,
                        uint32_t by, const char *reason);
 /* The n-th (from 1) session of a person, or NULL. */

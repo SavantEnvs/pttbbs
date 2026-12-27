@@ -4,13 +4,11 @@
 package read
 
 import (
-	"bytes"
-	"encoding/binary"
-	"fmt"
 	"strings"
 
 	"bof/lib/big5uao"
 	"bof/policy"
+	"bof/service/person/client"
 	"bof/shm"
 )
 
@@ -66,28 +64,34 @@ func (s *Reader) Person(name string) (Person, error) {
 	if !ok {
 		return Person{}, errNoPerson
 	}
-	rec, err := s.person.Call(fmt.Sprintf("GET_ACCOUNT %d", e.ID), nil)
-	if err != nil || len(rec) != shm.UserecSize {
-		return Person{}, errNoPerson
+	var a struct {
+		DisplayName  []byte `json:"display_name"`
+		Published    int64  `json:"published_at"`
+		Perms        uint32 `json:"bbs_userlevel"`
+		ShowNSFW     int    `json:"show_nsfw"`
+		NumLoginDays int    `json:"bbs_numlogindays"`
+		NumPosts     int    `json:"bbs_numposts"`
+		Badpost      int    `json:"bbs_badpost"`
+		Email        string `json:"email"`
+		Agreement    int    `json:"bbs_ua_version"`
+		TwoFA        int    `json:"bbs_2fa"`
 	}
-	u32 := func(off int) uint32 { return binary.LittleEndian.Uint32(rec[off:]) }
-	text := func(off, n int) []byte {
-		b, _, _ := bytes.Cut(rec[off:off+n], []byte{0})
-		return b
+	if s.person.Get(&a, "GET_ACCOUNT", client.Fields("id", e.ID)) != nil {
+		return Person{}, errNoPerson
 	}
 	return Person{
 		ID:           e.ID,
 		Name:         e.Name,
-		DisplayName:  big5uao.Decode(text(shm.UserecNickname, shm.UserecNicknameLen)),
-		Published:    int64(u32(shm.UserecFirstlogin)),
-		Perms:        u32(shm.UserecUserlevel),
-		ShowNSFW:     rec[shm.UserecOver18] != 0,
-		NumLoginDays: int(u32(shm.UserecNumlogindays)),
-		NumPosts:     int(u32(shm.UserecNumposts)),
-		Badpost:      int(rec[shm.UserecBadpost]),
-		Email:        string(text(shm.UserecEmail, shm.UserecEmailLen)),
-		Agreement:    int(rec[shm.UserecAgreement]),
-		TOTPEnabled:  rec[shm.Userec2FA] != 0,
+		DisplayName:  big5uao.Decode(a.DisplayName),
+		Published:    a.Published,
+		Perms:        a.Perms,
+		ShowNSFW:     a.ShowNSFW != 0,
+		NumLoginDays: a.NumLoginDays,
+		NumPosts:     a.NumPosts,
+		Badpost:      a.Badpost,
+		Email:        a.Email,
+		Agreement:    a.Agreement,
+		TOTPEnabled:  a.TwoFA != 0,
 	}, nil
 }
 

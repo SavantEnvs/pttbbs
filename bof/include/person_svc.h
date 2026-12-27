@@ -11,10 +11,13 @@
 
 #include "bof_struct.h"
 
+struct bof_bbs_account_t;
+struct bof_bbs_counters_t;
+
 /* person.svc: -1 with person_svc_last_error() (a Lemmy error name). */
 void person_svc_set_socket(const char *path);
 const char *person_svc_last_error(void);
-int  person_svc_register(const userec_t *u, const char *ip, uint32_t *person_id);
+int  person_svc_register(const struct bof_bbs_account_t *a, const char *ip, uint32_t *person_id);
 int  person_svc_set_password(uint32_t person_id, const char *userid, const char *fhash,
                              const char *bhash);
 /* Money: -1 if no answer; a short debit without clamp is
@@ -30,8 +33,8 @@ int  person_svc_transfer(uint32_t from, int64_t debit, const uint32_t *to, int n
                          int64_t credit, const char *reason, int64_t *before,
                          int64_t *after);
 /* Changes the money, moderation and activity counters of an account at once:
- * deltas, then the values of the fields in set. On success u (may be NULL)
- * gets the counters as they are now. */
+ * deltas, then the values of the fields in set. On success c (may be NULL)
+ * gets the counters as they are now, with money_before. */
 typedef struct person_adjust_t {
     int64_t money;
     int clamp;                  /* a short debit takes the balance to 0 */
@@ -55,7 +58,7 @@ typedef struct person_adjust_t {
 #define PERSON_SET_LASTSEEN          (1u << 8)
 #define PERSON_SET_LASTHOST          (1u << 9)
 int  person_svc_adjust(uint32_t person_id, const person_adjust_t *a, const char *reason,
-                       userec_t *u, int64_t *money_before);
+                       struct bof_bbs_counters_t *c);
 /* The registration (verification) of an account: the fields in set
  * (PERSON_REG_*) and the permission bits, changed at once. */
 typedef struct person_registration_t {
@@ -100,14 +103,13 @@ int  person_svc_set_settings(uint32_t person_id, const person_settings_t *s);
 /* Sets and clears permission bits at once; -1 if no answer. */
 int  person_svc_perms(uint32_t person_id, uint32_t set, uint32_t clear,
                       const char *reason, uint32_t *before, uint32_t *after);
-/* The counters of an account as person.svc keeps them, into u. */
-int  person_svc_counters(uint32_t person_id, userec_t *u);
+int  person_svc_counters(uint32_t person_id, struct bof_bbs_counters_t *c);
 /* Blocked person names of person_id (from person.svc); returns count or -1. */
 int  person_svc_blocks(uint32_t person_id, char names[][IDLEN + 1], int max);
 /* Blocks (block != 0) or unblocks (0) target_id for person_id; 0 or -1. */
 int  person_svc_block(uint32_t person_id, uint32_t target_id, int block);
-/* The account as backup (a record of it) has it, but password and 2FA. */
-int  person_svc_restore(uint32_t person_id, const userec_t *backup);
+/* The account as backup has it, but password and 2FA. */
+int  person_svc_restore(uint32_t person_id, const struct bof_bbs_account_t *backup);
 int  person_svc_set_2fa(uint32_t person_id, uint8_t mode);
 /* A new secret (base32) and n backup codes, in mode (0: not on yet). */
 int  person_svc_enable_2fa(uint32_t person_id, uint8_t mode, const char *secret,
@@ -176,9 +178,8 @@ int  person_svc_check_totp(const char *nonce, const char *code, uint32_t *person
 /* The account of a person, deleted too (-1: not an account, or no answer). */
 int  person_svc_person(uint32_t person_id, uint32_t *firstlogin,
                        char *name, size_t name_sz, int *deleted);
-/* The record of account person_id as stored (no conversion); 0 or -1. */
-int  person_svc_account(uint32_t person_id, userec_t *u);
-/* How long a call waits for the whole reply (ms <= 0: the default, 5s). */
+int  person_svc_account(uint32_t person_id, struct bof_bbs_account_t *a);
+/* How long a call waits for the reply (ms <= 0: the default, 5s). */
 void person_svc_set_timeout_ms(int ms);
 /* 0 if person.svc answers. */
 int  person_svc_ping(void);
@@ -207,8 +208,8 @@ int  person_svc_regform_list_ids(char userids[][IDLEN + 1], int max);
  * and person.svc answers, as attach_SHM() exits without SHM; then "not
  * found" means the account is gone, not that person.svc is down. */
 void require_person_svc(void);
-/* Up to max accounts from person from on (as stored), with their IDs;
- * returns how many (0: no more), or -1. */
-int  person_svc_list_accounts(uint32_t from, int max, uint32_t *ids, userec_t *recs);
+/* Up to max accounts from person from on, in order of their IDs; returns how
+ * many (0: no more), or -1. */
+int  person_svc_list_accounts(uint32_t from, int max, struct bof_bbs_account_t *out);
 
 #endif

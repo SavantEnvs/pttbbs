@@ -21,7 +21,7 @@ import (
 // backup takes a checkpoint of core/ by BACKUP and adds the table of
 // legacy slots (frozen, outside core/) to it.
 func (c ctlClient) backup(bbsHome, name string) (string, error) {
-	out, err := c.call("BACKUP "+name+"\n", 10*time.Minute)
+	out, err := c.call("path", "BACKUP", 10*time.Minute, "name", name)
 	if err != nil {
 		return "", err
 	}

@@ -12,15 +12,17 @@ package bbs
 #include <string.h>
 #include <unistd.h>
 #include "cmbbs.h"
+#include "bof.h"
+#include "bof_charset.h"
 #include "bof_common.h"
 #include "ipc.h"
 
 // The nickname of the account of person id, as stored; -1 if none.
 static int person_nickname(uint32_t id, char *nick, int nicksz) {
-    userec_t u;
-    if (person_svc_account(id, &u) != 0 || !u.userid[0])
+    bof_bbs_account_t u;
+    if (person_svc_account(id, &u) != 0 || !u.name[0])
         return -1;
-    strlcpy(nick, u.nickname, nicksz);
+    mb_to_storage(u.display_name, nick, nicksz);
     return 0;
 }
 

@@ -179,11 +179,11 @@ setupnewuser(const userec_t *user)
     int             uid;
 
     // The backend of the accounts (person.svc) makes it.
-    bof_error_t err = bof_bbs_register(NULL, user, fromhost, &uid);
+    bof_error_t err = bof_bbs_register(NULL, BOF_ACCOUNT(user), fromhost, &uid);
     if (err != BOF_OK)
         new_account_failed(bof_error_name(err));
     log_usies("APPLY", TEMPFORMAT(32, "uid %d", uid));
-    log_account_event("CREATE", uid, user, fromhost);
+    log_account_event("CREATE", uid, BOF_ACCOUNT(user), fromhost);
     return uid;
 }
 
@@ -666,7 +666,7 @@ new_register(void)
 #endif
 
     // Go on only as the account just made, not another of this name.
-    if (bofsvc_create_account(fromhost, &newuser, &uid, &approved) < 0)
+    if (bofsvc_create_account(fromhost, BOF_ACCOUNT(&newuser), &uid, &approved) < 0)
         new_account_failed(bofsvc_last_error());
     if (uid <= 0 || initcuser(newuser.userid) != uid) {
 	vmsg("無法建立帳號");

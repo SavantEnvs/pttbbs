@@ -26,27 +26,26 @@ shim_create_account(const char *name, const char *from, const char *fhash,
                     const char *bhash, const char *email, int over_18,
                     uint32_t uflag, int *id, int *approved)
 {
-    const time4_t now = time_to_time4(time(NULL));
-    userec_t u;
+    const time_t now = time(NULL);
+    bof_bbs_account_t u;
     int err;
 
     memset(&u, 0, sizeof(u));
-    if (strlen(name) >= sizeof(u.userid) || strlen(email) >= sizeof(u.email) ||
-        strlen(fhash) >= sizeof(u.pw_fhash) || strlen(bhash) >= sizeof(u.pw_bhash))
+    if (strlen(name) > IDLEN || strlen(email) >= EMAILSZ ||
+        strlen(fhash) >= sizeof(u.bbs_fhash) || strlen(bhash) >= sizeof(u.bbs_bhash))
         return BOF_ERR_INVALID_BODY_FIELD;
-    u.version = PASSWD_VERSION;
-    strlcpy(u.userid, name, sizeof(u.userid));
-    strlcpy(u.pw_fhash, fhash, sizeof(u.pw_fhash));
-    strlcpy(u.pw_bhash, bhash, sizeof(u.pw_bhash));
+    strlcpy(u.name, name, sizeof(u.name));
+    strlcpy(u.bbs_fhash, fhash, sizeof(u.bbs_fhash));
+    strlcpy(u.bbs_bhash, bhash, sizeof(u.bbs_bhash));
     strlcpy(u.email, email, sizeof(u.email));
-    strlcpy(u.lasthost, from, sizeof(u.lasthost));
-    u.over_18 = !!over_18;
-    u.firstlogin = u.lastlogin = u.lastseen = now;
-    u.userlevel = PERM_DEFAULT;
-    u.uflag = UF_BRDSORT | UF_ADBANNER | uflag;
-    u.chatmsg = CHATMSG_ON;
-    u.numlogindays = 1;
-    u.ua_version = user_agreement_version();
+    strlcpy(u.bbs_counters.lasthost, from, sizeof(u.bbs_counters.lasthost));
+    u.show_nsfw = !!over_18;
+    u.published_at = u.bbs_counters.lastlogin = u.bbs_counters.lastseen = now;
+    u.bbs_perms = PERM_DEFAULT;
+    u.bbs_uflag = UF_BRDSORT | UF_ADBANNER | uflag;
+    u.bbs_pager = CHATMSG_ON;
+    u.bbs_counters.numlogindays = 1;
+    u.bbs_ua_version = user_agreement_version();
 
     err = bof_bbs_create_account(NULL, &u, from, id, approved);
     explicit_bzero(&u, sizeof(u));

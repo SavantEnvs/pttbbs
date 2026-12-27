@@ -419,14 +419,14 @@ typedef struct bof_person_ops_t {
                                 const char *fhash, const char *bhash);
     bof_error_t (*rename_account)(void *ctx, const struct bof_person_t *p, const char *from,
                                   const char *to, unsigned flags);
-    bof_error_t (*register_account)(void *ctx, const struct userec_t *u,
+    bof_error_t (*register_account)(void *ctx, const bof_bbs_account_t *a,
                                     const char *ip, int *person_id);
     bof_error_t (*enable_2fa)(void *ctx, const struct bof_person_t *p, const char *userid,
                               const bof_bbs_enable_2fa_t *req);
     bof_error_t (*verify_2fa)(void *ctx, const struct bof_person_t *p, const char *userid,
                               const char *code);
     bof_error_t (*restore_account)(void *ctx, const struct bof_person_t *p,
-                                   const struct userec_t *backup);
+                                   const bof_bbs_account_t *backup);
     bof_error_t (*transfer)(void *ctx, const struct bof_person_t *from,
                             const struct bof_person_t *to, int count,
                             const bof_bbs_transfer_t *req, int64_t *before,
@@ -447,10 +447,9 @@ void bof_person_set(const bof_person_ops_t *ops, void *ctx);
  * bof_bbs_resolve_person()): the person ID of a userid (0: none) and the
  * record of a person ID (0 if read). By default the person SHM and
  * person.svc. */
-struct userec_t;
 typedef struct bof_accounts_ops_t {
     int (*search)(const char *userid);
-    int (*query)(int person_id, struct userec_t *out);
+    int (*query)(int person_id, bof_bbs_account_t *out);
 } bof_accounts_ops_t;
 
 /* Sets where accounts are found; NULL: the default again. */

@@ -10,13 +10,13 @@
 int
 shim_password_hashes(const char *user, shim_hashes_t *out)
 {
-    userec_t u;
+    bof_bbs_account_t u;
 
     memset(out, 0, sizeof(*out));
-    if (passwd_load_user(user, &u) <= 0)
+    if (bof_host_find_account(user, &u) <= 0)
         return BOF_ERR_COULDNT_FIND_PERSON;
-    strlcpy(out->fhash, u.pw_fhash, sizeof(out->fhash));
-    strlcpy(out->bhash, u.pw_bhash, sizeof(out->bhash));
+    strlcpy(out->fhash, u.bbs_fhash, sizeof(out->fhash));
+    strlcpy(out->bhash, u.bbs_bhash, sizeof(out->bhash));
     explicit_bzero(&u, sizeof(u));
     return BOF_OK;
 }
@@ -24,23 +24,19 @@ shim_password_hashes(const char *user, shim_hashes_t *out)
 int
 shim_check_password(const shim_hashes_t *h, char *plain)
 {
-    userec_t u = { 0 };
-
-    strlcpy(u.pw_fhash, h->fhash, sizeof(u.pw_fhash));
-    strlcpy(u.pw_bhash, h->bhash, sizeof(u.pw_bhash));
-    return checkuser_passwd(&u, plain);
+    return bof_host_check_password(h->fhash, h->bhash, plain);
 }
 
 int
 shim_hash_password(char *plain, shim_hashes_t *out)
 {
-    userec_t u = { 0 };
+    char fhash[BOF_HOST_FHASH_SIZE], bhash[BOF_HOST_BHASH_SIZE];
 
     if (!*plain)
         return BOF_ERR_INVALID_BODY_FIELD;
-    setuser_passwd(&u, plain);
-    strlcpy(out->fhash, u.pw_fhash, sizeof(out->fhash));
-    strlcpy(out->bhash, u.pw_bhash, sizeof(out->bhash));
+    bof_host_hash_password(plain, fhash, bhash);
+    strlcpy(out->fhash, fhash, sizeof(out->fhash));
+    strlcpy(out->bhash, bhash, sizeof(out->bhash));
     explicit_bzero(plain, strlen(plain));
     return BOF_OK;
 }

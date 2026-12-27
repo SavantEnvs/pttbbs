@@ -16,6 +16,16 @@ This file is encoded in UTF-8.
 >   ```
 
 ---
+## refactor(bof): Give bof its own account struct
+
+**person.svc: 協定改了（不再傳 `userec_t`），所有會連 person.svc 的程式要一起換**
+
+- 先整個關站（mbbsd、logind、gw-http 與所有服務都停），全部換新再開。新舊混用時，誰都不能登入、註冊。
+- 一起換的有：person.svc、person.ctl、bof.svc、nest.svc、register.svc 等所有服務，mbbsd、logind、angelbeats、xchatd，`util/` 的程式，還有 gw-http。
+- 不用轉檔：person.db、`.PASSWDS` 的備份、`person.json` 和 SHM 的格式都沒有改。
+- 自己寫的程式若直接對 person.svc 的 socket 說話，照 `bof/service/person/README.md` 改；在 repository 裡的都改好了。
+
+---
 ## fix(nest): Keep the header of posts true
 
 **nest: 改標題時，文章檔裡的「標題:」跟著改；網頁編輯文章時不再顯示檔頭**

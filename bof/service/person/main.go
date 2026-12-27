@@ -138,7 +138,7 @@ func main() {
 		log.Fatalf("[person.svc] open sessions: %v", err)
 	}
 	defer sess.Close()
-	srv := daemon.NewServer(st, sess, pw, passwd.RecordSize, func(rec []byte) daemon.Fields {
+	srv := daemon.NewServer(st, sess, pw, func(rec []byte) daemon.Fields {
 		f := passwd.Parse(rec)
 		return daemon.Fields{UserID: f.UserID, Firstlogin: f.Firstlogin, PersonID: f.PersonID,
 			Userlevel: f.Userlevel, Role: f.Role, TwoFA: f.TwoFA, PasswordFP: f.PasswordFP, LastHost: f.LastHost,

@@ -316,6 +316,115 @@ test_edit_board_header(void)
 
 int bof_test_failures;
 
+// The fields of userec_t that an account does not have.
+static void
+clear_unknown(userec_t *u)
+{
+    u->version = 0;
+    u->pad_1 = u->pad_3 = 0;
+    u->pad_2 = u->_unused8 = u->_unused10 = 0;
+    memset(u->_unused, 0, sizeof(u->_unused));
+    memset(u->_unused5, 0, sizeof(u->_unused5));
+    memset(u->_unused_birth, 0, sizeof(u->_unused_birth));
+    memset(u->_unused_mind, 0, sizeof(u->_unused_mind));
+    memset(u->chkpad1, 0, sizeof(u->chkpad1));
+    memset(u->pad_tail, 0, sizeof(u->pad_tail));
+    u->deprecated_wmsg_ui_type = 0;
+    u->deprecated_lastsong = u->deprecated_last_mail_time = 0;
+    u->deprecated_withme = u->deprecated_daily_mail_count = 0;
+    u->_unused_conn6_win = u->_unused_conn6_lose = u->_unused_conn6_tie = 0;
+    u->_unused_go_win = u->_unused_go_lose = u->_unused_go_tie = 0;
+    u->_unused_dark_win = u->_unused_dark_lose = u->_unused_dark_tie = 0;
+}
+
+// A record with something in every byte.
+static userec_t
+full_account(void)
+{
+    userec_t u;
+
+    memset(&u, 0xA5, sizeof(u));
+#define TEXT(f, n) do { memset(u.f, 0, sizeof(u.f)); wide(u.f, n); } while (0)
+#define NAME(f, s) do { memset(u.f, 0, sizeof(u.f)); STRLCPY(u.f, s); } while (0)
+    NAME(userid, "abcdefghijkl");
+    TEXT(realname, 9);
+    TEXT(nickname, 11);
+    TEXT(address, 24);
+    TEXT(justify, 19);
+    TEXT(career, 19);
+    NAME(pw_fhash, "0123456789abc");
+    NAME(pw_bhash, "$2b$10$0123456789012345678901234567890123456789012345678901234");
+    NAME(lasthost, "255.255.255.255");
+    NAME(email, "a@b.c");
+    NAME(myangel, "angel");
+#undef TEXT
+#undef NAME
+    return u;
+}
+
+static void
+test_account_round_trip(void)
+{
+    userec_t u = full_account(), back, was, one, two;
+    bof_bbs_account_t a;
+
+    u.person_id = INT32_MAX;
+    EXPECT(bof_account_import_stored(&a, &u) == &a);
+    EXPECT_INT(a.published_at, INT64_C(0xA5A5A5A5));
+    EXPECT_INT(a.bbs_counters.lastlogin, INT64_C(0xA5A5A5A5));
+    EXPECT_INT(a.bbs_exmailbox, INT64_C(0xA5A5A5A5));
+    EXPECT_INT(a.bbs_counters.money, (int32_t)0xA5A5A5A5);
+    EXPECT_INT(strlen(a.display_name), 11 * (MB_IS_UTF8 ? 3 : 2));
+    memset(&back, 0, sizeof(back));
+    EXPECT_INT(bof_account_export_stored(&back, &a), 0);
+    was = u;
+    clear_unknown(&was);
+    EXPECT(memcmp(&back, &was, sizeof(back)) == 0);
+
+    // What an account does not have stays in the record it is written to.
+    memset(&a, 0, sizeof(a));
+    one = u;
+    EXPECT_INT(bof_account_export_stored(&one, &a), 0);
+    memset(&two, 0, sizeof(two));
+    bof_account_export_stored(&two, &a);
+    clear_unknown(&u);
+    was = full_account();
+    clear_unknown(&one);
+    EXPECT(memcmp(&one, &two, sizeof(one)) == 0);
+    memset(&one, 0xA5, sizeof(one));
+    EXPECT_INT(bof_account_export_stored(&one, &a), 0);
+    EXPECT_INT(one._unused[3], (char)0xA5);
+    EXPECT_INT(one.pad_tail[19], (char)0xA5);
+    EXPECT_INT(one._unused_dark_tie, 0xA5A5);
+    EXPECT_INT(one.deprecated_lastsong, (time4_t)0xA5A5A5A5);
+}
+
+static void
+test_account_limits(void)
+{
+    userec_t u;
+    bof_bbs_account_t a;
+
+    memset(&u, 0, sizeof(u));
+    bof_account_import(&a, &u);
+    strlcpy(a.display_name, "a", sizeof(a.display_name));
+    wide(a.display_name + 1, 15);
+    a.bbs_counters.money = INT64_MAX;
+    a.bbs_counters.badpost = 256;
+    a.bbs_counters.numposts = -1;
+    a.published_at = INT64_C(0xF0000000);
+    if (MB_IS_BIG5) {
+        // Cut between characters, and told.
+        EXPECT_INT(bof_account_export(&u, &a), 1);
+        EXPECT_INT(strlen(u.nickname), 23);
+    }
+    bof_account_export(&u, &a);
+    EXPECT_INT(u.money, INT32_MAX);
+    EXPECT_INT(u.badpost, UINT8_MAX);
+    EXPECT_INT(u.numposts, 0);
+    EXPECT_INT((uint32_t)u.firstlogin, 0xF0000000u);
+}
+
 int
 main(void)
 {
@@ -332,6 +441,8 @@ main(void)
     RUN(test_community_round_trip);
     RUN(test_community_changes);
     RUN(test_edit_board_header);
+    RUN(test_account_round_trip);
+    RUN(test_account_limits);
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
     if (system(cmd) != 0)
         fprintf(stderr, "could not remove %s\n", dir);

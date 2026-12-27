@@ -79,7 +79,5 @@ bof_person_key(const bof_person_t *p)
     return (uint32_t)(p->bbs_local_user & 0xffffffffu);
 }
 
-// The counters of the record u (bof_bbs_counters_into() backwards).
-void bof_counters_of(const userec_t *u, bof_bbs_counters_t *c);
 
 #endif /* BOF_BOF_INT_H */

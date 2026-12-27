@@ -192,10 +192,6 @@ void hbflreload(int bid);
 int is_hidden_board_friend(int bid, uint32_t person);
 
 /* passwd: person.svc keeps the records (userec_t). */
-void userec_copy_registration(userec_t *dst, const userec_t *src);
-void userec_copy_settings(userec_t *dst, const userec_t *src);
-void userec_copy_counters(userec_t *dst, const userec_t *src);
-void userec_mem_to_storage(userec_t *u);
 /* How accounts verified themselves: an email, a phone. Kept by
  * person.svc; do not change the values. */
 typedef enum {
@@ -208,7 +204,8 @@ typedef enum {
 // through BoF (bof_bbs_purge_person()).
 int  purge_user_account(int id, const char *userid, const char *action_tag,
                         uint32_t by, const char *reason);
-void log_account_event(const char *action, int id, const userec_t *u,
+struct bof_bbs_account_t;
+void log_account_event(const char *action, int id, const struct bof_bbs_account_t *a,
                        const char *from);
 /* The record of account id (zeros, 0 if there is none; -1 on errors). */
 int  passwd_query (int id, userec_t *buf);

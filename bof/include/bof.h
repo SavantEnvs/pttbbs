@@ -147,7 +147,7 @@ bof_error_t bof_last_write_error(void);
  * ------------------------------------------------------------------------ */
 
 /* A person (Lemmy's person.id, an int32 serial never reused), given by
- * person.svc (userec_t.person_id). 0 means unknown, the system, or not
+ * person.svc. 0 means unknown, the system, or not
  * given yet. The BBS account behind a person (Lemmy's local_user) is its
  * person ID and firstlogin (bof_bbs_local_user()). */
 typedef int32_t bof_person_id_t;
@@ -158,7 +158,7 @@ typedef int32_t bof_person_id_t;
 typedef struct bof_person_t {
     bof_person_id_t id;        /* from person.svc; 0 if not given yet */
     char name[16];             /* the BBS userid */
-    char display_name[24];     /* the BBS nickname */
+    char display_name[64];     /* the BBS nickname */
     int64_t published;         /* when the account was made (firstlogin) */
     int admin;                 /* Lemmy's admin: a sysop of the BBS */
     /* BBS: the account (as bof_actor_t.bbs_local_user), its permissions
@@ -434,16 +434,39 @@ bof_error_t bof_bbs_adjust(const bof_actor_t *actor,
                            bof_bbs_counters_t *out);
 bof_error_t bof_bbs_get_counters(const bof_person_ref_t *person,
                                  bof_bbs_counters_t *out);
-/* BBS: the counters into the userec_t u. */
-struct userec_t;
-void bof_bbs_counters_into(const bof_bbs_counters_t *c, struct userec_t *u);
 
-/* BBS: a new account (Lemmy's Register), the userec_t u made by the BBS,
- * registering from ip; *person_id gets its person ID. Errors:
+/* BBS: an account with all that its owner and the admins see (Lemmy's person
+ * and local_user, and more of the BBS). To register one, id and what person.svc
+ * decides are not needed. */
+typedef struct bof_bbs_account_t {
+    bof_person_id_t id;
+    char name[16];
+    char display_name[64];
+    char email[64];
+    int64_t published_at;
+    int show_nsfw;
+    uint32_t bbs_perms, bbs_roles;
+    char bbs_fhash[16], bbs_bhash[72];  /* of the password */
+    int bbs_2fa;
+    char bbs_realname[64], bbs_address[128], bbs_career[64];
+    char bbs_justify[64];               /* how it was verified */
+    int bbs_ua_version;                 /* user agreement */
+    uint32_t bbs_uflag, bbs_loginview;
+    int bbs_signature, bbs_comment_theme, bbs_pager, bbs_invisible;
+    char bbs_myangel[16];
+    int64_t bbs_timesetangel, bbs_timeplayangel;
+    int64_t bbs_exmailbox;
+    int bbs_five[3], bbs_chc[3];        /* win, lose, tie */
+    int bbs_chess_elo_rating;
+    bof_bbs_counters_t bbs_counters;
+} bof_bbs_account_t;
+
+/* BBS: a new account (Lemmy's Register), registering from ip; *person_id gets its person ID. Errors:
  * user_already_exists, bbs_registration_limit, bbs_too_many_users,
  * email_already_exists, bbs_email_blocked (its email, if any). */
-bof_error_t bof_bbs_register(const bof_actor_t *actor, const struct userec_t *u,
-                             const char *ip, int *person_id);
+bof_error_t bof_bbs_register(const bof_actor_t *actor,
+                             const bof_bbs_account_t *a, const char *ip,
+                              int *person_id);
 
 /* BBS: whether new accounts are taken now (no NO_REG in BBSHOME). */
 int bof_bbs_registration_open(void);
@@ -454,19 +477,19 @@ int bof_bbs_registration_open(void);
 bof_error_t bof_bbs_check_new_name(const char *name, int *too_near);
 
 /* BBS: bof_bbs_register() with these checks, for a person who verified the
- * email of u: clears what was left of an account of that name, and approves
+ * email of a: clears what was left of an account of that name, and approves
  * the new one if the site takes that email for it (etc/email/auto_approve).
  * *approved gets 1, 0, or -1 if it should be but could not. */
 bof_error_t bof_bbs_create_account(const bof_actor_t *actor,
-                                   const struct userec_t *u, const char *ip,
+                                   const bof_bbs_account_t *a, const char *ip,
                                    int *person_id, int *approved);
 
-/* BBS: the account as backup (a record of it from a backup of the
- * accounts) has it, but its password and 2FA, at once. Only an account
+/* BBS: the account as backup (from a backup of the accounts) has
+ * it, but its password and 2FA, at once. Only an account
  * admin, with bbs_person. */
 bof_error_t bof_bbs_restore_account(const bof_actor_t *actor,
                                     const bof_person_ref_t *person,
-                                    const struct userec_t *backup);
+                                    const bof_bbs_account_t *backup);
 
 /* BBS: money from one account to others (red envelopes): debit from from,
  * credit to each of the count persons of to, all or nothing. A debit
@@ -485,7 +508,7 @@ bof_error_t bof_bbs_transfer(const bof_actor_t *actor,
                              int64_t *before, int64_t *after);
 
 /* The password (Lemmy's ChangePassword), as its hashes (pw_fhash and
- * pw_bhash, as userec_t keeps them); person.svc also ends the web logins. */
+ * pw_bhash, as accounts have them); person.svc also ends the web logins. */
 typedef struct bof_bbs_set_password_t {
     bof_person_ref_t person;
     const char *bbs_fhash, *bbs_bhash;

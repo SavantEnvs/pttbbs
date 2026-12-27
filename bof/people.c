@@ -148,57 +148,57 @@ bof_list_communities(const bof_list_communities_t *req,
 }
 
 static void
-fill_person(const userec_t *u, bof_person_t *out)
+fill_person(const bof_bbs_account_t *u, bof_person_t *out)
 {
     memset(out, 0, sizeof(*out));
-    out->id = (bof_person_id_t)u->person_id;
-    strlcpy(out->name, u->userid, sizeof(out->name));
-    strlcpy(out->display_name, u->nickname, sizeof(out->display_name));
-    out->published = u->firstlogin ? (int64_t)time4_to_time(u->firstlogin) : 0;
-    out->admin = (u->userlevel & PERM_SYSOP) != 0;
-    out->bbs_local_user = bof_bbs_local_user((int)u->person_id, u->firstlogin);
-    out->bbs_perms = u->userlevel;
-    out->bbs_numlogindays = u->numlogindays;
-    out->bbs_numposts = u->numposts;
-    out->bbs_badpost = u->badpost;
-    out->show_nsfw = u->over_18;
+    out->id = u->id;
+    strlcpy(out->name, u->name, sizeof(out->name));
+    strlcpy(out->display_name, u->display_name, sizeof(out->display_name));
+    out->published = u->published_at;
+    out->admin = (u->bbs_perms & PERM_SYSOP) != 0;
+    out->bbs_local_user = bof_bbs_local_user(u->id, (uint32_t)u->published_at);
+    out->bbs_perms = u->bbs_perms;
+    out->bbs_numlogindays = (int)u->bbs_counters.numlogindays;
+    out->bbs_numposts = (int)u->bbs_counters.numposts;
+    out->bbs_badpost = u->bbs_counters.badpost;
+    out->show_nsfw = u->show_nsfw;
 }
 
 static int
-passwd_search(const char *userid)
+host_search(const char *userid)
 {
     return searchuser(userid, NULL);
 }
 
-static const bof_accounts_ops_t passwd_accounts = {
-    passwd_search, passwd_query,
+static const bof_accounts_ops_t host_accounts = {
+    host_search, bof_host_get_account,
 };
-static const bof_accounts_ops_t *accounts = &passwd_accounts;
+static const bof_accounts_ops_t *accounts = &host_accounts;
 
 void
 bof_accounts_set(const bof_accounts_ops_t *ops)
 {
-    accounts = ops ? ops : &passwd_accounts;
+    accounts = ops ? ops : &host_accounts;
 }
 
 // The account named userid, into u; its person ID, or 0.
 static int
-load_account(const char *userid, userec_t *u)
+load_account(const char *userid, bof_bbs_account_t *u)
 {
     int id = accounts->search(userid);
-    if (id < 1 || accounts->query(id, u) != 0 || !u->userid[0])
+    if (id < 1 || accounts->query(id, u) != 0 || !u->name[0])
         return 0;
     return id;
 }
 
 // The account of person id if it is still the one made at firstlogin.
 static int
-live_account(int id, uint32_t firstlogin, userec_t *u)
+live_account(int id, uint32_t firstlogin, bof_bbs_account_t *u)
 {
     if (id < 1 || accounts->query(id, u) != 0)
         return 0;
-    return u->userid[0] && (int)u->person_id == id &&
-           (uint32_t)u->firstlogin == firstlogin;
+    return u->name[0] && u->id == id &&
+           (uint32_t)u->published_at == firstlogin;
 }
 
 bof_error_t
@@ -207,7 +207,7 @@ bof_bbs_resolve_person(const bof_person_ref_t *ref, bof_person_t *out)
     char name[IDLEN + 1] = "";
     uint32_t firstlogin = 0;
     int id = 0, deleted = 0;
-    userec_t u;
+    bof_bbs_account_t u;
 
     if (!ref || !out || (!ref->id && !ref->name && !ref->bbs_local_user) ||
         ref->id < 0 || (ref->name && !is_validuserid(ref->name)))
@@ -219,12 +219,12 @@ bof_bbs_resolve_person(const bof_person_ref_t *ref, bof_person_t *out)
     } else if (ref->name) {
         if ((id = load_account(ref->name, &u)) <= 0)
             return BOF_ERR_COULDNT_FIND_PERSON;
-        firstlogin = (uint32_t)u.firstlogin;
+        firstlogin = (uint32_t)u.published_at;
     } else {
         id = ref->id;
-        if (accounts->query(id, &u) == 0 && u.userid[0] &&
-            (int)u.person_id == id)
-            firstlogin = (uint32_t)u.firstlogin;
+        if (accounts->query(id, &u) == 0 && u.name[0] &&
+            u.id == id)
+            firstlogin = (uint32_t)u.published_at;
         else if (person_svc_person((uint32_t)id, &firstlogin, name,
                                    sizeof(name), &deleted) < 0)
             return BOF_ERR_COULDNT_FIND_PERSON;
@@ -265,7 +265,7 @@ bof_bbs_person_id(uint64_t bbs_local_user)
 bof_error_t
 bof_get_person(const char *name, bof_person_t *out)
 {
-    userec_t u;
+    bof_bbs_account_t u;
 
     if (!name || !out || !is_validuserid(name))
         return BOF_ERR_INVALID_BODY_FIELD;

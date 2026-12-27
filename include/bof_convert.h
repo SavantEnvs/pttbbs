@@ -41,6 +41,25 @@ unsigned bof_post_export_stored(fileheader_t *fh, const bof_post_t *p);
  * NULL if fh is. */
 #define BOF_POST(fh) bof_post_import(&(bof_post_t){ .bbs_modes = 0 }, (fh))
 
+/* The text field src of a record (sz bytes, maybe without a NUL) into dst,
+ * and text into the field dst, unless it says so already; 1 if it was cut.
+ * stored: the record is as stored, not in the encoding of the program. */
+void bof_text_import(char *dst, size_t dstsz, const char *src, size_t sz,
+                     int stored);
+int bof_text_export(char *dst, size_t sz, const char *text, int stored);
+
+/* The record of an account, in memory or as stored. An export changes what a
+ * says and keeps the rest of u; 1 if a text was cut. */
+bof_bbs_account_t *bof_account_import(bof_bbs_account_t *a, const userec_t *u);
+bof_bbs_account_t *bof_account_import_stored(bof_bbs_account_t *a,
+                                             const userec_t *u);
+int bof_account_export(userec_t *u, const bof_bbs_account_t *a);
+int bof_account_export_stored(userec_t *u, const bof_bbs_account_t *a);
+void bof_counters_export(userec_t *u, const bof_bbs_counters_t *c);
+
+/* u as a const bof_bbs_account_t * for a call of bof, as BOF_POST(). */
+#define BOF_ACCOUNT(u) bof_account_import(&(bof_bbs_account_t){ .id = 0 }, (u))
+
 /* A board header, that of slot bid. */
 bof_community_t *bof_community_import(bof_community_t *c,
                                       const boardheader_t *bh, int bid);

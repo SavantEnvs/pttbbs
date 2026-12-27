@@ -137,9 +137,9 @@ int bofsvc_set_contact_email(const char *user, const char *from,
 int bofsvc_check_profile(const char *from, const char *field,
                          const char *value);
 
-/* Makes the account u (its texts, password hashes, uflag and over_18), whose
+/* Makes the account a (its texts, password hashes, uflag and show_nsfw), whose
  * email the person verified. *approved: see bof_bbs_create_account(). */
-int bofsvc_create_account(const char *from, const struct userec_t *u,
+int bofsvc_create_account(const char *from, const struct bof_bbs_account_t *a,
                           int *person_id, int *approved);
 
 /* Approves or denies (with a reason) a registration form kept by person.svc,

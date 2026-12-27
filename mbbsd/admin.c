@@ -67,7 +67,9 @@ static int retrieve_backup(userec_t *user)
 	// The backup, but the password and 2FA of now, through bof.
 	bof_actor_t me = mbbsd_user_actor();
 	bof_person_ref_t ref = { .name = user->userid };
-	bof_error_t err = bof_bbs_restore_account(&me, &ref, user);
+	bof_bbs_account_t backup;   // as stored
+	bof_error_t err = bof_bbs_restore_account(&me, &ref,
+		bof_account_import_stored(&backup, user));
 	if (err != BOF_OK) {
 	    vmsgf("無法還原: %s", bof_error_name(err));
 	    return -1;

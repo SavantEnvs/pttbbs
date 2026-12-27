@@ -11,7 +11,7 @@ int
 shim_contact(const char *user, shim_contact_t *out)
 {
     bof_person_t p;
-    userec_t u;
+    bof_bbs_account_t u;
     int err;
 
     memset(out, 0, sizeof(*out));
@@ -20,9 +20,9 @@ shim_contact(const char *user, shim_contact_t *out)
     if (person_svc_account((uint32_t)p.bbs_local_user, &u) < 0)
         return BOF_ERR_BBS_PERSON_UNAVAILABLE;
     strlcpy(out->email, u.email, sizeof(out->email));
-    out->may_accept = !(u.userlevel & (PERM_ACCEPTED | PERM_NEED_APPROVAL)) &&
+    out->may_accept = !(u.bbs_perms & (PERM_ACCEPTED | PERM_NEED_APPROVAL)) &&
         (REGISTER_MIN_ACCOUNT_DAYS <= 0 ||
-         time4_days_elapsed(time_to_time4(time(NULL)), u.firstlogin) >=
+         (time(NULL) - u.published_at) / DAY_SECONDS >=
          REGISTER_MIN_ACCOUNT_DAYS);
     return BOF_OK;
 }

@@ -5,7 +5,6 @@ package read
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -69,8 +68,7 @@ func (s *Reader) CheckEmail(email string, id uint32) error {
 	if email == "" || len(email) >= shm.UserecEmailLen {
 		return errInvalid
 	}
-	_, err := s.person.Call(fmt.Sprintf("EMAIL_AVAILABLE %d %d", len(email), id), []byte(email))
-	return err
+	return s.person.EmailAvailable(email, int64(id))
 }
 
 // Account gives an account to an admin of accounts.

@@ -8,65 +8,12 @@
 
 #include "files_int.h"
 
-// Room for any text field of a record in every encoding.
-#define TEXT_SIZE 256
-
 _Static_assert(BOF_POST_NAME_SIZE > (sizeof(((fileheader_t *)0)->title) - 1) *
                (MB_IS_UTF8 ? 3 : 2) / 2, "titles are cut");
 _Static_assert(BOF_POST_CREATOR_SIZE >
                (sizeof(((fileheader_t *)0)->owner) - 1) *
                (MB_IS_UTF8 ? 3 : 2) / 2, "authors are cut");
 _Static_assert(BOF_POST_FILE_MAX >= LEGACY_FNSIZE, "file names are cut");
-
-// The field src (sz bytes, maybe without a NUL) into dst.
-static void
-import_text(char *dst, size_t dstsz, const char *src, size_t sz, int stored)
-{
-    char s[TEXT_SIZE];
-    size_t n = strnlen(src, sz);
-
-    memcpy(s, src, n);
-    s[n] = '\0';
-    if (stored && NEED_STORAGE_CONV)
-        storage_to_mb(s, dst, dstsz);
-    else
-        strlcpy(dst, s, dstsz);
-}
-
-// text into the field dst (sz bytes), unless it says so already. Returns 1
-// if text was cut.
-static int
-export_text(char *dst, size_t sz, const char *text, int stored)
-{
-    char was[TEXT_SIZE], s[TEXT_SIZE * 2];
-
-    import_text(was, sizeof(was), dst, sz, stored);
-    if (strcmp(was, text) == 0)
-        return 0;
-    if (stored && NEED_STORAGE_CONV)
-        mb_to_storage(text, s, sizeof(s));
-    else
-        strlcpy(s, text, sizeof(s));
-    memset(dst, 0, sz);
-    if (strlen(s) < sz) {
-        memcpy(dst, s, strlen(s));
-        return 0;
-    }
-    // Between characters, in the encoding s is in.
-    size_t n = sz - 1;
-    if (stored ? STORAGE_IS_UTF8 : MB_IS_UTF8) {
-        while (n > 0 && ((unsigned char)s[n] & 0xC0) == 0x80)
-            n--;
-    } else {
-        size_t i = 0;
-        while (i < n)
-            i += (unsigned char)s[i] >= 0x80 ? 2 : 1;
-        if (i > n)
-            n--;
-    }
-    memcpy(dst, s, n);
-    return 1;
-}
 
 static bof_post_t *
 import_post(bof_post_t *p, const fileheader_t *fh, int stored)
@@ -75,12 +22,12 @@ import_post(bof_post_t *p, const fileheader_t *fh, int stored)
         return NULL;
     memset(p, 0, sizeof(*p));
     // Names of old records go on into reserved.
-    import_text(p->bbs_post_file, sizeof(p->bbs_post_file), (const char *)fh,
+    bof_text_import(p->bbs_post_file, sizeof(p->bbs_post_file), (const char *)fh,
                 offsetof(fileheader_t, downvote), 0);
-    import_text(p->name, sizeof(p->name), fh->title, sizeof(fh->title), stored);
-    import_text(p->creator_name, sizeof(p->creator_name), fh->owner,
+    bof_text_import(p->name, sizeof(p->name), fh->title, sizeof(fh->title), stored);
+    bof_text_import(p->creator_name, sizeof(p->creator_name), fh->owner,
                 sizeof(fh->owner), stored);
-    import_text(p->bbs_date, sizeof(p->bbs_date), fh->date, sizeof(fh->date),
+    bof_text_import(p->bbs_date, sizeof(p->bbs_date), fh->date, sizeof(fh->date),
                 stored);
     p->updated_at = time4_to_time(fh->modified);
     p->upvotes = fh->upvote;
@@ -106,7 +53,7 @@ export_post(fileheader_t *fh, const bof_post_t *p, int stored)
     char was[BOF_POST_FILE_MAX];
     unsigned cut = 0;
 
-    import_text(was, sizeof(was), (const char *)fh,
+    bof_text_import(was, sizeof(was), (const char *)fh,
                 offsetof(fileheader_t, downvote), 0);
     if (strcmp(was, p->bbs_post_file) != 0) {
         if (strlen(p->bbs_post_file) >= sizeof(fh->filename)) {
@@ -116,11 +63,11 @@ export_post(fileheader_t *fh, const bof_post_t *p, int stored)
             strlcpy(fh->filename, p->bbs_post_file, sizeof(fh->filename));
         }
     }
-    if (export_text(fh->title, sizeof(fh->title), p->name, stored))
+    if (bof_text_export(fh->title, sizeof(fh->title), p->name, stored))
         cut |= BOF_CUT_NAME;
-    if (export_text(fh->owner, sizeof(fh->owner), p->creator_name, stored))
+    if (bof_text_export(fh->owner, sizeof(fh->owner), p->creator_name, stored))
         cut |= BOF_CUT_CREATOR_NAME;
-    if (export_text(fh->date, sizeof(fh->date), p->bbs_date, stored))
+    if (bof_text_export(fh->date, sizeof(fh->date), p->bbs_date, stored))
         cut |= BOF_CUT_DATE;
     fh->modified = time_to_time4((time_t)p->updated_at);
     fh->upvote = clamp(p->upvotes, INT16_MIN, INT16_MAX, &cut);
@@ -200,15 +147,15 @@ import_community(bof_community_t *c, const boardheader_t *bh, int bid,
 
     memset(c, 0, sizeof(*c));
     bof_community_import_access(c, bh, bid);
-    import_text(c->name, sizeof(c->name), bh->brdname, sizeof(bh->brdname), 0);
-    import_text(c->title, sizeof(c->title), bh->desc, sizeof(bh->desc),
+    bof_text_import(c->name, sizeof(c->name), bh->brdname, sizeof(bh->brdname), 0);
+    bof_text_import(c->title, sizeof(c->title), bh->desc, sizeof(bh->desc),
                 stored);
     // Old ones are followed by a space in place of the NUL.
     if (NEED_STORAGE_CONV && stored && bh->bclass[BCLEN] == ' ')
         nclass = BCLEN;
-    import_text(c->bbs_class, sizeof(c->bbs_class), bh->bclass, nclass,
+    bof_text_import(c->bbs_class, sizeof(c->bbs_class), bh->bclass, nclass,
                 stored);
-    import_text(c->bbs_moderator_notes, sizeof(c->bbs_moderator_notes),
+    bof_text_import(c->bbs_moderator_notes, sizeof(c->bbs_moderator_notes),
                 bh->moderator_notes, sizeof(bh->moderator_notes), stored);
     c->bbs_read_only = read_only_board(c->name);
     c->bbs_post_limit_logins = bh->post_limit_logins;
@@ -271,16 +218,16 @@ bof_community_export_stored(boardheader_t *bh, const bof_community_t *c,
     if ((set & BOF_COMMUNITY_NAME) && !c->name[0])
         memset(bh, 0, sizeof(*bh));
     if ((set & BOF_COMMUNITY_NAME) &&
-        export_text(bh->brdname, sizeof(bh->brdname), c->name, 0))
+        bof_text_export(bh->brdname, sizeof(bh->brdname), c->name, 0))
         cut |= BOF_COMMUNITY_NAME;
     if ((set & BOF_COMMUNITY_TITLE) &&
-        export_text(bh->desc, sizeof(bh->desc), c->title, 1))
+        bof_text_export(bh->desc, sizeof(bh->desc), c->title, 1))
         cut |= BOF_COMMUNITY_TITLE;
     if ((set & BOF_COMMUNITY_CLASS) &&
-        export_text(bh->bclass, sizeof(bh->bclass), c->bbs_class, 1))
+        bof_text_export(bh->bclass, sizeof(bh->bclass), c->bbs_class, 1))
         cut |= BOF_COMMUNITY_CLASS;
     if ((set & BOF_COMMUNITY_MODERATOR_NOTES) &&
-        export_text(bh->moderator_notes, sizeof(bh->moderator_notes),
+        bof_text_export(bh->moderator_notes, sizeof(bh->moderator_notes),
                     c->bbs_moderator_notes, 1))
         cut |= BOF_COMMUNITY_MODERATOR_NOTES;
     if (set & BOF_COMMUNITY_ATTR) {

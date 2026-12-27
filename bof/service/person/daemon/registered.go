@@ -11,7 +11,6 @@ package daemon
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
 	"log"
 	"os"
 	"strings"
@@ -122,8 +121,8 @@ type RegState struct {
 	Events        []store.RegEvent `json:"bbs_events"`
 }
 
-// RegHistory is the RegState of account id (JSON).
-func (s *Server) RegHistory(id uint32) ([]byte, error) {
+// RegHistory is the RegState of account id.
+func (s *Server) RegHistory(id uint32) (*RegState, error) {
 	_, f, err := s.account(id)
 	if err != nil {
 		return nil, err
@@ -151,7 +150,7 @@ func (s *Server) RegHistory(id uint32) ([]byte, error) {
 			st.EmailVerified = st.EmailVerified || u.ID == id
 		}
 	}
-	return json.Marshal(st)
+	return &st, nil
 }
 
 // ReadApprovals reads the log of the registration forms reviewed

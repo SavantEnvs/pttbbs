@@ -28,13 +28,13 @@ inc_badpost(const char *userid, int num) {
     bof_bbs_counters_t c;
     if (bof_bbs_get_counters(&ref, &c) != BOF_OK)
         return 0;
-    bof_bbs_counters_into(&c, &xuser);
+    bof_counters_export(&xuser, &c);
     bof_bbs_adjust_t a = { .person = ref, .badpost = num,
         .set = BOF_BBS_SET_TIMEREMOVEBADPOST,
         .timeremovebadpost = time4_to_time(adjust_badpost_time(xuser.timeremovebadpost)) };
     if (bof_bbs_adjust(NULL, &a, &c) != BOF_OK)
         return 0;
-    bof_bbs_counters_into(&c, &xuser);
+    bof_counters_export(&xuser, &c);
     site_on_inc_badpost(&xuser);
     return xuser.badpost;
 }

@@ -103,23 +103,6 @@ func (s *Server) ImportRegmaild(body []byte) (string, error) {
 	return fmt.Sprintf("emails %d verifications %d existing %d unknown %d bad %d\n", emails, vers, existing, unknown, bad), nil
 }
 
-// verificationLines are "method time key" or, by key, "person deleted time".
-func verificationLines(vs []store.Verification, byKey bool) []byte {
-	var b bytes.Buffer
-	for _, v := range vs {
-		if byKey {
-			d := 0
-			if v.Deleted {
-				d = 1
-			}
-			fmt.Fprintf(&b, "%d %d %d\n", v.Person, d, v.Time)
-		} else {
-			fmt.Fprintf(&b, "%d %d %s\n", v.Method, v.Time, v.Key)
-		}
-	}
-	return b.Bytes()
-}
-
 // NoEmail lists the live accounts without a contact email, as lines "id
 // userid firstlogin".
 func (s *Server) NoEmail() ([]byte, error) {

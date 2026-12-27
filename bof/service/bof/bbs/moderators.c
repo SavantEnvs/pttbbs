@@ -109,27 +109,27 @@ shim_grant_moderator(const char *user, const char *from, const char *board,
 {
     const char *name;
     shim_ctx_t x;
-    userec_t u;
+    bof_bbs_account_t u;
     int err, uid;
 
     *granted = 0;
     if ((err = enter_admin(&x, user, from, board)) != BOF_OK)
         return err;
-    if ((uid = passwd_load_user(person, &u)) <= 0)
+    if ((uid = bof_host_find_account(person, &u)) <= 0)
         return BOF_ERR_COULDNT_FIND_PERSON;
     uint32_t perm = moderator_perm(&x.board, &name);
-    if (u.userlevel & perm)
+    if (u.bbs_perms & perm)
         return BOF_OK;
     // By the BBS: who runs a group may not set permissions otherwise.
     bof_bbs_set_perms_t req = {
-        .person.bbs_local_user = bof_bbs_local_user(uid, u.firstlogin),
+        .person.bbs_local_user = bof_bbs_local_user(uid, (uint32_t)u.published_at),
         .set = perm, .reason = x.board.name,
     };
     if ((err = bof_bbs_set_perms(NULL, &req, NULL)) != BOF_OK)
         return err;
     *granted = 1;
-    ipc_alert_send(u.userid, ALERT_PWD_PERM, 0);
-    report_grant(x.person.name, from, x.board.name, u.userid, name);
+    ipc_alert_send(u.name, ALERT_PWD_PERM, 0);
+    report_grant(x.person.name, from, x.board.name, u.name, name);
     return BOF_OK;
 }
 

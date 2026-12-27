@@ -96,7 +96,7 @@ void fastcheck()
             fprintf(stderr, "%s: %s\n", urec.userid, bof_error_name(err));
             continue;
         }
-        bof_bbs_counters_into(&c, &urec);
+        bof_counters_export(&urec, &c);
         if (verbose)
             fprintf(stderr, "(%s, %d).\n", Cdatelite4(&urec.lastlogin), urec.numlogindays);
     }

@@ -7,12 +7,14 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"bof/service/person/client"
+	"bof/lib/wire"
 )
 
 // MailerSocket is where mailer.svc takes mails out (MAILER_OUT_PATH).
@@ -99,37 +101,20 @@ func mailerSend(socket, rcpt, from, subject string, body []byte) error {
 // verified an email.
 func PersonAccounts(socket string) func(email string) ([]Account, error) {
 	return func(email string) ([]Account, error) {
-		conn, err := net.DialTimeout("unix", socket, 2*time.Second)
+		m, err := client.New(socket).Call("EMAIL_USERS", client.Fields("email", email))
 		if err != nil {
 			return nil, err
 		}
-		defer conn.Close()
-		conn.SetDeadline(time.Now().Add(5 * time.Second))
-		if _, err := fmt.Fprintf(conn, "EMAIL_USERS %d\n%s", len(email), email); err != nil {
-			return nil, err
-		}
-		r := bufio.NewReader(conn)
-		line, err := r.ReadString('\n')
-		if err != nil {
-			return nil, err
-		}
-		var n int
-		if _, err := fmt.Sscanf(line, "OK %d", &n); err != nil {
-			return nil, fmt.Errorf("person.svc: %s", strings.TrimSpace(line))
-		}
-		b := make([]byte, n)
-		if _, err := io.ReadFull(r, b); err != nil {
-			return nil, err
-		}
+		users, err := wire.List[struct {
+			ID      uint32 `json:"id"`
+			Name    string `json:"name"`
+			Current bool   `json:"current"`
+			Deleted bool   `json:"deleted"`
+		}](m, "id")
 		var out []Account
-		for _, l := range strings.Split(string(b), "\n") {
-			var a Account
-			var cur, del int
-			if _, err := fmt.Sscanf(l, "%d %s %d %d %d", &a.ID, &a.Name, new(int64), &cur, &del); err == nil {
-				a.Current, a.Deleted = cur == 1, del == 1
-				out = append(out, a)
-			}
+		for _, u := range users {
+			out = append(out, Account{ID: u.ID, Name: u.Name, Current: u.Current, Deleted: u.Deleted})
 		}
-		return out, nil
+		return out, err
 	}
 }

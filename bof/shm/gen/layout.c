@@ -91,20 +91,8 @@ main(void)
     OFF("offEUserid", person_shm_entry_t, userid);
     N("personNameLen", sizeof(((person_shm_entry_t *)0)->userid));
 
-    /* Records of accounts, as person.svc's GET_ACCOUNT gives them. */
-    N("UserecSize", sizeof(userec_t));
-    OFF("UserecOver18", userec_t, over_18);
-    OFF("UserecUserlevel", userec_t, userlevel);
-    OFF("UserecNickname", userec_t, nickname);
-    N("UserecNicknameLen", sizeof(((userec_t *)0)->nickname));
-    OFF("UserecFirstlogin", userec_t, firstlogin);
-    OFF("UserecNumlogindays", userec_t, numlogindays);
-    OFF("UserecNumposts", userec_t, numposts);
-    OFF("UserecBadpost", userec_t, badpost);
-    OFF("UserecEmail", userec_t, email);
+    /* What a record of an account has room for. */
     N("UserecEmailLen", sizeof(((userec_t *)0)->email));
-    OFF("Userec2FA", userec_t, u_2fa);
-    OFF("UserecAgreement", userec_t, ua_version);
     N("MaxUserID", IDLEN);
     N("MinPassword", PW_PLAIN_MIN);
     N("MaxPassword", PW_PLAIN_LEN);

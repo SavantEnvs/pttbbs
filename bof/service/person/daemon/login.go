@@ -4,31 +4,19 @@
 package daemon
 
 import (
-	"bufio"
-	"bytes"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"io"
 	"log"
 	"sort"
-	"strconv"
-	"strings"
 	"time"
 
+	"bof/lib/svcmsg"
 	"bof/service/person/jwt"
 	"bof/service/person/store"
+	"bof/lib/wire"
 )
 
-// Logins (Lemmy's Login and login_token), for the web:
-//
-//	LOGIN <n>\n + userid NUL password NUL totp NUL ip NUL user_agent
-//	                         -> OK <n>\n + the JWT
-//	AUTH <n>\n + jwt         -> OK <n>\n + who (JSON: person_id, name,
-//	                            bbs_firstlogin, bbs_userlevel)
-//	LOGOUT <n>\n + jwt       -> OK 0\n
-//	LIST_LOGINS <id>\n       -> OK <n>\n + the logins (JSON)
-//	REVOKE_ALL <id>\n        -> OK <n>\n + how many were dropped
+// Logins (Lemmy's Login and login_token), for the web.
 //
 // Errors: incorrect_login, missing_totp_token, incorrect_totp_token,
 // site_ban (an account without userlevel), not_logged_in, and BBS-only
@@ -244,134 +232,52 @@ func (s *Server) ExpireLogins() (int, error) {
 	return s.sess.ExpireTokens(s.clock().Add(-TokenIdle).Unix())
 }
 
-func parseLogin(b []byte) (Login, bool) {
-	f := bytes.Split(b, []byte{0})
-	if len(f) != 5 {
-		return Login{}, false
-	}
-	return Login{UserID: string(f[0]), Password: string(f[1]), TOTP: string(f[2]),
-		IP: string(f[3]), UserAgent: string(f[4])}, true
-}
-
-// handleLogin serves the commands of logins; false if cmd is not one.
-func (s *Server) handleLogin(f []string, r *bufio.Reader, w io.Writer) bool {
-	bad := func() { replyErr(w, "bad_request") }
-	switch f[0] {
-	case "LOGIN":
-		if len(f) != 2 {
-			bad()
-			return true
-		}
-		b, ok := readPayload(r, f[1])
-		if !ok {
-			bad()
-			return true
-		}
-		l, ok := parseLogin(b)
-		clear(b)
-		if !ok || l.UserID == "" || strings.ContainsAny(l.UserID, " \t\r\n") {
-			bad()
-			return true
-		}
-		token, err := s.Login(l)
-		if err != nil {
-			replyErr(w, loginReason(err))
-			return true
-		}
-		reply(w, []byte(token))
-	case "AUTH", "LOGOUT":
-		if len(f) != 2 {
-			bad()
-			return true
-		}
-		b, ok := readPayload(r, f[1])
-		if !ok {
-			bad()
-			return true
-		}
-		if f[0] == "LOGOUT" {
-			if err := s.Logout(string(b)); err != nil {
-				replyErr(w, loginReason(err))
-				return true
+func init() {
+	register(map[string]command{
+		"LOGIN": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+			l := Login{UserID: r.Word("name"), Password: r.Raw("password"), TOTP: r.Raw("totp_2fa_token"),
+				IP: r.Raw("ip"), UserAgent: r.Raw("user_agent")}
+			return checked(r, func() (svcmsg.Msg, error) {
+				token, err := s.Login(l)
+				return one("jwt", token), err
+			})
+		}},
+		"AUTH": {run: func(s *Server, r *request) (svcmsg.Msg, error) { return fields(s.Auth(r.Raw("jwt"))) }},
+		"LOGOUT": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+			return nil, s.Logout(r.Raw("jwt"))
+		}},
+		"LIST_LOGINS": ofID(func(s *Server, id uint32) (m svcmsg.Msg, err error) {
+			ls, err := s.ListLogins(id)
+			for _, l := range ls {
+				wire.Add(&m, l)
 			}
-			reply(w, nil)
-			return true
-		}
-		who, err := s.Auth(string(b))
-		if err != nil {
-			replyErr(w, loginReason(err))
-			return true
-		}
-		v, _ := json.Marshal(who)
-		reply(w, v)
-	case "LIST_LOGINS", "REVOKE_ALL":
-		id, ok := uint32(0), len(f) == 2
-		if ok {
-			id, ok = parseU32(f[1])
-		}
-		if !ok || id == 0 {
-			bad()
-			return true
-		}
-		if f[0] == "REVOKE_ALL" {
+			return m, err
+		}),
+		"REVOKE_ALL": ofID(func(s *Server, id uint32) (svcmsg.Msg, error) {
 			n, err := s.sess.DeleteTokens(id)
 			if err != nil {
-				replyErr(w, reason(err))
-				return true
+				return nil, err
 			}
 			log.Printf("[person.svc] REVOKE_ALL #%d: %d logins", id, n)
 			s.notifyAuthChanged(id, "revoke_all")
-			reply(w, []byte(strconv.Itoa(n)))
-			return true
-		}
-		ls, err := s.ListLogins(id)
-		if err != nil {
-			replyErr(w, reason(err))
-			return true
-		}
-		v, _ := json.Marshal(ls)
-		reply(w, v)
-	case "REVOKE_LOGIN":
-		if len(f) != 3 {
-			bad()
-			return true
-		}
-		id, ok := parseU32(f[1])
-		hash, herr := hex.DecodeString(f[2])
-		if !ok || id == 0 || herr != nil || len(hash) == 0 {
-			bad()
-			return true
-		}
-		t, err := s.sess.GetToken(hash)
-		if err != nil {
-			replyErr(w, reason(err))
-			return true
-		}
-		if t == nil || t.PersonID != id {
-			replyErr(w, loginReason(errNotLoggedIn))
-			return true
-		}
-		if err := s.sess.DeleteToken(hash); err != nil {
-			replyErr(w, reason(err))
-			return true
-		}
-		reply(w, []byte("ok"))
-	default:
-		return false
-	}
-	return true
-}
-
-func loginReason(err error) string {
-	for _, e := range []error{errIncorrectLogin, errMissingTOTP, errIncorrectTOTP, errSiteBan,
-		errLocked, errTOTPRequired, errNotLoggedIn, errInactive} {
-		if errors.Is(err, e) {
-			return e.Error()
-		}
-	}
-	if err != nil && strings.HasPrefix(err.Error(), "bbs_") {
-		return err.Error()
-	}
-	log.Printf("[person.svc] login: %v", err)
-	return "bbs_person_unavailable"
+			return number("count", int64(n)), nil
+		}),
+		"REVOKE_LOGIN": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+			id := r.ID("id")
+			hash, err := hex.DecodeString(r.Raw("login_id"))
+			if err != nil || len(hash) == 0 {
+				r.bad()
+			}
+			return checked(r, func() (svcmsg.Msg, error) {
+				t, err := s.sess.GetToken(hash)
+				if err != nil {
+					return nil, err
+				}
+				if t == nil || t.PersonID != id {
+					return nil, errNotLoggedIn
+				}
+				return nil, s.sess.DeleteToken(hash)
+			})
+		}},
+	})
 }

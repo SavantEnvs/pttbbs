@@ -4,11 +4,13 @@
 package daemon
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -18,10 +20,12 @@ import (
 	"testing"
 	"time"
 
+	"bof/lib/svcmsg"
 	"bof/lib/svcstats"
 	"bof/service/person/client"
 	"bof/service/person/legacyslots"
 	"bof/service/person/store"
+	"bof/lib/wire"
 )
 
 // A record of fakeAccounts: userid (16 bytes), firstlogin, person_id,
@@ -208,10 +212,10 @@ func (f *fakeAccounts) SetMoney(id uint32, m int32) error {
 	binary.LittleEndian.PutUint32(f.recs[id][61:], uint32(m))
 	return nil
 }
-func (f *fakeAccounts) SetPassword(id uint32, hashes []byte) error {
+func (f *fakeAccounts) SetPassword(id uint32, fhash, bhash string) error {
 	r := f.recs[id]
 	clear(r[29:45])
-	copy(r[29:45], hashes) // the fake keeps the password as its hash
+	copy(r[29:45], fhash) // the fake keeps the password as its hash
 	return nil
 }
 func (f *fakeAccounts) LogAttempt(userid string, ok bool, host string) {
@@ -226,10 +230,24 @@ func newFake(n int) *fakeAccounts {
 	return f
 }
 
-func (f *fakeAccounts) Register(id uint32, rec []byte) error {
+func (f *fakeAccounts) Account(rec []byte) *store.Account { return acct(rec) }
+
+// acct is what a record of fakeAccounts says.
+func acct(rec []byte) *store.Account {
+	f := fakeParse(rec)
+	return &store.Account{ID: f.PersonID, Name: f.UserID, Published: int64(f.Firstlogin),
+		Userlevel: f.Userlevel, TwoFA: f.TwoFA, FHash: store.Text(f.PasswordFP),
+		Registration: f.Registration, Counters: f.Counters}
+}
+
+func (f *fakeAccounts) Register(id uint32, a *store.Account) error {
 	if f.fail {
 		return errors.New("disk full")
 	}
+	rec := fakeRecEmail(a.Name, uint32(a.Published), string(a.Email))
+	binary.LittleEndian.PutUint32(rec[24:], a.Userlevel)
+	copy(rec[29:45], a.FHash)
+	binary.LittleEndian.PutUint32(rec[61:], uint32(a.Money))
 	return f.Import(id, rec)
 }
 
@@ -314,7 +332,7 @@ func newServer(t *testing.T, n int) (*Server, *fakeAccounts, *store.Store) {
 	}
 	t.Cleanup(func() { sess.Close() })
 	f := newFake(n)
-	s := NewServer(st, sess, f, fakeSize, fakeParse)
+	s := NewServer(st, sess, f, fakeParse)
 	s.LegacySlots = filepath.Join(dir, "legacy_slots")
 	return s, f, st
 }
@@ -457,20 +475,20 @@ func TestRegisterPurgeRename(t *testing.T) {
 	if err := s.BuildShm(); err != nil {
 		t.Fatal(err)
 	}
-	id, err := s.Register(fakeRec("Neo", 500), "")
+	id, err := s.Register(acct(fakeRec("Neo", 500)), "")
 	if err != nil || id != 1 {
 		t.Fatalf("register %d %v", id, err)
 	}
 	if fakeParse(f.recs[1]).PersonID != 1 {
 		t.Fatal("person id not written")
 	}
-	if _, err := s.Register(fakeRec("neo", 600), ""); !errors.Is(err, store.ErrNameTaken) {
+	if _, err := s.Register(acct(fakeRec("neo", 600)), ""); !errors.Is(err, store.ErrNameTaken) {
 		t.Fatalf("same name: %v", err)
 	}
-	if _, err := s.Register(fakeRec("trin", 600), ""); err != nil {
+	if _, err := s.Register(acct(fakeRec("trin", 600)), ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Register(fakeRec("morph", 700), ""); !errors.Is(err, errTooManyUsers) {
+	if _, err := s.Register(acct(fakeRec("morph", 700)), ""); !errors.Is(err, errTooManyUsers) {
 		t.Fatalf("full: %v", err)
 	}
 
@@ -500,7 +518,7 @@ func TestRegisterPurgeRename(t *testing.T) {
 	}
 	// Its names are never given again.
 	for _, name := range []string{"neo", "TheOne"} {
-		if _, err := s.Register(fakeRec(name, 900), ""); !errors.Is(err, store.ErrNameTaken) {
+		if _, err := s.Register(acct(fakeRec(name, 900)), ""); !errors.Is(err, store.ErrNameTaken) {
 			t.Fatalf("name %s of a deleted account: %v", name, err)
 		}
 	}
@@ -508,7 +526,7 @@ func TestRegisterPurgeRename(t *testing.T) {
 		t.Fatalf("deletion not told: %+v", p.Deletion)
 	}
 	// There is room again.
-	if id, err := s.Register(fakeRec("smith", 900), ""); err != nil || id != 3 {
+	if id, err := s.Register(acct(fakeRec("smith", 900)), ""); err != nil || id != 3 {
 		t.Fatalf("register again %d %v", id, err)
 	}
 	if _, err := s.Purge(3, "smith", &store.Deletion{Kind: "KILL", By: 2, Reason: store.Text("why")}); err != nil {
@@ -525,7 +543,7 @@ func TestRegisterPurgeRename(t *testing.T) {
 
 	// A failed write spends the ID and deletes its person.
 	f.fail = true
-	if _, err := s.Register(fakeRec("late", 800), ""); err == nil {
+	if _, err := s.Register(acct(fakeRec("late", 800)), ""); err == nil {
 		t.Fatal("no error")
 	}
 	if id, _ := st.ByName("late"); id != 0 {
@@ -548,18 +566,29 @@ func TestClient(t *testing.T) {
 	if id, _ := c.ByName("alice"); id != 1 {
 		t.Fatalf("by name %d", id)
 	}
-	if rec, err := c.Call("GET_ACCOUNT 1\n", nil); err != nil || fakeParse(rec).UserID != "Alice" {
-		t.Fatalf("get account %q %v", rec, err)
+	var a store.Account
+	if err := c.Get(&a, "GET_ACCOUNT", client.Fields("id", 1)); err != nil || a.ID != 1 || a.Name != "Alice" ||
+		a.Published != 100 || string(a.FHash) != "pw-Alice" {
+		t.Fatalf("get account %+v %v", a, err)
 	}
-	if _, err := c.Call("GET_ACCOUNT 2\n", nil); err != client.ErrNotFound {
-		t.Fatalf("get account of none: %v", err)
+	for _, id := range []int{0, 2} {
+		if _, err := c.Call("GET_ACCOUNT", client.Fields("id", id)); err != client.ErrNotFound {
+			t.Fatalf("get account of none: %v", err)
+		}
 	}
-	if out, err := c.Call("LIST_ACCOUNTS 1 10\n", nil); err != nil || len(out) != 4+fakeSize ||
-		binary.LittleEndian.Uint32(out) != 1 || fakeParse(out[4:]).UserID != "Alice" {
-		t.Fatalf("list accounts %d %v", len(out), err)
+	list := func(from, limit int) []store.Account {
+		m, err := c.Call("LIST_ACCOUNTS", client.Fields("from", from, "limit", limit))
+		l, err2 := wire.List[store.Account](m, "id")
+		if err != nil || err2 != nil {
+			t.Fatalf("list accounts %v %v", err, err2)
+		}
+		return l
 	}
-	if out, err := c.Call("LIST_ACCOUNTS 2 10\n", nil); err != nil || len(out) != 0 {
-		t.Fatalf("list accounts after %d %v", len(out), err)
+	if l := list(1, 10); len(l) != 1 || l[0].ID != 1 || l[0].Name != "Alice" {
+		t.Fatalf("list accounts %+v", l)
+	}
+	if l := list(2, 10); len(l) != 0 {
+		t.Fatalf("list accounts after %+v", l)
 	}
 	p, err := c.Person(1)
 	if err != nil || p.Name != "Alice" || p.Deleted != 0 || p.Firstlogin != 100 {
@@ -578,20 +607,20 @@ func TestRequestOnce(t *testing.T) {
 	var runs int
 	var mu sync.Mutex
 	release := make(chan struct{})
-	fn := func() (string, error) {
+	fn := func() (svcmsg.Msg, error) {
 		mu.Lock()
 		runs++
 		mu.Unlock()
 		<-release
-		return "1 2", nil
+		return change(1, 2), nil
 	}
 	var wg sync.WaitGroup
-	outs := make([]bytes.Buffer, 3)
+	outs := make([]svcmsg.Msg, 3)
 	for i := range outs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s.once(&outs[i], "ADD_MONEY", "r1", insufficient, fn)
+			outs[i], _ = s.once("ADD_MONEY", "r1", insufficient, fn)
 		}()
 	}
 	// A retry while the first still runs waits for its answer.
@@ -609,22 +638,21 @@ func TestRequestOnce(t *testing.T) {
 		t.Fatalf("ran %d times", runs)
 	}
 	for i := range outs {
-		if got := outs[i].String(); got != "OK 3\n1 2" {
-			t.Errorf("reply %d: %q", i, got)
+		if outs[i].Text("before") != "1" || outs[i].Text("after") != "2" {
+			t.Errorf("reply %d: %q", i, outs[i])
 		}
 	}
 	// Another command with the same request_id is another request.
-	var out bytes.Buffer
-	s.once(&out, "TRANSFER", "r1", insufficient, func() (string, error) { return "x", nil })
-	if out.String() != "OK 1\nx" {
-		t.Fatalf("other command: %q", out.String())
+	out, _ := s.once("TRANSFER", "r1", insufficient, func() (svcmsg.Msg, error) { return one("x", "y"), nil })
+	if out.Text("x") != "y" {
+		t.Fatalf("other command: %q", out)
 	}
 }
 
 func TestBuildShmWhileChanged(t *testing.T) {
 	s, f, _ := newServer(t, 5)
 	for _, n := range []string{"a", "b", "c"} {
-		if _, err := s.Register(fakeRec(n, 100), ""); err != nil {
+		if _, err := s.Register(acct(fakeRec(n, 100)), ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -636,7 +664,7 @@ func TestBuildShmWhileChanged(t *testing.T) {
 		}
 		once = true
 		// During the scan: one registers, one is purged.
-		if _, err := s.Register(fakeRec("d", 200), ""); err != nil {
+		if _, err := s.Register(acct(fakeRec("d", 200)), ""); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.Purge(3, "c", nil); err != nil {
@@ -674,7 +702,7 @@ func TestShmTooSmall(t *testing.T) {
 
 func TestStartShmBuildsSynchronously(t *testing.T) {
 	s, f, _ := newServer(t, 2)
-	if _, err := s.Register(fakeRec("a", 1), ""); err != nil {
+	if _, err := s.Register(acct(fakeRec("a", 1)), ""); err != nil {
 		t.Fatal(err)
 	}
 	f.shm = nil
@@ -682,6 +710,35 @@ func TestStartShmBuildsSynchronously(t *testing.T) {
 	s.StartShm()
 	if !f.shmReady || len(f.shm) != 1 || !f.shm[1] {
 		t.Fatalf("StartShm returned before SHM ready: ready=%v shm=%v", f.shmReady, f.shm)
+	}
+}
+
+func TestEmailLists(t *testing.T) {
+	s, _, st := newServer(t, 3)
+	id, err := s.Register(acct(fakeRecEmail("neo", 10, "neo@example.com")), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UseEmail("neo@example.com", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordEmailEvent(id, "neo@example.com", "unlock:sysop"); err != nil {
+		t.Fatal(err)
+	}
+	m, err := list(st.EmailsWithTime(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	times, err := wire.List[store.EmailFirstUse](m, "email")
+	if err != nil || len(times) != 1 || times[0].Email != "neo@example.com" || times[0].Time == 0 {
+		t.Fatalf("times %v %v", times, err)
+	}
+	if m, err = list(st.EmailEvents(id)); err != nil {
+		t.Fatal(err)
+	}
+	evs, err := wire.List[store.EmailEvent](m, "time")
+	if n := len(evs); err != nil || n < 2 || evs[0].Kind != "verify" || evs[n-1].Kind != "unlock:sysop" {
+		t.Fatalf("events %v %v", evs, err)
 	}
 }
 
@@ -708,13 +765,13 @@ func TestEmails(t *testing.T) {
 	}
 
 	// Registering takes the email at once.
-	if _, err := s.Register(fakeRecEmail("neo", 10, "shared@example.com"), ""); !errors.Is(err, store.ErrEmailTaken) {
+	if _, err := s.Register(acct(fakeRecEmail("neo", 10, "shared@example.com")), ""); !errors.Is(err, store.ErrEmailTaken) {
 		t.Fatalf("taken: %v", err)
 	}
 	if id, _ := st.ByName("neo"); id != 0 {
 		t.Fatal("refused account kept")
 	}
-	id, err := s.Register(fakeRecEmail("neo", 10, "n.e.o+bbs@googlemail.com"), "")
+	id, err := s.Register(acct(fakeRecEmail("neo", 10, "n.e.o+bbs@googlemail.com")), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -758,7 +815,7 @@ func TestEmails(t *testing.T) {
 	if _, err := s.Purge(id, "neo", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Register(fakeRecEmail("smith", 20, "new@example.com"), ""); !errors.Is(err, store.ErrEmailBlocked) {
+	if _, err := s.Register(acct(fakeRecEmail("smith", 20, "new@example.com")), ""); !errors.Is(err, store.ErrEmailBlocked) {
 		t.Fatalf("email of a deleted account: %v", err)
 	}
 }
@@ -831,7 +888,7 @@ func TestNoDuplicateReads(t *testing.T) {
 	s.MatchID = func(rec []byte, id uint32) bool {
 		return len(rec) == fakeSize && rec[0] != 0 && binary.LittleEndian.Uint32(rec[20:]) == id
 	}
-	if _, err := s.Register(fakeRec("alice", 100), "1.2.3.4"); err != nil {
+	if _, err := s.Register(acct(fakeRec("alice", 100)), "1.2.3.4"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -863,13 +920,50 @@ func TestNoDuplicateReads(t *testing.T) {
 	}
 }
 
+// Requests by hand, as nc -U would send them.
+func TestRequests(t *testing.T) {
+	s, f, _ := newServer(t, 2)
+	f.slots[0] = fakeRec("Alice", 100)
+	s.Import()
+	call := func(req string) string {
+		c1, c2 := net.Pipe()
+		go s.handle(c1)
+		go io.WriteString(c2, req)
+		out, _ := io.ReadAll(c2)
+		return string(out)
+	}
+	bad := "ERR 21\nerror 11\nbad_request\n"
+	for _, c := range [][2]string{
+		{"BY_NAME 13\nname 5\nalice\n", "OK 7\nid 1\n1\n"},
+		{"NAME_AVAILABLE 13\nname 5\nal1ce\n", "ERR 28\nerror 18\nbbs_name_ambiguous\n"},
+		{"NAME_AVAILABLE 13\nname 5\nalice\n", "ERR 29\nerror 19\nuser_already_exists\n"},
+		{"BY_NAME 0\n", bad},
+		{"BY_NAME 11\nname 3\na b\n", bad},
+		{"PERSON 0\n", bad},
+		{"PERSON 7\nid 1\nx\n", bad},
+		{"PERSON 8\nid 2\n-1\n", bad},
+		{"PERSON 7\nid 9\n1\n", bad}, // longer than the message
+		{"PERSON x\n", bad},
+		{"PERSON 99999999999\n", bad},
+		{"LIST_ACCOUNTS 0\n", bad},
+		{"MONEY 7\nid 1\n1\n", "OK 10\nmoney 1\n0\n"},
+		{"ADD_MONEY 33\nid 1\n1\nmoney 2\n-5\nrequest_id 1\nr\n", "ERR 32\nerror 22\nbbs_insufficient_money\n"},
+		{"SET_ROLE 25\nid 1\n1\nset 10\n4294967296\n", bad},
+		{"\n", ""},
+	} {
+		if got := call(c[0]); got != c[1] {
+			t.Errorf("%q: %q, want %q", c[0], got, c[1])
+		}
+	}
+}
+
 func TestRequestsSweepInterval(t *testing.T) {
 	var q requests
 	t0 := time.Unix(1_700_000_000, 0)
 	for i := 0; i < requestSweepMin+2; i++ {
 		k := fmt.Sprintf("k%d", i)
 		r, _ := q.begin(k, t0)
-		q.end(k, r, "ok", nil, true)
+		q.end(k, r, nil, nil, true)
 	}
 	// First call past TTL triggers a sweep.
 	t1 := t0.Add(requestTTL + time.Second)
@@ -912,15 +1006,16 @@ func TestStats(t *testing.T) {
 		c2.Close()
 		return string(out)
 	}
-	if got := call("PING\n"); got != "OK 0\n" {
+	if got := call("PING 0\n"); got != "OK 0\n" {
 		t.Fatalf("PING: %q", got)
 	}
-	if got := call("NO_SUCH_CMD\n"); got != "ERR unknown_command\n" {
+	if got := call("NO_SUCH_CMD 0\n"); got != "ERR 25\nerror 15\nunknown_command\n" {
 		t.Fatalf("NO_SUCH_CMD: %q", got)
 	}
-	raw := call("STATS\n")
-	_, body, ok := strings.Cut(raw, "\n")
-	if !ok || !strings.HasPrefix(raw, "OK ") {
+	raw := call("STATS 0\n")
+	head, m, err := svcmsg.Read(bufio.NewReader(strings.NewReader(raw)), len(raw))
+	body := m.Text("text")
+	if err != nil || head != "OK" {
 		t.Fatalf("STATS: %q", raw)
 	}
 	var rep svcstats.Report

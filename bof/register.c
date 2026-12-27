@@ -69,10 +69,10 @@ clear_old_home(const bof_actor_t *actor, const char *name, int person_id)
 }
 
 bof_error_t
-bof_bbs_create_account(const bof_actor_t *actor, const userec_t *u,
+bof_bbs_create_account(const bof_actor_t *actor, const bof_bbs_account_t *a,
                        const char *ip, int *person_id, int *approved)
 {
-    char now[32], justify[sizeof(u->justify)];
+    char now[32], justify[sizeof(a->bbs_justify)];
     bool contact = false, approve = false;
     bof_error_t err;
     int id = 0;
@@ -80,28 +80,28 @@ bof_bbs_create_account(const bof_actor_t *actor, const userec_t *u,
     *approved = 0;
     if (!bof_bbs_registration_open())
         return BOF_ERR_BBS_NOT_ALLOWED;
-    if ((err = bof_bbs_check_new_name(u->userid, NULL)) != BOF_OK ||
-        (err = bof_bbs_register(actor, u, ip, &id)) != BOF_OK)
+    if ((err = bof_bbs_check_new_name(a->name, NULL)) != BOF_OK ||
+        (err = bof_bbs_register(actor, a, ip, &id)) != BOF_OK)
         return err;
     if (person_id)
         *person_id = id;
-    log_account_event("CREATE", id, u, ip);
+    log_account_event("CREATE", id, a, ip);
     // uquery.svc takes the address of new accounts from REGISTER.
     file_appendf(FN_USIES, "%s APPLY %-12s uid %d\n", Cdate(time(NULL)),
-                 u->userid, id);
+                 a->name, id);
     file_appendf(FN_USIES, "%s REGISTER %-12s %s\n", Cdate(time(NULL)),
-                 u->userid, ip ? ip : "");
-    if ((err = clear_old_home(actor, u->userid, id)) != BOF_OK)
+                 a->name, ip ? ip : "");
+    if ((err = clear_old_home(actor, a->name, id)) != BOF_OK)
         return err;
     // For the logs in it, before the first login to mbbsd.
     char home[PATHLEN];
-    sethomepath(home, u->userid);
+    sethomepath(home, a->name);
     if (!dashd(home))
         Mkdir(home);
 
     // Only some mails approve an account; the others are to write to it.
-    if (!u->email[0] ||
-        register_svc_email_policy(u->email, &contact, &approve) < 0 ||
+    if (!a->email[0] ||
+        register_svc_email_policy(a->email, &contact, &approve) < 0 ||
         !contact || !approve)
         return BOF_OK;
     time_t t = time(NULL);
@@ -113,7 +113,7 @@ bof_bbs_create_account(const bof_actor_t *actor, const userec_t *u,
         .person = { .id = id },
         .set = BOF_BBS_REG_EMAIL | BOF_BBS_REG_EMAIL_VERIFIED |
             BOF_BBS_REG_JUSTIFY,
-        .email = u->email, .justify = justify,
+        .email = a->email, .justify = justify,
         .perm_set = PERM_ACCEPTED | PERM_POST,
     };
     // The account is there without it, to be approved later.

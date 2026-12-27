@@ -7,6 +7,7 @@
  */
 
 #include "client_int.h"
+#include "bof.h"
 #include "bofsvc.h"
 #include "svcmsg.h"
 
@@ -371,20 +372,20 @@ bofsvc_check_profile(const char *from, const char *field, const char *value)
 }
 
 int
-bofsvc_create_account(const char *from, const userec_t *u, int *person_id,
+bofsvc_create_account(const char *from, const bof_bbs_account_t *a, int *person_id,
                       int *approved)
 {
-    svcmsg_t m = request(u->userid, from), reply;
+    svcmsg_t m = request(a->name, from), reply;
 
-    svcmsg_add_str(&m, "bbs_fhash", u->pw_fhash);
-    svcmsg_add_str(&m, "bbs_bhash", u->pw_bhash);
-    add_text(&m, "display_name", u->nickname);
-    add_text(&m, "bbs_realname", u->realname);
-    add_text(&m, "bbs_career", u->career);
-    add_text(&m, "bbs_address", u->address);
-    add_text(&m, "email", u->email);
-    svcmsg_add_int(&m, "show_nsfw", !!u->over_18);
-    svcmsg_add_int(&m, "bbs_uflag", u->uflag);
+    svcmsg_add_str(&m, "bbs_fhash", a->bbs_fhash);
+    svcmsg_add_str(&m, "bbs_bhash", a->bbs_bhash);
+    add_text(&m, "display_name", a->display_name);
+    add_text(&m, "bbs_realname", a->bbs_realname);
+    add_text(&m, "bbs_career", a->bbs_career);
+    add_text(&m, "bbs_address", a->bbs_address);
+    add_text(&m, "email", a->email);
+    svcmsg_add_int(&m, "show_nsfw", !!a->show_nsfw);
+    svcmsg_add_int(&m, "bbs_uflag", a->bbs_uflag);
     if (call("CREATE_ACCOUNT", &m, &reply) < 0)
         return -1;
     *person_id = (int)svcmsg_get_int(&reply, "person_id", 0);

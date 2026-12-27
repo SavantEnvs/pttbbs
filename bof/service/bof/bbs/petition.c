@@ -15,7 +15,7 @@ shim_check_petition_perm(const char *user, const char *board, char *why,
 {
     shim_board_t b;
     shim_ctx_t x;
-    userec_t u;
+    bof_bbs_account_t u;
     int err;
 
     why[0] = '\0';
@@ -28,14 +28,14 @@ shim_check_petition_perm(const char *user, const char *board, char *why,
         return err;
     if (b.can_moderate || (x.person.bbs_perms & PERM_SYSOP))
         return BOF_OK;
-    if (passwd_load_user(x.person.name, &u) <= 0)
+    if (bof_host_find_account(x.person.name, &u) <= 0)
         return BOF_ERR_COULDNT_FIND_PERSON;
-    if (u.numlogindays < (uint32_t)b.petition_min_logins)
+    if (u.bbs_counters.numlogindays < b.petition_min_logins)
         snprintf(why, sz, "登入次數需滿 %d 次（目前 %d 次）",
-                 b.petition_min_logins, (int)u.numlogindays);
-    else if (b.petition_max_badpost >= 0 && u.badpost > b.petition_max_badpost)
+                 b.petition_min_logins, (int)u.bbs_counters.numlogindays);
+    else if (b.petition_max_badpost >= 0 && u.bbs_counters.badpost > b.petition_max_badpost)
         snprintf(why, sz, "退文篇數需少於或等於 %d 篇（目前 %d 篇）",
-                 b.petition_max_badpost, (int)u.badpost);
+                 b.petition_max_badpost, u.bbs_counters.badpost);
     return why[0] ? BOF_ERR_BBS_NOT_ALLOWED : BOF_OK;
 }
 
