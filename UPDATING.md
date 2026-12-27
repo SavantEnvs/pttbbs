@@ -16,6 +16,25 @@ This file is encoded in UTF-8.
 >   ```
 
 ---
+## feat(nest): Give data, not Lemmy's views
+
+**services: 所有服務改用和 bof.svc 相同的通訊格式**
+
+- 換的有 stash、notify、register、poll、friend、utmp、stat、person、mailbox、gem、readmark、nest。
+  （search、mailer 和 ipc 沒有改。）
+- 新舊版不能互通。整個關站後，這些服務、它們的 `.ctl`、bof.svc、其他服務、mbbsd、logind、util 和 gw-http
+  要全部一起更新、一起重啟；只換一部份時，登入、看文章、信箱、精華區、通知等功能會失效。
+- 關站前要用 `.ctl` 做的事（備份、`nest.ctl lock-community -all`、`gem.ctl lock` 等）用舊的 `.ctl` 做；
+  換好、服務重啟後才用新的 `.ctl`。
+- 資料檔沒有改變，不用轉檔。
+- 自己寫的程式若直接連這些服務的 socket，請改用 `bof/lib/svcrpc`（Go）或 `bof/include/svcmsg.h`
+  （C），各服務的指令寫在它的 `README.md` 或 `daemon/`（stat 是 `model/rpc.go`）。
+- 指令名稱一律是大寫加底線，Lemmy 沒有的以 `BBS_` 開頭；`.ctl` 的用法不變。
+- nest.svc 不再組出 Lemmy 的 JSON，改由 gw-http 組。`nest.svc.conf` 的 `site_url` 沒有用了（留著也不影響），
+  `nest.ctl api` 改成 `nest.ctl api <指令> [欄位=值 ...]`，印出收到的欄位。
+- 統計都改由 `STATUS` 提供：各 `.ctl` 的 `metrics` 印的格式有變，看它們的監控程式要跟著改。
+
+---
 ## refactor(bof): Give bof its own account struct
 
 **person.svc: 協定改了（不再傳 `userec_t`），所有會連 person.svc 的程式要一起換**

@@ -44,9 +44,6 @@ type ServiceConfig struct {
 	CrosspostPersonMax    int      `json:"crosspost_person_max"`
 	CrosspostPostMax      int      `json:"crosspost_post_max"`
 	CrosspostExemptBoards []string `json:"crosspost_exempt_boards,omitempty"`
-	// SiteURL (e.g. https://www.ptt.cc) makes the ActivityPub IDs (ap_id,
-	// actor_id) in the Lemmy API.
-	SiteURL string `json:"site_url,omitempty"`
 	// PersonSvc is the socket of person.svc, which numbers the persons
 	// of the BBS; "" (person_svc = none, tests only): nest.svc numbers its own.
 	PersonSvc string `json:"person_svc,omitempty"`
@@ -257,8 +254,6 @@ func LoadConfigFile(path string, bbshome string) (*ServiceConfig, error) {
 				if n, err := strconv.Atoi(val); err == nil && n >= 0 {
 					cfg.MinReplyRunes = n
 				}
-			case "site_url":
-				cfg.SiteURL = strings.TrimRight(strings.TrimSpace(val), "/")
 			case "person_svc":
 				if v := strings.TrimSpace(val); v != "" && v != "none" {
 					cfg.PersonSvc = expandPath(v, bbshome)

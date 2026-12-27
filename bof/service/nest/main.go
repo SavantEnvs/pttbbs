@@ -320,7 +320,6 @@ func main() {
 		UnixSocket:     sockPath,
 		FilterEncoding: svcConf.FilterEncoding,
 		ImportWorkers:  svcConf.ImportWorkers,
-		SiteURL:        svcConf.SiteURL,
 		Users:          users,
 		// The communities follow .BRD: what changed while nest.svc was down.
 		SyncBoardsAtStart: true,
