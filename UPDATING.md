@@ -16,6 +16,14 @@ This file is encoded in UTF-8.
 >   ```
 
 ---
+## feat(bof.svc): Take posts and comments of the web
+
+**bof: 網頁的發文、改文、留言、投票改由 bof.svc 處理，gw-http 不再連結 libbof**
+
+- 先換 bof.svc，再換 gw-http。bof.svc 沒有執行時，網頁只能看，不能發文、留言或投票。
+- gw-http 現在是不含 cgo 的執行檔；BBSHOME 預設用 `pttbbs.conf` 的，也可以用 `-bbshome` 指定。
+
+---
 ## feat(bof.svc): Take account settings of the web
 
 **bof: 網頁的帳號設定、密碼、兩步驟驗證、使用者條款改由 bof.svc 處理**

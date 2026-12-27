@@ -26,7 +26,7 @@ type banList struct {
 }
 
 // IPBanned tells whether the BBS refuses connections from ip (IPv4 only).
-func (s *BBS) IPBanned(ip string) bool {
+func (s *Reader) IPBanned(ip string) bool {
 	v, ok := parseIPv4(ip)
 	if !ok {
 		return false

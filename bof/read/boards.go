@@ -24,7 +24,7 @@ import (
 	"bof/shm"
 )
 
-type BBS struct {
+type Reader struct {
 	// Default reads for who is not logged in.
 	Default policy.Person
 
@@ -47,12 +47,12 @@ var (
 )
 
 // Open attaches the SHM of the BBS running at bbsHome.
-func Open(bbsHome string) (*BBS, error) {
+func Open(bbsHome string) (*Reader, error) {
 	shm, err := shm.Open()
 	if err != nil {
 		return nil, fmt.Errorf("%w (is the BBS running?)", err)
 	}
-	return &BBS{
+	return &Reader{
 		Default: Guest,
 		home:    bbsHome,
 		shm:     shm,
@@ -93,7 +93,7 @@ type Community struct {
 }
 
 // reader is who user is, "" the default one.
-func (s *BBS) reader(user string) (policy.Person, error) {
+func (s *Reader) reader(user string) (policy.Person, error) {
 	if user == "" {
 		return s.Default, nil
 	}
@@ -106,7 +106,7 @@ func (s *BBS) reader(user string) (policy.Person, error) {
 
 // canRead is for boards, not groups. What the BBS lets one read but does
 // not list (hidden boards) is not there.
-func (s *BBS) canRead(p *policy.Person, b shm.Board, pb *policy.Board) error {
+func (s *Reader) canRead(p *policy.Person, b shm.Board, pb *policy.Board) error {
 	if pb.Attr&(shm.BRD_GROUPBOARD|shm.BRD_SYMBOLIC|shm.BRD_ANONYMOUS) != 0 {
 		return policy.ErrNoCommunity
 	}
@@ -117,7 +117,7 @@ func (s *BBS) canRead(p *policy.Person, b shm.Board, pb *policy.Board) error {
 	return err
 }
 
-func (s *BBS) moderators(pb *policy.Board) []string {
+func (s *Reader) moderators(pb *policy.Board) []string {
 	var names []string
 	for _, id := range pb.Moderators[:pb.NModerators] {
 		if e, ok := s.persons.ByID(id); ok && e.Name != "" {
@@ -136,7 +136,7 @@ func limitBadpost(v uint8) int {
 	return 255 - int(v)
 }
 
-func (s *BBS) community(p *policy.Person, b shm.Board, pb *policy.Board) Community {
+func (s *Reader) community(p *policy.Person, b shm.Board, pb *policy.Board) Community {
 	is := func(attr uint32) bool { return pb.Attr&attr != 0 }
 	posts, last := s.shm.Posts(b.BID)
 	return Community{
@@ -171,7 +171,7 @@ func (s *BBS) community(p *policy.Person, b shm.Board, pb *policy.Board) Communi
 }
 
 // List gives every board user ("" the default reader) may read.
-func (s *BBS) List(user string) []Community {
+func (s *Reader) List(user string) []Community {
 	p, err := s.reader(user)
 	if err != nil {
 		return nil
@@ -192,7 +192,7 @@ func (s *BBS) List(user string) []Community {
 }
 
 // readable is the board named name, if p may read it.
-func (s *BBS) readable(p *policy.Person, name string) (b shm.Board, pb policy.Board, err error) {
+func (s *Reader) readable(p *policy.Person, name string) (b shm.Board, pb policy.Board, err error) {
 	b, ok := s.shm.FindBoard(name)
 	if !ok {
 		return b, pb, policy.ErrNoCommunity
@@ -201,12 +201,12 @@ func (s *BBS) readable(p *policy.Person, name string) (b shm.Board, pb policy.Bo
 	return b, pb, s.canRead(p, b, &pb)
 }
 
-func (s *BBS) mayModerate(p *policy.Person, b shm.Board, pb *policy.Board) bool {
+func (s *Reader) mayModerate(p *policy.Person, b shm.Board, pb *policy.Board) bool {
 	return policy.MayModerate(p, pb, func() bool { return policy.IsGroupOp(p, s.shm, b) })
 }
 
 // Get gives the board named name, if user may read it.
-func (s *BBS) Get(user, name string) (Community, error) {
+func (s *Reader) Get(user, name string) (Community, error) {
 	p, err := s.reader(user)
 	if err != nil {
 		return Community{}, err
@@ -220,7 +220,7 @@ func (s *BBS) Get(user, name string) (Community, error) {
 
 // Moderators gives the userids of the moderators of a board, for the
 // gateway itself: it does not check who may read the board.
-func (s *BBS) Moderators(name string) []string {
+func (s *Reader) Moderators(name string) []string {
 	b, ok := s.shm.FindBoard(name)
 	if !ok {
 		return nil
@@ -250,7 +250,7 @@ const (
 
 // isFriend tells whether a person is a friend of a hidden board: no, if
 // friend.svc cannot tell.
-func (s *BBS) isFriend(bid int, person uint32) bool {
+func (s *Reader) isFriend(bid int, person uint32) bool {
 	c := &s.friends
 	gen := s.shm.HiddenFriendsGeneration()
 	c.mu.Lock()

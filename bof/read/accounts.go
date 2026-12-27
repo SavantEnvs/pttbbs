@@ -20,7 +20,7 @@ import (
 const maxBio = 64 << 10
 
 // Bio is what a person tells of oneself (the "plans" of mbbsd).
-func (s *BBS) Bio(user string) (string, error) {
+func (s *Reader) Bio(user string) (string, error) {
 	if !validUserID(user) {
 		return "", errInvalid
 	}
@@ -42,7 +42,7 @@ func (p *Person) HasContactEmail() bool {
 
 // AcceptMethods tells how the account may be accepted now: by a form, by an
 // email (etc/reg.methods, as u_register() of mbbsd).
-func (s *BBS) AcceptMethods(p *Person) (manual, email bool) {
+func (s *Reader) AcceptMethods(p *Person) (manual, email bool) {
 	age := (time.Now().Unix() - p.Published) / 86400
 	if p.Perms&shm.PERM_ACCEPTED != 0 || age < shm.RegisterMinAccountDays {
 		return false, false
@@ -64,7 +64,7 @@ func (s *BBS) AcceptMethods(p *Person) (manual, email bool) {
 
 // CheckEmail tells what is wrong with email as the contact of the account
 // id (0: a new one).
-func (s *BBS) CheckEmail(email string, id uint32) error {
+func (s *Reader) CheckEmail(email string, id uint32) error {
 	// A longer one would be cut, and be the address of someone else.
 	if email == "" || len(email) >= shm.UserecEmailLen {
 		return errInvalid
@@ -74,7 +74,7 @@ func (s *BBS) CheckEmail(email string, id uint32) error {
 }
 
 // Account gives an account to an admin of accounts.
-func (s *BBS) Account(admin, user string) (Person, error) {
+func (s *Reader) Account(admin, user string) (Person, error) {
 	p, err := s.Person(admin)
 	if err != nil {
 		return Person{}, err

@@ -1,0 +1,317 @@
+/*
+ * content.c - the posts, comments and votes of people. See shim.h.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
+ */
+
+#include "shim_int.h"
+
+// A post to comment on, vote for or edit. Boards that hide who wrote what
+// are for mbbsd only.
+static int
+enter(shim_ctx_t *x, const char *user, const char *from, int32_t id,
+      bof_post_ref_t *ref, fileheader_t *fh)
+{
+    int err = shim_enter_post(x, user, from, id, ref, fh);
+
+    return err == BOF_OK && (x->board.bbs_attr & BRD_ANONYMOUS) ?
+        BOF_ERR_COULDNT_FIND_COMMUNITY : err;
+}
+
+static int
+touched(const shim_ctx_t *x, int err)
+{
+    if (err == BOF_OK)
+        board_touch_sr(x->board.bbs_board_id, time(NULL));
+    return err;
+}
+
+// A copy of text in the encoding of the files, to free().
+static char *
+to_storage(const char *text)
+{
+    size_t sz = strlen(text) + 1;
+    char *out = malloc(sz);
+
+    if (out)
+        mb_to_storage(text, out, sz);
+    return out;
+}
+
+// log/push of mbbsd, a line for each comment.
+static void
+log_comment(const char *user, const char *board, const char *file,
+            const char *text)
+{
+    char *stored = LOG_CONF_PUSH ? to_storage(text) : NULL;
+
+    if (!stored)
+        return;
+    for (char *p = stored; (p = strpbrk(p, "\r\n")); )
+        *p = ' ';
+    file_appendf("log/push", "%s %lld %s %s %s\n", user,
+                 (long long)time(NULL), board, file, stored);
+    free(stored);
+}
+
+// The record in .post, from which poststat makes the lists of hot topics.
+static void
+log_post(const char *user, const char *board, const char *title)
+{
+    struct {
+        char author[IDLEN + 1];
+        char board[IDLEN + 1];
+        char title[66];
+        time4_t date;
+        int number;
+    } r;
+    char *stored = to_storage(subject(title));
+
+    memset(&r, 0, sizeof(r));
+    strlcpy(r.author, user, sizeof(r.author));
+    strlcpy(r.board, board, sizeof(r.board));
+    strlcpy(r.title, stored ? stored : "", sizeof(r.title));
+    r.date = time_to_time4(time(NULL));
+    r.number = 1;
+    append_record(".post", &r, sizeof(r));
+    free(stored);
+}
+
+int
+shim_create_post(const char *user, const char *from, const char *board,
+                 const char *title, const char *body, int markdown,
+                 char *file, size_t fsz)
+{
+    shim_ctx_t x;
+    fileheader_t fh = { 0 }, listed = { 0 };
+    char dir[PATHLEN], *stored;
+    int err;
+
+    file[0] = '\0';
+    if ((err = shim_enter(&x, user, from, board)) != BOF_OK)
+        return err;
+    if (x.board.bbs_attr & BRD_ANONYMOUS)
+        return BOF_ERR_COULDNT_FIND_COMMUNITY;
+    if ((err = bof_bbs_can_post(&x.person, &x.board, NULL)) != BOF_OK)
+        return err;
+    // Those have flows of their own.
+    if (x.board.bbs_attr & BRD_PETITION)
+        return BOF_ERR_BBS_NOT_ALLOWED;
+    title = bof_bbs_allowed_title(&x.person, &x.board, title);
+    if (!*title)
+        return BOF_ERR_INVALID_BODY_FIELD;
+    // BBS text is for the file; Markdown stays, and nest.svc renders it.
+    if (!(stored = markdown ? strdup(body) : to_storage(body)))
+        return BOF_ERR_COULDNT_CREATE_POST;
+    strlcpy(fh.owner, x.person.name, sizeof(fh.owner));
+    strlcpy(fh.title, title, sizeof(fh.title));
+    setbfile(dir, x.board.name, FN_DIR);
+    bof_create_post_t req = {
+        .community = x.board.name, .bbs_dir = dir, .name = title,
+        .bbs_header = &fh, .body = stored, .bbs_from = from,
+        .bbs_body_format = markdown ? BOF_BODY_FORMAT_MARKDOWN
+                                    : BOF_BODY_FORMAT_BBS,
+    };
+    bof_post_response_t res = { .bbs_header = &listed };
+    if ((err = bof_create_post(&x.actor, &req, &res)) == BOF_OK) {
+        strlcpy(file, listed.filename, fsz);
+        setbtotal(x.board.bbs_board_id);
+        log_post(x.person.name, x.board.name, title);
+        // The copies are files of the BBS, also of a Markdown post.
+        char *copy = markdown ? to_storage(body) : NULL;
+        if (copy)
+            req.body = copy;
+        if (copy || !markdown)
+            bof_bbs_list_new_post(&x.actor, &req, &listed);
+        free(copy);
+    }
+    free(stored);
+    return err;
+}
+
+// By the rules of mbbsd's edit_post(). BoF lets moderators edit too, for
+// titles; nobody puts words in the mouth of others here.
+int
+shim_edit_post(const char *user, const char *from, int32_t post,
+               const char *title, const char *body)
+{
+    shim_ctx_t x;
+    fileheader_t fh;
+    bof_edit_post_t req = { .name = title, .body = body };
+    bof_post_response_t res = { 0 };
+    char mark[WRAPMARGIN], ts[32];
+    time_t t = time(NULL);
+    struct tm tm;
+    int err;
+
+    if ((err = enter(&x, user, from, post, &req.post, &fh)) != BOF_OK)
+        return err;
+    if (!bof_bbs_is_post_creator(&x.person, &fh))
+        return BOF_ERR_NO_POST_EDIT_ALLOWED;
+    if ((err = bof_bbs_can_post(&x.person, &x.board, NULL)) != BOF_OK)
+        return err;
+    if ((x.board.bbs_attr & BRD_PETITION) || (fh.filemode & FILE_PETITION))
+        return BOF_ERR_BBS_NOT_ALLOWED;
+    // A title it has already may stay.
+    if (title && *title && strcmp(title, fh.title) != 0) {
+        req.name = bof_bbs_allowed_title(&x.person, &x.board, title);
+        if (!*req.name)
+            return BOF_ERR_INVALID_BODY_FIELD;
+    }
+    if (body) {
+        localtime_r(&t, &tm);
+        strftime(ts, sizeof(ts), "%m/%d/%Y %H:%M:%S", &tm);
+        snprintf(mark, sizeof(mark), "※ 編輯: %s (%s), %s", x.person.name,
+                 *from ? from : "web", ts);
+        req.bbs_edit_mark = mark;
+    }
+    return touched(&x, bof_edit_post(&x.actor, &req, &res));
+}
+
+int
+shim_like_post(const char *user, const char *from, int32_t post, int score)
+{
+    shim_ctx_t x;
+    fileheader_t fh;
+    bof_create_post_like_t req = { .score = score };
+    bof_post_like_response_t res = { 0 };
+    int err = enter(&x, user, from, post, &req.post, &fh);
+
+    return err ? err : touched(&x, bof_create_post_like(&x.actor, &req, &res));
+}
+
+int
+shim_check_comment(const char *user, int32_t post)
+{
+    shim_ctx_t x;
+    fileheader_t fh;
+    bof_post_ref_t ref;
+    int err = enter(&x, user, "", post, &ref, &fh);
+
+    return err ? err : (int)bof_bbs_can_comment(&x.person, &x.board, &fh, NULL);
+}
+
+int
+shim_create_comment(const char *user, const char *from, int32_t post,
+                    const char *text, int vote, int *floor)
+{
+    shim_ctx_t x;
+    fileheader_t fh;
+    bof_create_comment_t req = { .bbs_text = text, .bbs_vote = vote, .bbs_lock = 1 };
+    bof_comment_response_t res = { 0 };
+    int err;
+
+    *floor = 0;
+    if ((err = enter(&x, user, from, post, &req.post, &fh)) != BOF_OK)
+        return err;
+    // Petitions are signed, which is another flow.
+    if ((x.board.bbs_attr & BRD_PETITION) || (fh.filemode & FILE_PETITION))
+        return BOF_ERR_BBS_NOT_ALLOWED;
+    if ((err = bof_create_comment(&x.actor, &req, &res)) != BOF_OK)
+        return err;
+    *floor = res.bbs_floor;
+    log_comment(x.person.name, x.board.name, fh.filename, text);
+    // Only moderators get here if the board takes no comments.
+    if (x.board.bbs_attr & BRD_NO_COMMENTS) {
+        bof_modlog_t m;
+        bof_modlog_init(&m, "禁止" COMMENT_STR "時強制" COMMENT_STR);
+        bof_modlog_add_post(&m, &fh);
+        bof_modlog_add(&m, COMMENT_STR, "%s", text);
+        bof_modlog_write(x.board.name, &x.actor, NULL, 0, &m);
+    }
+    return touched(&x, BOF_OK);
+}
+
+// The comment of post at floor, to edit or delete by the rules of mbbsd's
+// pvcm_allowed(); BoF checks that it is user's own.
+static int
+enter_comment(shim_ctx_t *x, const char *user, const char *from, int32_t post,
+              int floor, bof_post_ref_t *ref, fileheader_t *fh,
+              bof_comment_t *now)
+{
+    int err;
+
+    if (!IS_ENABLED(CONFIG_COMMENT_EDIT))
+        return BOF_ERR_NO_COMMENT_EDIT_ALLOWED;
+    if ((err = enter(x, user, from, post, ref, fh)) != BOF_OK)
+        return err;
+    if (x->board.bbs_attr & BRD_COMMENT_READONLY)
+        return BOF_ERR_NO_COMMENT_EDIT_ALLOWED;
+    if (!bof_bbs_may_moderate(&x->person, &x->board) &&
+        (err = bof_bbs_can_comment(&x->person, &x->board, fh, NULL)) != BOF_OK)
+        return err;
+    // As BoF has it: others may have it without colors or spaces.
+    bof_get_comments_t get = { .post = *ref, .page = floor, .limit = 1 };
+    bof_get_comments_response_t got = { .comments = now };
+    if ((err = bof_get_comments(&get, &got)) != BOF_OK)
+        return err;
+    if (got.count != 1 || now->bbs_floor != floor || now->removed ||
+        now->deleted)
+        return BOF_ERR_COULDNT_FIND_COMMENT;
+    return BOF_OK;
+}
+
+int
+shim_edit_comment(const char *user, const char *from, int32_t post, int floor,
+                  const char *content)
+{
+    shim_ctx_t x;
+    fileheader_t fh;
+    bof_comment_t now;
+    bof_edit_comment_t req = { .bbs_floor = floor, .content = content };
+    bof_comment_response_t res = { 0 };
+    int err;
+
+    if ((err = enter_comment(&x, user, from, post, floor, &req.post, &fh,
+                             &now)) != BOF_OK)
+        return err;
+    req.bbs_creator = now.creator;
+    req.bbs_old_content = now.content;
+    return bof_edit_comment(&x.actor, &req, &res);
+}
+
+int
+shim_delete_comment(const char *user, const char *from, int32_t post, int floor)
+{
+    shim_ctx_t x;
+    fileheader_t fh;
+    bof_comment_t now;
+    bof_delete_comment_t req = { .bbs_floor = floor, .deleted = 1 };
+    bof_comment_response_t res = { 0 };
+    int err;
+
+    if ((err = enter_comment(&x, user, from, post, floor, &req.post, &fh,
+                             &now)) != BOF_OK)
+        return err;
+    req.bbs_creator = now.creator;
+    req.bbs_content = now.content;
+    err = bof_delete_comment(&x.actor, &req, &res);
+    // Deleted, though the list of posts does not know yet.
+    return err == BOF_ERR_COULDNT_UPDATE_POST ? BOF_OK : err;
+}
+
+int
+shim_remove_comment(const char *user, const char *from, int32_t post,
+                    int floor, int vote, const char *author,
+                    const char *content, int removed, const char *reason)
+{
+    shim_ctx_t x;
+    fileheader_t fh;
+    bof_modlog_t m;
+    bof_remove_comment_t req = {
+        .removed = removed, .bbs_floor = floor, .bbs_vote = vote,
+        .bbs_author = author, .bbs_content = content, .reason = reason,
+        .bbs_modlog = &m,
+    };
+    bof_comment_response_t res = { 0 };
+    int err;
+
+    if ((err = enter(&x, user, from, post, &req.post, &fh)) != BOF_OK)
+        return err;
+    bof_modlog_init(&m, removed ? "移除留言 (%s)" : "恢復留言 (%s)", author);
+    bof_modlog_add_post(&m, &fh);
+    // Moderators and the police see what it said.
+    bof_modlog_add_audit(&m, COMMENT_STR, "%s", content);
+    return bof_remove_comment(&x.actor, &req, &res);
+}

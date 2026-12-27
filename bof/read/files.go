@@ -33,12 +33,12 @@ var boardFiles = map[string]struct {
 	"post_types":  {shm.FN_POSTTYPE, false},
 }
 
-func (s *BBS) boardPath(board, file string) string {
+func (s *Reader) boardPath(board, file string) string {
 	return filepath.Join(s.home, "boards", board[:1], board, file)
 }
 
 // File gives a file of a board that user may read; "" if there is none.
-func (s *BBS) File(user, board, kind string) (string, error) {
+func (s *Reader) File(user, board, kind string) (string, error) {
 	f, ok := boardFiles[kind]
 	if !ok || f.users || board == "" {
 		return "", errInvalid
@@ -63,7 +63,7 @@ func (s *BBS) File(user, board, kind string) (string, error) {
 type ListedUser struct{ UserID, Note string }
 
 // Users gives a list of users of a board that user moderates.
-func (s *BBS) Users(user, board, kind string) ([]ListedUser, error) {
+func (s *Reader) Users(user, board, kind string) ([]ListedUser, error) {
 	f, ok := boardFiles[kind]
 	if !ok || !f.users || board == "" {
 		return nil, errInvalid
@@ -91,7 +91,7 @@ func (s *BBS) Users(user, board, kind string) ([]ListedUser, error) {
 
 // moderated is a board that p may moderate, also one for adults that p does
 // not see.
-func (s *BBS) moderated(p policy.Person, name string) (shm.Board, error) {
+func (s *Reader) moderated(p policy.Person, name string) (shm.Board, error) {
 	b, pb, err := s.readable(&p, name)
 	if err == policy.ErrNoCommunity {
 		return b, err
@@ -129,7 +129,7 @@ func parseListed(line []byte) (ListedUser, bool) {
 }
 
 // MutedUntil is when a person may post in a board again; 0 if they may now.
-func (s *BBS) MutedUntil(user, board string) int64 {
+func (s *Reader) MutedUntil(user, board string) int64 {
 	b, ok := s.shm.FindBoard(board)
 	if !ok || !validUserID(user) {
 		return 0
@@ -153,7 +153,7 @@ func parseMuted(data []byte) int64 {
 }
 
 // homePath is a file in the home of a person; user is a valid userid.
-func (s *BBS) homePath(user, file string) string {
+func (s *Reader) homePath(user, file string) string {
 	return filepath.Join(s.home, "home", user[:1], user, file)
 }
 
@@ -165,7 +165,7 @@ type Category struct {
 
 // Categories gives the groups that user may read and get to from the root,
 // which is the first.
-func (s *BBS) Categories(user string) []Category {
+func (s *Reader) Categories(user string) []Category {
 	p, err := s.reader(user)
 	if err != nil {
 		return nil
@@ -214,7 +214,7 @@ func (s *BBS) Categories(user string) []Category {
 // MayReadRecords tells whether user may read the modlog (or, to moderate,
 // the reports) of a board, or of the site for "". It gives the name of the
 // board as it is spelled.
-func (s *BBS) MayReadRecords(user, board string, moderate bool) (string, error) {
+func (s *Reader) MayReadRecords(user, board string, moderate bool) (string, error) {
 	if user == "" {
 		return "", policy.ErrNotAllowed
 	}
@@ -240,7 +240,10 @@ func (s *BBS) MayReadRecords(user, board string, moderate bool) (string, error) 
 }
 
 // MayModerate tells whether user moderates a board.
-func (s *BBS) MayModerate(user, board string) error {
+func (s *Reader) MayModerate(user, board string) error {
+	if user == "" {
+		return policy.ErrNotAllowed
+	}
 	p, err := s.Person(user)
 	if err != nil {
 		return err

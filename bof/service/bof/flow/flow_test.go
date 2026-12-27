@@ -15,6 +15,7 @@ type bbs struct {
 	postBBS
 	accountBBS
 	settingsBBS
+	contentBBS
 	log      []string
 	title    string
 	body     string

@@ -84,6 +84,28 @@ int shim_set_contact(const char *user, const char *from, const char *email,
 int shim_contact_changed(const char *user, const char *from, const char *tag,
                          const char *old, const char *email);
 
+/* content.c: of posts by their ID. */
+int shim_create_post(const char *user, const char *from, const char *board,
+                     const char *title, const char *body, int markdown,
+                     char *file, size_t fsz);
+/* user's own; NULL keeps the title or the body. */
+int shim_edit_post(const char *user, const char *from, int32_t post,
+                   const char *title, const char *body);
+int shim_like_post(const char *user, const char *from, int32_t post, int score);
+/* Whether user may comment on post. */
+int shim_check_comment(const char *user, int32_t post);
+/* vote is 0 on sites that keep votes apart (CONFIG_RATING). */
+int shim_create_comment(const char *user, const char *from, int32_t post,
+                        const char *text, int vote, int *floor);
+int shim_edit_comment(const char *user, const char *from, int32_t post,
+                      int floor, const char *content);
+int shim_delete_comment(const char *user, const char *from, int32_t post,
+                        int floor);
+/* By moderators. removed 0: puts it back. */
+int shim_remove_comment(const char *user, const char *from, int32_t post,
+                        int floor, int vote, const char *author,
+                        const char *content, int removed, const char *reason);
+
 /* settings.c */
 typedef struct shim_hashes_t {
     char fhash[32], bhash[64];

@@ -147,6 +147,9 @@ in this directory too:
   `policy.c`) and `shm/` (the SHM; its layout is generated from the C
   headers). They never write.
 
+`service/` has the services that BoF keeps its data in, and `lib/` what they
+share.
+
 Whoever changes a rule or a format in C changes it there as well. `make -C
 bof/read test` runs both on the same input and fails when they differ; what
 is added to `read/` gets a case there.

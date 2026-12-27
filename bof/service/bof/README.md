@@ -23,16 +23,17 @@ screens or the protocol. `mbbsd` calls it through
   Passing them through here would only copy and encode them once more, and
   wait for the lock below. Whether someone may do one of the writes here
   (`BBS_CHECK_PETITION`) is not a read in this sense, but is not for lists.
-- **Nothing hot, for now.** Calls into libbof hold one lock, as it is not
-  thread-safe. That is fine at the pace people open polls or change boards,
-  not for comments and votes: those wait until their flows need no libbof.
+- **One lock.** Calls into libbof hold it, as it is not thread-safe, which
+  takes some 400 comments or votes a second here: enough for the web, but
+  what is asked for each page does not belong here. mbbsd comments by itself.
   What is slow and needs no BBS (hashing passwords) has a lock of its own.
 
 It grows a flow at a time, as mbbsd moves onto it. Now: petitions, polls,
 muting, moderators, deleting and removing posts (also many at once), their titles,
 reviewing registration forms, contact emails, new accounts; and from the web
-only: settings, passwords and 2FA of accounts, permissions and deletion of accounts, boards and what their moderators
-change, pinning, locking and marking posts, reports, mails.
+only: posting, comments and votes; settings, passwords and 2FA of accounts,
+their permissions and deletion; boards and what their moderators change;
+pinning, locking and marking posts, reports, mails.
 
 ## Layout
 

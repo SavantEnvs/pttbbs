@@ -16,6 +16,7 @@ import (
 
 const (
 	errNoPerson = policy.Error("couldnt_find_person")
+	errNoPost   = policy.Error("couldnt_find_post")
 	errInvalid  = policy.Error("invalid_body_field")
 )
 
@@ -57,7 +58,7 @@ func validUserID(s string) bool {
 
 // Person asks person.svc for the account named name: the SHM has not all of
 // it.
-func (s *BBS) Person(name string) (Person, error) {
+func (s *Reader) Person(name string) (Person, error) {
 	if !validUserID(name) {
 		return Person{}, errInvalid
 	}
@@ -91,7 +92,7 @@ func (s *BBS) Person(name string) (Person, error) {
 }
 
 // PersonName is the userid of the account of a person ID.
-func (s *BBS) PersonName(id uint64) (string, error) {
+func (s *Reader) PersonName(id uint64) (string, error) {
 	if id == 0 || id > 1<<31-1 {
 		return "", errNoPerson
 	}
@@ -102,7 +103,7 @@ func (s *BBS) PersonName(id uint64) (string, error) {
 }
 
 // Complete gives up to limit userids that start with prefix, in any case.
-func (s *BBS) Complete(prefix string, limit int) []string {
+func (s *Reader) Complete(prefix string, limit int) []string {
 	out := []string{}
 	if prefix == "" || limit <= 0 {
 		return out
