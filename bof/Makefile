@@ -37,15 +37,25 @@ TEST_LDFLAGS:=	-L. -L$(SRCROOT)/common/bbs -L$(SRCROOT)/common/sys \
 TEST_LDLIBS:=	$(BOF_LIBS) -lcmbbs$(LIBSUFFIX) -lcmsys$(LIBSUFFIX) \
 		-losdep$(LIBSUFFIX) $(LDLIBS)
 
-.PHONY: all check-ascii check-headers check-names clean install test test-utf8 utf8
+.PHONY: all check-ascii check-commands check-headers check-names clean install \
+	lib service test test-lib test-utf8 utf8
 
-all:	$(SRCROOT)/include/var.h $(SRCROOT)/include/bof_config.h $(LIB) $(GATEWAY_LIB)
+# The services link the libraries; those of the UTF-8 build are the same.
+all:	lib
+ifneq ($(BUILD_UTF8),1)
+all:	service
+endif
+
+service: lib
+	$(MAKE) -C service
+
+lib:	$(SRCROOT)/include/var.h $(SRCROOT)/include/bof_config.h $(LIB) $(GATEWAY_LIB)
 
 # The libraries with texts in UTF-8 (BUILD_UTF8, see pttbbs.mk), e.g. for
 # a Lemmy gateway: libbof_gateway-utf8.a and common/*/lib*-utf8.a.
 utf8:
 	$(MAKE) -C $(SRCROOT)/common utf8
-	$(MAKE) BUILD_UTF8=1 all
+	$(MAKE) BUILD_UTF8=1 lib
 
 $(LIB): $(OBJS)
 	rm -f $@
@@ -94,15 +104,23 @@ check-names:
 	@! grep -nE '\b(FN|DIR|BN)_[A-Z0-9_]+' *.[ch] include/*.h client/*.[ch] \
 		mailbox/*.c nest/*.c person/*.c util/*.[ch]
 
-test: check-ascii check-headers check-names $(TESTS)
+check-commands:
+	@python3 check_commands.py $(SRCROOT)
+
+test: test-lib
+	$(MAKE) -C service test
+
+test-lib: check-ascii check-commands check-headers check-names $(TESTS)
 	@for t in $(TESTS); do echo "== $$t"; ./$$t || exit 1; done
 
 test-utf8: utf8
-	$(MAKE) BUILD_UTF8=1 test
+	$(MAKE) BUILD_UTF8=1 test-lib
 
-install:
+install: lib
+	$(MAKE) -C service install
 
 clean:
+	$(MAKE) -C service clean
 	rm -rf $(CLEANOBJS) libbof.a libbof_gateway.a libbof-utf8.a \
 		libbof_gateway-utf8.a $(TESTS) $(addsuffix -utf8,$(TESTS))
 
