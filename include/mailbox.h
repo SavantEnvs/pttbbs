@@ -1,5 +1,5 @@
 /*
- * mailbox.h - the client of mailbox.svc (service/mailbox), which keeps the
+ * mailbox.h - the client of mailbox.svc (bof/service/mailbox), which keeps the
  * mailboxes with CONFIG_MAILBOX: the files of a mailbox (home/<c>/<id>/.DIR
  * and M.*) are its cache, which mailbox.svc alone writes.
  *
@@ -7,7 +7,7 @@
  * bof/include/bof.h), which calls these, also the mailbox_*() of whole
  * mailboxes as an account is removed, renamed or restored
  * (bof_bbs_purge_person() and friends).
- * See service/mailbox/README.md for the protocol, which is UTF-8: these
+ * See bof/service/mailbox/README.md for the protocol, which is UTF-8: these
  * convert texts from and to the BBS encodings.
  *
  * Calls return 0 (or a count) on success and -1 on failure;

@@ -1,4 +1,4 @@
-// The client of bof.svc. See include/bofsvc.h, and bof/server/rpc for
+// The client of bof.svc. See include/bofsvc.h, and bof/service/bof/rpc for
 // the commands.
 
 #include "bbs.h"

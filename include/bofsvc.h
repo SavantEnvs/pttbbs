@@ -1,5 +1,5 @@
 /*
- * bofsvc.h - the client of bof.svc (bof/server), which does what takes
+ * bofsvc.h - the client of bof.svc (bof/service/bof), which does what takes
  * several steps (e.g. a post and its poll) once for mbbsd and the web.
  *
  * Texts are in the encoding of mbbsd. The calls return 0, or -1 and then

@@ -2715,7 +2715,7 @@ unescape_lines(char *s)
     *d = '\0';
 }
 
-// Reads a report from its line (see service/nest/daemon/moderation.go):
+// Reads a report from its line (see bof/service/nest/daemon/moderation.go):
 // type id published updated resolved floor violates_instance_rules size
 // hash creator resolver community post_file title comment_text reason
 // line_from line_to lines.
@@ -2929,7 +2929,7 @@ nest_list_reports(void *ctx GCC_UNUSED, const bof_list_reports_t *req,
     return BOF_OK;
 }
 
-// Reads a modlog record from its line (see service/nest/daemon/moderation.go):
+// Reads a modlog record from its line (see bof/service/nest/daemon/moderation.go):
 // id kind published community undo mod_person_id mod_name role
 // other_person post_id comment_id action reason text audit_text from
 // expires.

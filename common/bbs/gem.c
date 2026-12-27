@@ -1,4 +1,4 @@
-// The client of gem.svc (service/gem/protocol): one command per connection,
+// The client of gem.svc (bof/service/gem/protocol): one command per connection,
 // a header line and its payload, then "OK ..." and a payload, or
 // "ERR <code> [detail]". See include/gem.h.
 
@@ -283,7 +283,7 @@ simple(const char *hdr, const void *p1, size_t l1, const void *p2, size_t l2)
     return 0;
 }
 
-// The wire (service/gem/protocol): a record is these, then a meta; a meta
+// The wire (bof/service/gem/protocol): a record is these, then a meta; a meta
 // is these, then the UTF-8 texts of the lengths.
 typedef struct {
     uint8_t  kind, pad[3];

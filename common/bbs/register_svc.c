@@ -1,4 +1,4 @@
-// The client of register.svc (service/register): one command per
+// The client of register.svc (bof/service/register): one command per
 // connection, a header line and its payload, then "OK <n>" and n bytes, or
 // "ERR <reason>". See include/cmbbs.h.
 

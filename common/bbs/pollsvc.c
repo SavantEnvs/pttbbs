@@ -1,4 +1,4 @@
-// The client of poll.svc (service/poll/daemon): one command per connection,
+// The client of poll.svc (bof/service/poll/daemon): one command per connection,
 // a header line and its payload, then "OK <n>" and n bytes, or
 // "ERR <code>". See include/pollsvc.h.
 

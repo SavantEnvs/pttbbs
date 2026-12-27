@@ -1,4 +1,4 @@
-// The client of person.svc (service/person/README.md): one command per
+// The client of person.svc (bof/service/person/README.md): one command per
 // connection, a header line and its payload, then "OK <n>" and n bytes, or
 // "ERR <reason>". See include/cmbbs.h.
 

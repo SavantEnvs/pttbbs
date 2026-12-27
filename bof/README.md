@@ -128,7 +128,7 @@ The API grows one feature at a time, as `mbbsd` moves onto it.
 
 ## bof.svc
 
-`bof.svc` (`bof/server/`) has the logic that takes several steps in
+`bof.svc` (`bof/service/bof/`) has the logic that takes several steps in
 several services, such as a petition: a post, its poll, and the signatures
 listed in the post. mbbsd asks it for those, and links BoF for the rest.
 See its `README.md` for what belongs there.

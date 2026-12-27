@@ -1,4 +1,4 @@
-// C client for stash.svc (service/stash/daemon):
+// C client for stash.svc (bof/service/stash/daemon):
 //   PING\n                       -> OK\n
 //   API <method> <len>\n<json>   -> OK <len>\n<json> | ERR <code>\n
 

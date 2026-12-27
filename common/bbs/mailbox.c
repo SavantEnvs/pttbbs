@@ -1,4 +1,4 @@
-// The client of mailbox.svc (service/mailbox/README.md): one
+// The client of mailbox.svc (bof/service/mailbox/README.md): one
 // command per connection, a header line and its payload, then "OK ..." and
 // a payload, or "ERR <code> [detail]". See include/mailbox.h.
 

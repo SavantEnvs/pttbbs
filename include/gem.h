@@ -1,5 +1,5 @@
 /*
- * gem.h - the client of gem.svc (service/gem), which keeps the gem areas
+ * gem.h - the client of gem.svc (bof/service/gem), which keeps the gem areas
  * (ºëµØ°Ï): those of the boards, of the site and the
  * mail folders of people.
  *
@@ -30,7 +30,7 @@
 #define GEM_ROOT_SIZE  (IDLEN + 16)  /* ["trash:"] "board:" or "user:" and a name */
 
 /* An entry, its texts in the BBS encodings (gem.svc speaks UTF-8, which
- * the calls below convert; service/gem/protocol). */
+ * the calls below convert; bof/service/gem/protocol). */
 typedef struct gem_entry_t {
     fileheader_t header;    /* as in .DIR */
     uint8_t  kind;          /* GEM_KIND_* */
@@ -77,7 +77,7 @@ int gem_path_parse(const char *path, char *root, size_t rootsz,
 int gem_list(const char *root, const char *sub, int offset, int limit,
              gem_entry_t *out, int *count, gem_totals_t *totals);
 
-/* Who reads (see service/gem): everything, or what the web may show (no
+/* Who reads (see bof/service/gem): everything, or what the web may show (no
  * hidden or BM-only entries, nor paths through them). */
 #define GEM_ROLE_ALL    "all"
 #define GEM_ROLE_PUBLIC "public"

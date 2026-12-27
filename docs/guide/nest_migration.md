@@ -2,7 +2,7 @@
 
 By default the files of the boards are all there is: `boards/<c>/<name>/.DIR`
 and the article files (`M.*`). With `CONFIG_NEST`, BoF (`bof/`,
-`bof/include/bof.h`) uses its nest.svc backend (`service/nest`): nest.svc keeps
+`bof/include/bof.h`) uses its nest.svc backend (`bof/service/nest`): nest.svc keeps
 the posts, comments and votes, and the files of the boards become **its
 cache**. The board headers (`.BRD`) stay a file, and BoF tells nest.svc of
 every header it writes, so nest.svc mirrors them.
@@ -14,7 +14,7 @@ render or `sync-dir` of nest.svc reverts it, or nest.svc never learns of it.
 
 ## Before you start
 
-1. Build and install nest.svc (`service/nest`) and `nest.ctl`, and make sure
+1. Build and install nest.svc (`bof/service/nest`) and `nest.ctl`, and make sure
    it runs: `nest.ctl ping`. It keeps its databases in `$BBSHOME/db/nest.db/`
    (`--datadir`, or `engine` in `etc/nest.svc.conf`, to put them
    elsewhere; see "Several disks" to spread them over several disks).
@@ -31,7 +31,7 @@ render or `sync-dir` of nest.svc reverts it, or nest.svc never learns of it.
 5. Move the mailboxes to mailbox.svc first: `CONFIG_NEST` always turns on
    `CONFIG_MAILBOX` (`include/config.h`). A site already on
    `CONFIG_MAILBOX` has nothing to do; else follow "mailbox" in
-   `UPDATING.md` (or `service/mailbox/RUNBOOK.md`) before step 9 below.
+   `UPDATING.md` (or `bof/service/mailbox/RUNBOOK.md`) before step 9 below.
 
 ## Several disks (shards)
 
@@ -132,7 +132,7 @@ partitions of the same physical disk; use `-dest` with another disk, or
    A single board: `nest.ctl import-board <board>`.
    The site signatures (origin, address and edit lines) are moved out of
    the bodies, as they are, into the metadata of the posts as they are
-   imported (see "Site signatures" in `service/nest/README.md`).
+   imported (see "Site signatures" in `bof/service/nest/README.md`).
 6. Import the modlog and the reports of every board (after the posts, so
    that reports find their posts): `nest.ctl import-moderation --all`.
    Each board is imported once; `modlog.audit` is the cache of the modlog

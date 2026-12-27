@@ -16,6 +16,15 @@ This file is encoded in UTF-8.
 >   ```
 
 ---
+## refactor(bof): Move the services into bof
+
+**bof: `service/` 搬到 `bof/service/`（共用的 package 在 `bof/lib/`），Go 合併成一個 module（`bof`）**
+
+- 建置改用 `make -C bof/service/<svc> install`；執行檔、設定檔和資料的位置都不變，不必重啟服務。
+- `bof/server` 改成 `bof/service/bof`；`rotatelog` 不是 service，搬到 `util/rotatelog`（`make -C util/rotatelog install`）。
+- `service-private/` 留在原地，要一起更新到對應的版本。舊的 `service/` 目錄裡若還有編譯出來的檔案，可以整個刪掉。
+
+---
 ## feat(bof.svc): Create accounts for mbbsd and the web
 
 **bof: 註冊新帳號改由 bof.svc 處理，mbbsd 與網頁填一樣的資料、用一樣的規則**
@@ -115,7 +124,7 @@ bin/person.ctl import-register-log register.log
 
 **bof: 新增 `bof.svc`，連署、看板投票、水桶與板主名單改由它處理：先啟動 `bof.svc`，再換 `mbbsd`**
 
-跨好幾個 service 的流程集中在 `bof.svc`（`bof/server`），之後網頁也可以共用：連署的發文、開 poll、
+跨好幾個 service 的流程集中在 `bof.svc`（`bof/service/bof`），之後網頁也可以共用：連署的發文、開 poll、
 寫回名單（失敗時收回），看板投票的檢查、板務紀錄與公告，
 水桶的板務紀錄、個人紀錄與通知信，
 改板主名單時的板務紀錄與開啟板主權限。
@@ -141,7 +150,7 @@ bin/bof.svc                  # 之後 shmctl init 會啟動它
 進行中的舊連署照舊簽在文章裡，最多 14 天後結束。
 
 ```bash
-make -C service/poll install     # 重新啟動 poll.svc 之後，再換 mbbsd
+make -C bof/service/poll install     # 重新啟動 poll.svc 之後，再換 mbbsd
 ```
 
 > - 順序不能反：舊版 poll.svc 會把新的連署當成一般看板投票開出來。
@@ -173,7 +182,7 @@ Lemmy API 會顯示成亂碼。更新 mbbsd（與 bof-gateway）、nest.svc 並�
 bin/nest.ctl repair-names
 ```
 
-可重跑；詳見 `service/nest/RUNBOOK.md` 的「作者名稱是 Big5」（推文另有 `-comments`，很慢）。
+可重跑；詳見 `bof/service/nest/RUNBOOK.md` 的「作者名稱是 Big5」（推文另有 `-comments`，很慢）。
 
 ---
 ## util: Rename toplazyBM to check_inactive_bm
@@ -465,7 +474,7 @@ bin/person.ctl restore-emails [PASSWDS.NEW ...]
 
 **person: 帳號由 person.svc 保存，以不重用的 person ID 認人（必要服務）**
 
-帳號改由 person.svc（`service/person`，Pebble，`$BBSHOME/db/person.db/`）保存，每個站都要跑。
+帳號改由 person.svc（`bof/service/person`，Pebble，`$BBSHOME/db/person.db/`）保存，每個站都要跑。
 它配發 person ID（Lemmy 的 person.id，永不重用），全站程式、SHM、各 service 和 bof 都改用
 person ID 認人，不再有 usernum（`.PASSWDS` 的 slot）。註冊、刪除、改 ID、改密碼、P 幣、
 計數、權限、role、2FA、註冊資料、個人設定都經過它，讀帳號也向它要；它沒回應就做不了，
@@ -513,7 +522,7 @@ bin/poll.ctl convert-persons -dry-run && bin/poll.ctl convert-persons && bin/pol
 # 6. 開站。
 
 # 7. 開站後的線上轉換（可停可續）：
-bin/nest.ctl convert-persons start          # nest.svc 的舊紀錄，數小時，見 service/nest/README.md
+bin/nest.ctl convert-persons start          # nest.svc 的舊紀錄，數小時，見 bof/service/nest/README.md
 bin/nest.ctl convert-persons status
 # 被略過的帳號：家目錄搬到 purged/home/<id>.pruned，清掉各服務的資料（數小時，-s 可續跑）
 upgrade/purge_pruned && upgrade/purge_pruned -w
@@ -670,7 +679,7 @@ bin/register.ctl update-disposable               # 之後放進 crontab（見 sa
 
 **register: email 認證碼改由 register.svc 寄送與檢查（必要服務）**
 
-新的 register.svc（`service/register`）負責寄出與檢查 email 認證碼（註冊、改聯絡信箱、信箱認證），
+新的 register.svc（`bof/service/register`）負責寄出與檢查 email 認證碼（註冊、改聯絡信箱、信箱認證），
 mbbsd 不再自己產生；同一個信箱、同一個 IP 的寄送次數與錯誤次數跨連線計算，web 之後也走同一套。
 
 ```bash
@@ -754,7 +763,7 @@ gem.svc 的指令與回覆（`ADD`、`SET_HEADER`、`PUT`、`COPY`/`MOVE`、`GET
 同時換上新的 mbbsd、ipc.svc 與 content.svc（service-private），不要和舊版 mbbsd 混跑：
 
 ```bash
-make -C service/ipc install && make -C service-private/content install
+make -C bof/service/ipc install && make -C service-private/content install
 # etc/content/board_rules 裡種類寫 wmsg 的規則改成 chatmsg（舊的不會再符合任何內容）
 sed -i 's/^wmsg\([[:space:]]\)/chatmsg\1/' ~bbs/etc/content/board_rules
 ```
@@ -804,13 +813,13 @@ gem.svc 的 db 改成一律存 UTF-8（標題、作者、內文；一字雙色�
 舊的 db（layout 3），要先用新版 `gem.ctl upgrade` 轉一次。
 
 建議轉備份的副本、升級期間把精華區鎖成唯讀（舊版 gem.svc 照跑），最後只停幾秒換上去；
-指令見 `service/gem/RUNBOOK.md` 的「升級到 layout 4」（也有先在副本上試的方法）。
+指令見 `bof/service/gem/RUNBOOK.md` 的「升級到 layout 4」（也有先在副本上試的方法）。
 最簡單的作法是停著直接轉：
 
 ```bash
 bin/gem.ctl backup before-upgrade    # 還在跑舊版 gem.svc 時先備份
 bin/gem.ctl stop                     # 確認 bin/gem.ctl ping 失敗
-make -C service/gem install
+make -C bof/service/gem install
 bin/gem.ctl upgrade                  # 中斷了就再跑一次，會接著做；最後會 verify
 bin/gem.svc
 ```
@@ -824,7 +833,7 @@ bin/gem.svc
 >   escape，gem.svc 的 log 會記下是哪個指令。
 > - `convert`、`convert-plan` 的 `-sgr66` 拿掉了（匯入、升級時就轉好）；舊的 patch 不能
 >   再用。`cache/gem/` 裡舊的快取檔不會再用到，可以在 gem.svc 停著時刪掉。
-> - 失敗或 verify 有問題：照 `service/gem/RUNBOOK.md` 的「整個 db 壞掉」換回
+> - 失敗或 verify 有問題：照 `bof/service/gem/RUNBOOK.md` 的「整個 db 壞掉」換回
 >   `before-upgrade`，再換回舊版程式。
 
 ---
@@ -852,7 +861,7 @@ dbe073bd7 之前 nest.svc 鎖文只設 `locked`，原文還留在文章裡。新
 編輯者記成 modlog 裡最後鎖定的人，本文換成佔位文字並重新產生看板檔案）：
 
 ```bash
-make -C service/nest install
+make -C bof/service/nest install
 # 重開 nest.svc 後（開站時跑；可以中途停止，再 start 會接著做）
 nest.ctl convert-hidden start --dry-run   # 先列出要轉換的文章
 nest.ctl convert-hidden start
@@ -869,7 +878,7 @@ nest.ctl convert-hidden status            # stop 可以暫停
 
 **poll: 拿掉檔案投票與 `CONFIG_POLL_SVC`，投票一律存在 poll.svc**
 
-看板投票只剩 poll.svc（`service/poll`）一種：`mbbsd` 不再讀寫看板目錄裡的投票檔，
+看板投票只剩 poll.svc（`bof/service/poll`）一種：`mbbsd` 不再讀寫看板目錄裡的投票檔，
 登入時也不再開票。`CONFIG_POLL_SVC` 拿掉了，`pttbbs.conf` 裡還有的話會被忽略。
 更新前請確認 poll.svc 在執行（`shmctl init` 會啟動它）且裝了 `bin/pollreport`；
 poll.svc 停掉時，看板上看不到也開不了投票。
@@ -924,7 +933,7 @@ nest.svc 的 modlog 裡，禁言紀錄（`mod_ban_from_community`）現在會記
 `import-moderation` 的站（每板只匯入一次，0 筆也算），請整個重新匯入：
 
 ```bash
-make -C service/nest install
+make -C bof/service/nest install
 # 重開 nest.svc 後（可以在開站時跑，重跑也安全）
 nest.ctl import-moderation --all --reset
 ```
@@ -944,7 +953,7 @@ nest.ctl import-moderation --all --reset
 `/! userid chatid uid`，`xchatd` 直接信任 mbbsd，照 uid 讀 `.PASSWDS`，不再需要 SHM。
 
 ```bash
-make -C util install && make -C mbbsd install && make -C service/ipc install
+make -C util install && make -C mbbsd install && make -C bof/service/ipc install
 # 關掉舊的 xchatd，重開 ipc.svc 與所有 mbbsd（xchatd 會由 ipc.svc 自動帶起）
 ```
 
@@ -995,7 +1004,7 @@ readmark.svc。`readmark.ctl export-brc3` 和 `import-brc3 -files` 也拿掉了�
   不用停站：
 
 ```bash
-make -C service/readmark install     # readmark.svc 和 readmark.ctl
+make -C bof/service/readmark install     # readmark.svc 和 readmark.ctl
 bin/readmark.svc                     # 先啟動（之後 shmctl init 會啟動它）
 bin/readmark.ctl import-brc3 -all    # 舊 mbbsd 照跑；可以重跑，會合併
 # 跑完後換上新的 mbbsd
@@ -1040,7 +1049,7 @@ upgrade/migrate_board_links -w       # 寫出 .BRD.links 並清空舊 BRD_SYMBOL
 
 另見 [feat(poll): Post poll.svc reports with pollreport](https://github.com/ptt/pttbbs/commit/7bcbd075827cef489b0f9ad6f3257092dca41e46)
 
-開了 `CONFIG_POLL_SVC` 之後，新的看板投票存在 poll.svc（`service/poll`，SQLite，
+開了 `CONFIG_POLL_SVC` 之後，新的看板投票存在 poll.svc（`bof/service/poll`，SQLite，
 `$BBSHOME/db/poll.db/poll.sqlite3`），每人一票由資料庫保證，到截止時間由 poll.svc
 自己結算，不再等有人登入才開票。板主開投票時會在看板發一篇「[公告] 投票：標題」。
 投票結束（到期或板主提早開票）時，poll.svc 會執行 `bin/pollreport` 發開票報告
@@ -1048,7 +1057,7 @@ upgrade/migrate_board_links -w       # 寫出 .BRD.links 並清空舊 BRD_SYMBOL
 每 10 分鐘重試。
 
 ```bash
-make -C service/poll install     # poll.svc、poll.ctl、etc/poll.svc.conf
+make -C bof/service/poll install     # poll.svc、poll.ctl、etc/poll.svc.conf
 make -C util install              # 含 bin/pollreport
 bin/poll.svc                     # 先啟動，再換開了 CONFIG_POLL_SVC 的 mbbsd
 ```
@@ -1178,7 +1187,7 @@ mailbox、nest、gem 一樣每天備份：`readmark.svc.conf` 加上 `[backup]` 
 `sample/etc/readmark.svc.conf`)，crontab 加一行：
 
 ```bash
-make -C service/readmark install   # readmark.svc 也要重啟，才認得 BACKUP
+make -C bof/service/readmark install   # readmark.svc 也要重啟，才認得 BACKUP
 bin/readmark.ctl restart
 crontab -e                         # 50 4 * * *  bin/readmark.ctl daily-backup
 ```
@@ -1277,7 +1286,7 @@ mailbox.ctl prune-files -all -j 8
 `util/mandex` 都移除了，`shmctl init` 一定會啟動 gem.svc。還在用 `man/` 的站要先匯入：
 
 ```bash
-make -C service/gem install         # gem.svc 和 gem.ctl
+make -C bof/service/gem install         # gem.svc 和 gem.ctl
 bin/gem.svc
 bin/gem.ctl import-all -users       # 從 man/ 匯入看板、站台與個人信件夾的精華區
 # 重新編譯並啟動
@@ -1286,7 +1295,7 @@ bin/gem.ctl import-all -users       # 從 man/ 匯入看板、站台與個人信
 > - pttbbs.conf 裡的 `CONFIG_GEM` 可以刪掉 (留著也沒有作用)。
 > - crontab 的 `bin/mandex` 和刪 `man/` 的那幾行改成 `bin/gem.ctl purge -days 30`
 >   與 `bin/gem.ctl expire -days 5 Note SONGO` (見 `sample/crontab`)。
-> - 匯入後 `man/` 不再使用；維護見 `service/gem/RUNBOOK.md`。
+> - 匯入後 `man/` 不再使用；維護見 `bof/service/gem/RUNBOOK.md`。
 
 ---
 ## 2026-11-30: [feat(mbbsd): Use read marks with CONFIG_READMARK](https://github.com/ptt/pttbbs/commit/8b6d85bdca4e450d85f99776e95e8a9da9c0893b)
@@ -1306,7 +1315,7 @@ readmark.svc 保存：每個看板記「這個時間以前都讀過」加上已�
 要先轉換，否則大家的已讀記錄會從頭開始 (一年內的文章變未讀)。
 
 ```bash
-make -C service/readmark install    # readmark.svc 和 readmark.ctl
+make -C bof/service/readmark install    # readmark.svc 和 readmark.ctl
 bin/readmark.svc                    # 之後 shmctl init 會啟動它
 bin/readmark.ctl import-brc3 -all
 # pttbbs.conf 加上 #define CONFIG_READMARK 1，重新編譯並啟動
@@ -1360,13 +1369,13 @@ mailbox.svc 的資料庫改存 UTF-8 (跟 nest.svc 一樣，以後才能直接�
 ```bash
 pkill -TERM -x mailbox.svc
 mv db/mailbox.db db/mailbox.db.old
-make -C service/mailbox install
+make -C bof/service/mailbox install
 bin/mailbox.svc
 bin/mailbox.ctl import-all -j 8
 bin/mailbox.ctl verify
 ```
 
-> - mailer.svc 要一起更新 (`make -C service/mailer install` 後重開)。
+> - mailer.svc 要一起更新 (`make -C bof/service/mailer install` 後重開)。
 > - 家目錄還在、帳號已經不在的信箱不會匯入，結尾的 `without an account` 是它們的數量。
 > - 帳號的 firstlogin 被改掉的話，那個帳號會看不到原本的信；要改時先 `mailbox.ctl drop` 再重新 `import`。
 > - 確認沒問題後可以刪掉 `db/mailbox.db.old`。
@@ -1421,9 +1430,9 @@ mount /home/bbs/tmp && findmnt /home/bbs/tmp
 寄件備份和原信共用同一份內容，cache 裡是 hard link。
 
 ```bash
-make -C service/mailbox install   # mailbox.svc 和 mailbox.ctl
+make -C bof/service/mailbox install   # mailbox.svc 和 mailbox.ctl
 # pttbbs.conf 加上 #define CONFIG_MAILBOX 1，重新編譯並安裝（shmctl init 才會啟動 mailbox.svc）
-# 停站，啟動 mailbox.svc 後（匯入期間的注意事項見 service/mailbox/RUNBOOK.md）：
+# 停站，啟動 mailbox.svc 後（匯入期間的注意事項見 bof/service/mailbox/RUNBOOK.md）：
 bin/mailbox.svc
 bin/mailbox.ctl import-all -j 8    # 從 home/ 匯入，已匯入的會跳過
 bin/mailbox.ctl verify
@@ -1434,7 +1443,7 @@ bin/mailbox.ctl verify
 > - 沒開 `CONFIG_MAILBOX` 時跟以前一樣只用檔案，刪掉的信照舊進時光膠囊，不必跑 mailbox.svc。
 > - 要退回只要拿掉 `CONFIG_MAILBOX` 重新編譯；這段期間的信都在 cache 裡，只有垃圾桶裡的信不會回來。
 > - 刪帳號時信箱跟著家目錄搬到 `tmp/<id>`，mailbox.svc 裡的那份會刪掉；救回帳號時再從檔案匯入。
-> - 維護速查見 `service/mailbox/RUNBOOK.md`。
+> - 維護速查見 `bof/service/mailbox/RUNBOOK.md`。
 
 ---
 ## 2026-11-30: [feat(gem): Move the board digest to the gem area](https://github.com/ptt/pttbbs/commit/c0ce95bf9670452a37374102d0de20a1984c0a7c)
@@ -1465,7 +1474,7 @@ make -C upgrade digest_to_gem
 
 **mailer: mail.svc 改名為 mailer.svc**
 
-收寄站外信、打包私人資料的 `mail.svc` 改名為 `mailer.svc`（`service/mailer`），
+收寄站外信、打包私人資料的 `mail.svc` 改名為 `mailer.svc`（`bof/service/mailer`），
 名字跟它做的事一致，也跟之後保管信箱的服務分開。socket、設定檔、spool、log 都跟著改名，
 不會自動搬，請停掉舊的再手動搬：
 
@@ -1476,7 +1485,7 @@ mv etc/mail.svc.conf etc/mailer.svc.conf    # 有的話
 mv out/mail.svc out/mailer.svc              # 還沒寄出的信
 mv log/mail.svc.log log/mailer.svc.log      # 要留的話
 rm -f bin/mail.svc run/mail.svc.in.sock run/mail.svc.out.sock
-make -C service/mailer install
+make -C bof/service/mailer install
 bin/mailer.svc                              # 或 bin/shmctl init
 ```
 

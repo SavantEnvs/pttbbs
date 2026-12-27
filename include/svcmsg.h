@@ -1,6 +1,6 @@
 /*
  * svcmsg.h - the messages of services over their UNIX domain sockets, for
- * requests and replies alike (service/svcmsg is the same in Go):
+ * requests and replies alike (bof/lib/svcmsg is the same in Go):
  *
  *	<head> <size>\n
  *	<key> <length>\n<value>\n
