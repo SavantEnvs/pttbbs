@@ -124,6 +124,31 @@ int shim_modlog_changes(const char *user, const char *from, const char *board,
                         const char *action, const char *reason,
                         char **changes, int n);
 
+/* community.c */
+/* 1, 0, or -1 to leave it as it is; the limits as bof_bbs_edit_settings_t has
+ * them. */
+typedef struct shim_settings_t {
+    int hidden, nsfw, bmcount, comments, comment_edit, rating, downvote, bnote;
+    int petition_limit_logins, petition_limit_badpost;
+} shim_settings_t;
+
+/* title NULL: as it is. */
+int shim_edit_community(const char *user, const char *from, const char *board,
+                        const char *title, const shim_settings_t *s);
+/* In the group of boards at place group_id. */
+int shim_create_community(const char *user, const char *from, const char *name,
+                          const char *title, int group_id, int nsfw,
+                          int hidden);
+int shim_set_community_file(const char *user, const char *from,
+                            const char *board, const char *kind,
+                            const char *text);
+/* n pairs: a name and its sample, or a person and the note on them. */
+int shim_set_post_types(const char *user, const char *from, const char *board,
+                        char **types, int n);
+int shim_set_community_users(const char *user, const char *from,
+                             const char *board, const char *kind, char **users,
+                             int n);
+
 /* post.c */
 /* A post by its ID, or if that is 0 by its board and file name: without
  * nest.svc posts have no IDs. */

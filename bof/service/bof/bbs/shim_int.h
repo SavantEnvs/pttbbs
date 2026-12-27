@@ -22,6 +22,8 @@ typedef struct shim_ctx_t {
 /* The same for any board, or group of boards: check what they may do. */
 int shim_enter_any(shim_ctx_t *x, const char *user, const char *from,
                    const char *board);
+/* Without a board, for what is about the site. */
+int shim_enter_site(shim_ctx_t *x, const char *user, const char *from);
 int shim_enter(shim_ctx_t *x, const char *user, const char *from,
                const char *board);
 /* The same, by a post; ref is to it, with its record in fh. */

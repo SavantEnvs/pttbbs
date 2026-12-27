@@ -16,6 +16,13 @@ This file is encoded in UTF-8.
 >   ```
 
 ---
+## feat(bof.svc): Change boards for the web
+
+**bof: 網頁的看板設定、新增看板、看板檔案與名單改由 bof.svc 處理**
+
+- 先換 bof.svc，再換 gw-http。bof.svc 沒有執行時，網頁不能做這些變更；mbbsd 不受影響。
+
+---
 ## refactor(bof): Move the services into bof
 
 **bof: `service/` 搬到 `bof/service/`（共用的 package 在 `bof/lib/`），Go 合併成一個 module（`bof`）**

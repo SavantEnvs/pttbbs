@@ -28,6 +28,11 @@ func init() {
 			m.Add("bbs_post_file", p.File)
 			return m, err
 		},
+		// Whether user may open and sign petitions of the board: OK, or why
+		// not.
+		"BBS_CHECK_PETITION": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+			return nil, f.CheckPetition(r.Actor, r.Text("community_name"))
+		},
 		// support: 1 for, 0 against. listed: 0 if the list of signatures in
 		// the post could not be written.
 		"SIGN_PETITION": func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {

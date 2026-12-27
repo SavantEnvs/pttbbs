@@ -60,8 +60,7 @@ readable(const bof_person_t *p, const bof_community_t *c)
 }
 
 int
-shim_enter_any(shim_ctx_t *x, const char *user, const char *from,
-               const char *board)
+shim_enter_site(shim_ctx_t *x, const char *user, const char *from)
 {
     int err;
 
@@ -74,9 +73,16 @@ shim_enter_any(shim_ctx_t *x, const char *user, const char *from,
         .person_id = x->person.id, .name = x->person.name, .from = from,
         .bbs_local_user = x->person.bbs_local_user, .bbs_person = &x->person,
     };
-    if ((err = bof_get_community(board, &x->board)) != BOF_OK)
-        return err;
     return BOF_OK;
+}
+
+int
+shim_enter_any(shim_ctx_t *x, const char *user, const char *from,
+               const char *board)
+{
+    int err = shim_enter_site(x, user, from);
+
+    return err == BOF_OK ? bof_get_community(board, &x->board) : err;
 }
 
 int

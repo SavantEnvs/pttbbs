@@ -3,29 +3,34 @@
 The application service of the BBS: what takes several steps in several
 services, written once for every way into the BBS, which only has the
 screens or the protocol. `mbbsd` calls it through
-`common/bbs/bofsvc.c`; a web gateway may later.
+`common/bbs/bofsvc.c`, `gw-http` through its own client.
 
 ## What belongs here
 
-- **What both do.** Only flows that mbbsd and the web both offer. What
-  stays in the terminal stays in mbbsd: bad posts (`bbs_bad_post` of
-  `REMOVE_POST` only leaves the penalty and the mail to mbbsd), and whatever is about money, are not for the web. The
-  one exception is a post that goes, which takes back what it earned there
-  too: else it could be earned here and kept by deleting it there.
-- **Actions, not data.** A request says who does what, and the reply is what
-  came of it: small both ways, but for what the user wrote.
+- **All writes of the web.** The gateway (`gw-http`) is to have no libbof and
+  no cgo: whatever it changes through BoF, be it one step or many, goes
+  through here. It is moved over a flow at a time.
+- **Of mbbsd, what the web does too in several steps**, so that both go by
+  the same rules. What stays in the terminal stays in mbbsd: bad posts
+  (`bbs_bad_post` of `REMOVE_POST` only leaves the penalty and the mail to
+  mbbsd), and whatever is about money, are not for the web. The one exception
+  is a post that goes, which takes back what it earned there too: else it
+  could be earned here and kept by deleting it there. mbbsd may call BoF for
+  single steps.
 - **No relaying of reads.** Lists, posts and the like are read from where
-  they are (SHM, files, nest.svc, poll.svc, ...). Passing them through here
-  would only copy and encode them once more.
-- **No single steps.** What is one call to one service, with nothing to
-  check before or do after, is called there.
-- **Nothing hot.** Calls into libbof hold one lock, as it is not
-  thread-safe. That is fine at the pace people open polls, not for
-  comments or the lists of boards.
+  they are (SHM, files, nest.svc, poll.svc, ...), without cgo in Go:
+  `bof/shm` has the boards and `bof/policy` who may read them.
+  Passing them through here would only copy and encode them once more, and
+  wait for the lock below. Whether someone may do one of the writes here
+  (`BBS_CHECK_PETITION`) is not a read in this sense, but is not for lists.
+- **Nothing hot, for now.** Calls into libbof hold one lock, as it is not
+  thread-safe. That is fine at the pace people open polls or change boards,
+  not for comments and votes: those wait until their flows need no libbof.
 
 It grows a flow at a time, as mbbsd moves onto it. Now: petitions, polls,
 muting, moderators, deleting and removing posts (also many at once), their titles,
-reviewing registration forms, contact emails, new accounts.
+reviewing registration forms, contact emails, new accounts, permissions and
+deletion of accounts, boards and what their moderators change (from the web).
 
 ## Layout
 

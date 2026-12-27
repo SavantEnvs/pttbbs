@@ -77,6 +77,7 @@ type BBS interface {
 	muteBBS
 	moderatorsBBS
 	postBBS
+	communityBBS
 	regformBBS
 	emailBBS
 	adminBBS
