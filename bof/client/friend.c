@@ -1,66 +1,71 @@
 /*
  * friend.c - the client of friend.svc: friends online and members of hidden
- * boards.
+ * boards. See bof/service/friend/daemon/rpc.go for the commands.
  *
  * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
  * SPDX-License-Identifier: MIT
  */
 
 #include "client_int.h"
+#include "svcmsg.h"
 
-extern SHM_t *SHM;
-
-static int send_friendd_req(const char *json_payload) {
-    char resp[256];
-    if (svc_request(GET_SVC_SOCKET(friend), json_payload, resp, sizeof(resp)) < 0) {
-        return -1;
-    }
-    return (strstr(resp, "\"success\":true") != NULL) ? 0 : -1;
+static int call(const char *command, svcmsg_t *req, svcmsg_t *reply) {
+    char error[32];
+    return svcmsg_ask(GET_SVC_SOCKET(friend), command, req, reply, error,
+                      sizeof(error), SVC_READ_TIMEOUT_MS);
 }
 
 /* For state-changing, idempotent requests: with no local fallback, a request
- * dropped by friend.svc ("service overloaded") must not be silently lost. */
-static int send_friendd_req_retry(const char *json_payload) {
+ * dropped by friend.svc ("overloaded") must not be silently lost. */
+static int call_retry(const char *command, const char *userid, uint32_t person,
+                      pid_t pid, int sid) {
     int ret = -1;
     for (int tries = 0; tries < 3 && ret != 0; tries++) {
         if (tries)
             usleep(20000);
-        ret = send_friendd_req(json_payload);
+        svcmsg_t m = { 0 };
+        svcmsg_add_str(&m, "userid", userid);
+        if (person)
+            svcmsg_add_int(&m, "uid", person);
+        svcmsg_add_int(&m, "pid", pid);
+        svcmsg_add_int(&m, "sid", sid);
+        ret = call(command, &m, NULL);
     }
     return ret;
 }
 
 int friend_svc_login(const char *userid, pid_t pid, int sid) {
+    svcmsg_t m = { 0 };
     if (!userid || !*userid) {
         return -1;
     }
-    AUTO_STR(payload, "{\"action\":\"login\",\"userid\":\"%s\",\"pid\":%d,\"sid\":%d}\n", userid, (int)pid, sid);
-    return send_friendd_req(payload);
+    svcmsg_add_str(&m, "userid", userid);
+    svcmsg_add_int(&m, "pid", pid);
+    svcmsg_add_int(&m, "sid", sid);
+    return call("LOGIN", &m, NULL);
 }
 
 int friend_svc_logout(const char *userid, pid_t pid) {
     if (!userid || !*userid) {
         return -1;
     }
-    AUTO_STR(payload, "{\"action\":\"logout\",\"userid\":\"%s\",\"pid\":%d}\n", userid, (int)pid);
-    return send_friendd_req_retry(payload);
+    return call_retry("LOGOUT", userid, 0, pid, 0);
 }
 
 int friend_svc_reload(const char *userid) {
+    svcmsg_t m = { 0 };
     if (!userid || !*userid) {
         return -1;
     }
-    AUTO_STR(payload, "{\"action\":\"reload\",\"userid\":\"%s\"}\n", userid);
-    return send_friendd_req(payload);
+    svcmsg_add_str(&m, "userid", userid);
+    return call("RELOAD", &m, NULL);
 }
 
 int friend_svc_sync(const char *userid, uint32_t person, pid_t pid, int sid) {
     if (!userid || !*userid || !person || pid <= 0 || sid < 0) {
         return -1;
     }
-    AUTO_STR(payload, "{\"action\":\"friend_sync\",\"userid\":\"%s\",\"uid\":%u,\"pid\":%d,\"sid\":%d}\n",
-             userid, person, (int)pid, sid);
-    return send_friendd_req_retry(payload);
+    return call_retry("FRIEND_SYNC", userid, person, pid, sid);
 }
 
 static uint32_t hbfl_cached_uid = 0;
@@ -71,75 +76,60 @@ static int     hbfl_cached_count = 0;
 static int     hbfl_cached_cap = 0;
 static int    *hbfl_cached_bids = NULL;
 
-int friend_svc_hbfl_reload(int bid) {
+int friend_svc_hbfl_reload(int bid, const char *brdname) {
     hbfl_cached_gen = -1;
     hbfl_fail_time = 0;
     bump_hbfl_generation();
 
-    const char *brdname = "";
-    if (SHM && bid >= 1 && bid <= MAX_BOARD && SHM->bcache[bid - 1].brdname[0]) {
-        brdname = SHM->bcache[bid - 1].brdname;
+    /* A dropped reload (e.g. "overloaded") would leave friend.svc serving a
+     * stale list with no later mtime poll; reload is idempotent. */
+    int ret = -1;
+    for (int tries = 0; tries < 3 && ret != 0; tries++) {
+        if (tries)
+            usleep(20000);
+        svcmsg_t m = { 0 };
+        svcmsg_add_int(&m, "bid", bid);
+        svcmsg_add_str(&m, "brdname", brdname);
+        ret = call("HBFL_RELOAD", &m, NULL);
     }
-
-    AUTO_STR(payload, "{\"action\":\"hbfl_reload\",\"bid\":%d,\"brdname\":\"%s\"}\n", bid, brdname);
-    /* A dropped reload (e.g. "service overloaded") would leave friend.svc
-     * serving a stale list with no later mtime poll; reload is idempotent. */
-    return send_friendd_req_retry(payload);
+    return ret;
 }
 
 static int friend_svc_hbfl_query_user(uint32_t person) {
-    AUTO_STR(payload, "{\"action\":\"hbfl_user\",\"uid\":%u}\n", person);
+    svcmsg_t m = { 0 }, reply;
+    const char *key, *v;
+    size_t pos = 0;
 
-    char resp[16384];
-    if (svc_request(GET_SVC_SOCKET(friend), payload, resp, sizeof(resp)) < 0) {
+    svcmsg_add_int(&m, "uid", person);
+    if (call("HBFL_USER", &m, &reply) < 0) {
         return -1;
     }
 
-    if (strstr(resp, "\"success\":true") == NULL) {
-        return -1;
-    }
-
-    /* The cache is rewritten below; invalidate first so a parse failure
-     * can't leave another uid's cache entry "valid" but emptied. */
+    /* The cache is rewritten below; invalidate first so a failure can't
+     * leave another uid's cache entry "valid" but emptied. */
     hbfl_cached_uid = 0;
     hbfl_cached_gen = -1;
     hbfl_cached_count = 0;
-    const char *bids_ptr = strstr(resp, "\"bids\":[");
-    if (bids_ptr != NULL) {
-        bids_ptr += 8;
-        if (strchr(bids_ptr, ']') == NULL) {
-            return -1;
+    while ((v = svcmsg_next(&reply, &pos, &key, NULL))) {
+        int bid = strcmp(key, "bid") == 0 ? atoi(v) : 0;
+        /* In order, for the search. */
+        if (bid < 1 || bid > MAX_BOARD ||
+            (hbfl_cached_count > 0 && bid <= hbfl_cached_bids[hbfl_cached_count - 1])) {
+            continue;
         }
-        while (*bids_ptr && *bids_ptr != ']') {
-            while (*bids_ptr && (*bids_ptr < '0' || *bids_ptr > '9') && *bids_ptr != ']') {
-                bids_ptr++;
+        if (hbfl_cached_count >= hbfl_cached_cap) {
+            int new_cap = hbfl_cached_cap ? hbfl_cached_cap * 2 : 16;
+            int *new_buf = (int *)realloc(hbfl_cached_bids, (size_t)new_cap * sizeof(int));
+            if (!new_buf) {
+                svcmsg_free(&reply);
+                return -1;
             }
-            if (*bids_ptr == ']' || !*bids_ptr) {
-                break;
-            }
-            char *endptr = NULL;
-            long b = strtol(bids_ptr, &endptr, 10);
-            if (endptr == bids_ptr) {
-                break;
-            }
-            if (b >= 1 && b <= MAX_BOARD) {
-                int bid_val = (int)b;
-                if (hbfl_cached_count == 0 || bid_val > hbfl_cached_bids[hbfl_cached_count - 1]) {
-                    if (hbfl_cached_count >= hbfl_cached_cap) {
-                        int new_cap = hbfl_cached_cap ? hbfl_cached_cap * 2 : 16;
-                        int *new_buf = (int *)realloc(hbfl_cached_bids, (size_t)new_cap * sizeof(int));
-                        if (!new_buf) {
-                            return -1;
-                        }
-                        hbfl_cached_bids = new_buf;
-                        hbfl_cached_cap = new_cap;
-                    }
-                    hbfl_cached_bids[hbfl_cached_count++] = bid_val;
-                }
-            }
-            bids_ptr = endptr;
+            hbfl_cached_bids = new_buf;
+            hbfl_cached_cap = new_cap;
         }
+        hbfl_cached_bids[hbfl_cached_count++] = bid;
     }
+    svcmsg_free(&reply);
     return 0;
 }
 

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"bof/lib/fhdr"
+	"bof/shm"
 )
 
 // GetHomeFile constructs the path home/<c>/<userid>/<filename> compatible with pttbbs
@@ -129,18 +130,18 @@ func parseEntry(line []byte) (Entry, bool) {
 	return Entry{UserID: id, FirstLogin: fl}, true
 }
 
-// LoadBoardVisableFile reads boards/<c>/<brdname>/visable without the legacy 256 (MAX_FRIEND) cap
-func LoadBoardVisableFile(bbsHome string, brdname string) (targets []string, modTime time.Time, size int64, exists bool, err error) {
-	entries, modTime, size, exists, err := LoadBoardVisableEntries(bbsHome, brdname)
+// LoadBoardVisibleFile reads boards/<c>/<brdname>/visable without the legacy 256 (MAX_FRIEND) cap
+func LoadBoardVisibleFile(bbsHome string, brdname string) (targets []string, modTime time.Time, size int64, exists bool, err error) {
+	entries, modTime, size, exists, err := LoadBoardVisibleEntries(bbsHome, brdname)
 	for _, e := range entries {
 		targets = append(targets, e.UserID)
 	}
 	return targets, modTime, size, exists, err
 }
 
-// LoadBoardVisableEntries is LoadBoardVisableFile with the firstlogins.
-func LoadBoardVisableEntries(bbsHome string, brdname string) (entries []Entry, modTime time.Time, size int64, exists bool, err error) {
-	filePath, err := GetBoardFile(bbsHome, brdname, "visable")
+// LoadBoardVisibleEntries is LoadBoardVisibleFile with the firstlogins.
+func LoadBoardVisibleEntries(bbsHome string, brdname string) (entries []Entry, modTime time.Time, size int64, exists bool, err error) {
+	filePath, err := GetBoardFile(bbsHome, brdname, shm.FN_VISABLE)
 	if err != nil {
 		return nil, time.Time{}, 0, false, err
 	}

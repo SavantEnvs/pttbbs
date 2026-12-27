@@ -9,17 +9,17 @@
 package read
 
 import (
-	"bufio"
-	"encoding/json"
 	"fmt"
-	"net"
 	"path/filepath"
-	"strings"
+	"strconv"
 	"sync"
 	"time"
 
 	"bof/lib/big5uao"
+	"bof/lib/svcmsg"
+	"bof/lib/svcrpc"
 	"bof/policy"
+	"bof/service/friend/protocol"
 	"bof/service/person/client"
 	"bof/shm"
 )
@@ -277,32 +277,17 @@ func (s *Reader) isFriend(bid int, person uint32) bool {
 }
 
 func (c *friendCache) ask(person uint32) (map[int]bool, error) {
-	conn, err := net.DialTimeout("unix", c.socket, 2*time.Second)
+	var m svcmsg.Msg
+	m.AddInt("uid", int64(person))
+	r, err := svcrpc.Call(c.socket, 2*time.Second, protocol.CmdHBFLUser, m)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("friend.svc: %w", err)
 	}
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(2 * time.Second))
-	if _, err := fmt.Fprintf(conn, "{\"action\":\"hbfl_user\",\"uid\":%d}\n", person); err != nil {
-		return nil, err
-	}
-	line, err := bufio.NewReader(conn).ReadString('\n')
-	if strings.TrimSpace(line) == "" {
-		return nil, fmt.Errorf("friend.svc: %v", err)
-	}
-	var r struct {
-		Success bool  `json:"success"`
-		BIDs    []int `json:"bids"`
-	}
-	if err := json.Unmarshal([]byte(line), &r); err != nil {
-		return nil, err
-	}
-	if !r.Success {
-		return nil, fmt.Errorf("friend.svc: %s", line)
-	}
-	bids := make(map[int]bool, len(r.BIDs))
-	for _, b := range r.BIDs {
-		bids[b] = true
+	bids := map[int]bool{}
+	for _, v := range r.Texts("bid") {
+		if bid, err := strconv.Atoi(v); err == nil {
+			bids[bid] = true
+		}
 	}
 	return bids, nil
 }

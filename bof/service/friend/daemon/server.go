@@ -4,10 +4,8 @@
 package daemon
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
-	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -17,7 +15,11 @@ import (
 	"time"
 
 	"bof/lib/bbs"
+	"bof/lib/svcmsg"
+	"bof/lib/svcrpc"
+	"bof/service/friend/protocol"
 	"bof/service/friend/storage"
+	"bof/shm"
 )
 
 const (
@@ -107,7 +109,7 @@ type SubscriberSession struct {
 	Targets []string // list of target UserIDs (lowercased) watched by this session
 }
 
-type BoardVisableCache struct {
+type BoardVisibleCache struct {
 	BID     int
 	BrdName string
 	BrdAttr uint32
@@ -126,7 +128,7 @@ type BoardVisableCache struct {
 type HBFLBoardInfo struct {
 	BID          int              `json:"bid"`
 	BrdName      string           `json:"brdname"`
-	VisableCount int              `json:"visable_count"`
+	VisibleCount int              `json:"visible_count"`
 	ModTime      string           `json:"mtime,omitempty"`
 	Friends      []FriendPeerInfo `json:"friends,omitempty"`
 }
@@ -184,8 +186,8 @@ type Service struct {
 	// sessionFriendsCache stores computed packed friend_online entries per sid
 	sessionFriendsCache map[int][]uint32
 
-	// hbflBoards maps 1-indexed bid -> *BoardVisableCache (hidden board friend hash set)
-	hbflBoards map[int]*BoardVisableCache
+	// hbflBoards maps 1-indexed bid -> *BoardVisibleCache (hidden board friend hash set)
+	hbflBoards map[int]*BoardVisibleCache
 
 	// hbflBoardNameToBID maps lowercased brdname -> 1-indexed bid
 	hbflBoardNameToBID map[string]int
@@ -209,16 +211,10 @@ type Service struct {
 	testUserToUID map[string]int
 	nextTestUID   int
 
-	// sem limits concurrent active IPC connections to prevent goroutine explosion
-	sem chan struct{}
-
 	reconcileInterval time.Duration
 	enableUIDTag      bool
 
-	// listener is the socket Start serves; Stop closes it (removing the file)
-	listener net.Listener
-	stopCh   chan struct{}
-	stopOnce sync.Once
+	rpc *svcrpc.Server
 }
 
 func NewService(bbsHome string, optSocketPath ...string) (*Service, error) {
@@ -274,15 +270,16 @@ func NewService(bbsHome string, optSocketPath ...string) (*Service, error) {
 		userRejects:         make(map[int]map[int]bool),
 		revRejects:          make(map[int]map[int]bool),
 		sessionFriendsCache: make(map[int][]uint32),
-		hbflBoards:          make(map[int]*BoardVisableCache),
+		hbflBoards:          make(map[int]*BoardVisibleCache),
 		hbflBoardNameToBID:  make(map[string]int),
 		hbflUserBoards:      make(map[int]map[int]struct{}),
 		hbflGen:             initGen,
 		testUserToUID:       make(map[string]int),
 		nextTestUID:         1,
-		sem:                 make(chan struct{}, 5000),
-		stopCh:              make(chan struct{}),
 	}
+	// So many connections at a time, to prevent goroutine explosion.
+	svc.rpc = &svcrpc.Server{Name: "friend.svc", MaxRequest: 64 << 10, MaxConns: 5000, Handle: svc.handle,
+		Status: func() (string, svcmsg.Msg) { return "", svc.HandleStatus().msg() }}
 	return svc, nil
 }
 
@@ -306,21 +303,21 @@ func (s *Service) GetSessionFriendsOnline(sid int) []uint32 {
 	return out
 }
 
-// Request and Response formats for IPC via UNIX domain socket
+// Request is a command and its fields; see rpc.go.
 type Request struct {
-	Action   string `json:"action"` // "login", "friend_sync", "logout", "reload", "hbfl_user", "hbfl_check", "hbfl_reload", "hbfl_board", "status"
-	UserID   string `json:"userid,omitempty"`
-	TargetID string `json:"target_id,omitempty"`
-	SubID    string `json:"sub_id,omitempty"`
-	BrdName  string `json:"brdname,omitempty"`
-	BID      int    `json:"bid,omitempty"`
-	UID      int    `json:"uid,omitempty"`
-	PID      int    `json:"pid,omitempty"`
-	SID      int    `json:"sid,omitempty"`
+	Action  string
+	UserID  string
+	BrdName string
+	BID     int
+	UID     int
+	PID     int
+	SID     int
 }
 
+// Response is what came of a request.
 type Response struct {
 	Success bool   `json:"success"`
+	Error   string `json:"error,omitempty"` // a name (bad_request if not given), if not Success
 	Message string `json:"message,omitempty"`
 	Gen     int    `json:"gen,omitempty"`
 	BIDs    []int  `json:"bids,omitempty"`
@@ -328,38 +325,17 @@ type Response struct {
 	Data    any    `json:"data,omitempty"`
 }
 
-// IsSocketOccupied checks if another active process is listening on the UNIX domain socket
-func IsSocketOccupied(socketPath string) bool {
-	conn, err := net.DialTimeout("unix", socketPath, 500*time.Millisecond)
-	if err == nil {
-		conn.Close()
-		return true
-	}
-	return false
-}
+// Errors, by their names on the wire.
+const (
+	errUnavailable = "unavailable"
+	errNotFound    = "not_found"
+	errUnknown     = "unknown_command"
+)
 
 func (s *Service) Start() error {
-	if err := os.MkdirAll(filepath.Dir(s.socketPath), 0755); err != nil {
+	if err := s.rpc.Listen(s.socketPath); err != nil {
 		return err
 	}
-
-	// Check if another active instance is already listening on this socket
-	if IsSocketOccupied(s.socketPath) {
-		return fmt.Errorf("another instance of friend.svc is already running and listening on socket %s", s.socketPath)
-	}
-
-	_ = os.Remove(s.socketPath)
-
-	listener, err := net.Listen("unix", s.socketPath)
-	if err != nil {
-		return fmt.Errorf("failed to listen on socket %s: %w", s.socketPath, err)
-	}
-	defer listener.Close()
-	_ = os.Chmod(s.socketPath, 0660)
-	s.mu.Lock()
-	s.listener = listener
-	s.mu.Unlock()
-
 	log.Printf("[friend.svc] Friend Service started listening on UNIX socket: %s", s.socketPath)
 
 	logMemStats()
@@ -370,71 +346,12 @@ func (s *Service) Start() error {
 	if s.reconcileInterval > 0 {
 		s.StartReconciler(s.reconcileInterval)
 	}
-
-	for {
-		conn, err := listener.Accept()
-		if err != nil {
-			select {
-			case <-s.stopCh:
-				return nil
-			default:
-			}
-			log.Printf("[friend.svc] Accept error: %v", err)
-			time.Sleep(50 * time.Millisecond) // e.g. EMFILE: don't spin
-			continue
-		}
-
-		select {
-		case s.sem <- struct{}{}:
-			go func(c net.Conn) {
-				defer func() { <-s.sem }()
-				s.handleConnection(c)
-			}(conn)
-		default:
-			_ = conn.SetDeadline(time.Now().Add(500 * time.Millisecond))
-			_ = json.NewEncoder(conn).Encode(Response{Success: false, Message: "service overloaded"})
-			conn.Close()
-		}
-	}
+	s.rpc.Serve()
+	return nil
 }
 
-// Stop makes Start return: it closes the listener, which removes the socket.
-func (s *Service) Stop() {
-	s.stopOnce.Do(func() { close(s.stopCh) })
-	s.mu.RLock()
-	l := s.listener
-	s.mu.RUnlock()
-	if l != nil {
-		_ = l.Close()
-	}
-}
-
-const (
-	defaultRequestTimeout = 30 * time.Second
-	hbflReloadTimeout     = 5 * time.Minute
-)
-
-func (s *Service) handleConnection(conn net.Conn) {
-	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(defaultRequestTimeout))
-
-	decoder := json.NewDecoder(conn)
-	encoder := json.NewEncoder(conn)
-
-	var req Request
-	if err := decoder.Decode(&req); err != nil {
-		_ = encoder.Encode(Response{Success: false, Message: err.Error()})
-		return
-	}
-
-	if req.Action == "hbfl_reload" && req.BID <= 0 && strings.TrimSpace(req.BrdName) == "" {
-		// Full reload scans all hidden boards; give it enough time to reply.
-		_ = conn.SetDeadline(time.Now().Add(hbflReloadTimeout))
-	}
-
-	resp := s.ProcessRequest(req)
-	_ = encoder.Encode(resp)
-}
+// Stop makes Start return, once the requests being served are done.
+func (s *Service) Stop() { s.rpc.Stop() }
 
 func FormatFriendStat(stat int) string {
 	stat = NormalizeFriendStat(stat)
@@ -503,35 +420,34 @@ type UserQueryReport struct {
 }
 
 func (s *Service) ProcessRequest(req Request) Response {
-	switch strings.ToLower(req.Action) {
-	case "login":
+	switch req.Action {
+	case protocol.CmdLogin:
 		return s.HandleUserLoginWithUID(req.UserID, req.PID, req.SID, req.UID)
-	case "friend_sync":
+	case protocol.CmdFriendSync:
 		return s.HandleFriendSync(req.UserID, req.UID, req.PID, req.SID)
-	case "logout":
+	case protocol.CmdLogout:
 		return s.HandleUserLogout(req.UserID, req.PID)
-	case "reload":
+	case protocol.CmdReload:
 		return s.HandleReloadAloha(req.UserID)
-	case "hbfl_user":
+	case protocol.CmdHBFLUser:
 		// Without SHM, board BIDs are synthesized locally and do not match
 		// the real bcache BIDs mbbsd uses; fail so callers read the file.
 		if s.shmClient == nil {
-			return Response{Success: false, Message: "hbfl_user unavailable without SHM"}
+			return Response{Success: false, Error: errUnavailable, Message: "hbfl_user unavailable without SHM"}
 		}
 		return s.HandleHBFLUser(req.UID, req.UserID)
-	case "hbfl_check":
+	case protocol.CmdHBFLCheck:
 		return s.HandleHBFLCheck(req.BID, req.BrdName, req.UID, req.UserID)
-	case "hbfl_reload":
+	case protocol.CmdHBFLReload:
 		return s.HandleHBFLReload(req.BID, req.BrdName)
-	case "hbfl_board", "hbfl":
+	case protocol.CmdHBFLBoard:
 		return s.HandleHBFLBoard(req.BID, req.BrdName)
-	case "query", "user", "info":
+	case protocol.CmdQuery:
 		return s.HandleQueryUser(req.UserID)
-	case "status":
+	case "STATUS":
 		return s.HandleStatus()
 	default:
-		log.Printf("[friend.svc] Received unknown action: %s", req.Action)
-		return Response{Success: false, Message: fmt.Sprintf("unknown action: %s", req.Action)}
+		return Response{Success: false, Error: errUnknown, Message: fmt.Sprintf("unknown action: %s", req.Action)}
 	}
 }
 
@@ -691,7 +607,7 @@ func (s *Service) HandleQueryUser(userID string) Response {
 				hiddenBoards = append(hiddenBoards, HBFLBoardInfo{
 					BID:          b.BID,
 					BrdName:      b.BrdName,
-					VisableCount: len(b.UIDs),
+					VisibleCount: len(b.UIDs),
 				})
 			}
 		}
@@ -1623,12 +1539,12 @@ func (s *Service) ReconcileOnlineSessions() (added int, removed int) {
 	return added, removed
 }
 
-// RegisterBoard registers or updates a board (1-indexed bid and brdName) and loads its visable list
+// RegisterBoard registers or updates a board (1-indexed bid and brdName) and loads its visible list
 func (s *Service) RegisterBoard(bid int, brdName string, brdAttr uint32) int {
 	if bid <= 0 || brdName == "" {
 		return 0
 	}
-	_, count := s.reloadBoardVisable(bid, brdName, brdAttr, true)
+	_, count := s.reloadBoardVisible(bid, brdName, brdAttr, true)
 	return count
 }
 
@@ -1691,11 +1607,11 @@ func (s *Service) isPersonReady() bool {
 	return s.shmClient == nil || bbs.PersonSHMReady()
 }
 
-func (s *Service) reloadBoardVisable(bid int, brdName string, brdAttr uint32, force bool) (changed bool, count int) {
-	return s.reloadBoardVisableWithBump(bid, brdName, brdAttr, force, true)
+func (s *Service) reloadBoardVisible(bid int, brdName string, brdAttr uint32, force bool) (changed bool, count int) {
+	return s.reloadBoardVisibleWithBump(bid, brdName, brdAttr, force, true)
 }
 
-func (s *Service) reloadBoardVisableWithBump(bid int, brdName string, brdAttr uint32, force, bump bool) (changed bool, count int) {
+func (s *Service) reloadBoardVisibleWithBump(bid int, brdName string, brdAttr uint32, force, bump bool) (changed bool, count int) {
 	if bid <= 0 || brdName == "" {
 		return false, 0
 	}
@@ -1711,7 +1627,7 @@ func (s *Service) reloadBoardVisableWithBump(bid int, brdName string, brdAttr ui
 
 	var filePath string
 	if s.bbsHome != "" {
-		filePath, _ = storage.GetBoardFile(s.bbsHome, brdName, "visable")
+		filePath, _ = storage.GetBoardFile(s.bbsHome, brdName, shm.FN_VISABLE)
 	}
 
 	var statInfo os.FileInfo
@@ -1746,7 +1662,7 @@ func (s *Service) reloadBoardVisableWithBump(bid int, brdName string, brdAttr ui
 	var size int64
 	if fileExists && s.bbsHome != "" {
 		var err error
-		userIDs, modTime, size, fileExists, err = storage.LoadBoardVisableEntries(s.bbsHome, brdName)
+		userIDs, modTime, size, fileExists, err = storage.LoadBoardVisibleEntries(s.bbsHome, brdName)
 		if err != nil {
 			log.Printf("[friend.svc] Warning: failed to read visable for board %s (bid=%d): %v", brdName, bid, err)
 		}
@@ -1757,7 +1673,7 @@ func (s *Service) reloadBoardVisableWithBump(bid int, brdName string, brdAttr ui
 
 	entry, ok := s.hbflBoards[bid]
 	if !ok {
-		entry = &BoardVisableCache{
+		entry = &BoardVisibleCache{
 			BID:     bid,
 			BrdName: brdName,
 			BrdAttr: brdAttr,
@@ -1852,26 +1768,26 @@ func (s *Service) scanHiddenBoards(bump bool) int {
 			}
 			// Track board if it has a visable file on disk or has BRD_HIDE (0x10) / BRD_RESTRICTEDPOST (0x40000)
 			const brdHBFLMask uint32 = 0x10 | 0x40000
-			hasVisable := false
+			hasVisible := false
 			if s.bbsHome != "" {
-				if fp, err := storage.GetBoardFile(s.bbsHome, b.BrdName, "visable"); err == nil {
+				if fp, err := storage.GetBoardFile(s.bbsHome, b.BrdName, shm.FN_VISABLE); err == nil {
 					if _, stErr := os.Stat(fp); stErr == nil {
-						hasVisable = true
+						hasVisible = true
 					}
 				}
 			}
-			if hasVisable || (b.BrdAttr&brdHBFLMask) != 0 {
-				changed, cnt := s.reloadBoardVisableWithBump(b.BID, b.BrdName, b.BrdAttr, false, false)
+			if hasVisible || (b.BrdAttr&brdHBFLMask) != 0 {
+				changed, cnt := s.reloadBoardVisibleWithBump(b.BID, b.BrdName, b.BrdAttr, false, false)
 				if changed {
 					anyChanged = true
 				}
-				if cnt > 0 || hasVisable {
+				if cnt > 0 || hasVisible {
 					loaded++
 				}
 			}
 		}
 	} else if s.bbsHome != "" {
-		matches, _ := filepath.Glob(filepath.Join(s.bbsHome, "boards", "*", "*", "visable"))
+		matches, _ := filepath.Glob(filepath.Join(s.bbsHome, "boards", "*", "*", shm.FN_VISABLE))
 		for _, m := range matches {
 			brdName := filepath.Base(filepath.Dir(m))
 			if brdName == "" {
@@ -1886,7 +1802,7 @@ func (s *Service) scanHiddenBoards(bump bool) int {
 				}
 			}
 			s.mu.Unlock()
-			changed, cnt := s.reloadBoardVisableWithBump(bid, brdName, 0, false, false)
+			changed, cnt := s.reloadBoardVisibleWithBump(bid, brdName, 0, false, false)
 			if changed {
 				anyChanged = true
 			}
@@ -1954,13 +1870,13 @@ func (s *Service) maybeRefreshHBFLStat() {
 	s.mu.Unlock()
 
 	for _, t := range targets {
-		s.reloadBoardVisable(t.bid, t.brdName, t.brdAttr, false)
+		s.reloadBoardVisible(t.bid, t.brdName, t.brdAttr, false)
 	}
 }
 
 // hbflMemberLocked reports whether uid is listed in b and still belongs to the
 // same account it was resolved from when the visable file was loaded.
-func (s *Service) hbflMemberLocked(b *BoardVisableCache, uid int) bool {
+func (s *Service) hbflMemberLocked(b *BoardVisibleCache, uid int) bool {
 	if _, ok := b.UIDs[uid]; !ok {
 		return false
 	}
@@ -1978,7 +1894,7 @@ func (s *Service) hbflMemberLocked(b *BoardVisableCache, uid int) bool {
 
 func (s *Service) HandleHBFLUser(uid int, userID string) Response {
 	if !s.isPersonReady() {
-		return Response{Success: false, Message: "person SHM not ready"}
+		return Response{Success: false, Error: errUnavailable, Message: "person SHM not ready"}
 	}
 	s.maybeRefreshHBFLStat()
 
@@ -2024,7 +1940,7 @@ func (s *Service) HandleHBFLUser(uid int, userID string) Response {
 
 func (s *Service) HandleHBFLCheck(bid int, brdName string, uid int, userID string) Response {
 	if !s.isPersonReady() {
-		return Response{Success: false, Message: "person SHM not ready"}
+		return Response{Success: false, Error: errUnavailable, Message: "person SHM not ready"}
 	}
 	resolvedBID, resolvedName, resolvedAttr := s.resolveBoardIdentity(bid, brdName)
 	if resolvedBID <= 0 || resolvedName == "" {
@@ -2032,7 +1948,7 @@ func (s *Service) HandleHBFLCheck(bid int, brdName string, uid int, userID strin
 	}
 
 	// Stat and reload if mtime changed on disk
-	s.reloadBoardVisable(resolvedBID, resolvedName, resolvedAttr, false)
+	s.reloadBoardVisible(resolvedBID, resolvedName, resolvedAttr, false)
 
 	s.mu.Lock()
 	if uid <= 0 && userID != "" {
@@ -2062,7 +1978,7 @@ func (s *Service) HandleHBFLCheck(bid int, brdName string, uid int, userID strin
 
 func (s *Service) HandleHBFLReload(bid int, brdName string) Response {
 	if !s.isPersonReady() {
-		return Response{Success: false, Message: "person SHM not ready"}
+		return Response{Success: false, Error: errUnavailable, Message: "person SHM not ready"}
 	}
 	if bid <= 0 && strings.TrimSpace(brdName) == "" {
 		loaded := s.scanHiddenBoards(false)
@@ -2078,7 +1994,7 @@ func (s *Service) HandleHBFLReload(bid int, brdName string) Response {
 		}
 		s.mu.Unlock()
 		for _, bp := range all {
-			s.reloadBoardVisableWithBump(bp.bid, bp.name, bp.attr, true, false)
+			s.reloadBoardVisibleWithBump(bp.bid, bp.name, bp.attr, true, false)
 		}
 		s.mu.Lock()
 		gen := s.bumpHBFLGenLocked()
@@ -2095,10 +2011,10 @@ func (s *Service) HandleHBFLReload(bid int, brdName string) Response {
 		s.mu.Lock()
 		gen := s.bumpHBFLGenLocked()
 		s.mu.Unlock()
-		return Response{Success: false, Gen: gen, Message: "board not found"}
+		return Response{Success: false, Gen: gen, Error: errNotFound, Message: "board not found"}
 	}
 
-	_, count := s.reloadBoardVisable(resolvedBID, resolvedName, resolvedAttr, true)
+	_, count := s.reloadBoardVisible(resolvedBID, resolvedName, resolvedAttr, true)
 	s.mu.Lock()
 	gen := s.hbflGen
 	s.mu.Unlock()
@@ -2110,7 +2026,7 @@ func (s *Service) HandleHBFLReload(bid int, brdName string) Response {
 		Data: map[string]any{
 			"bid":           resolvedBID,
 			"brdname":       resolvedName,
-			"visable_count": count,
+			"visible_count": count,
 			"gen":           gen,
 		},
 	}
@@ -2119,17 +2035,17 @@ func (s *Service) HandleHBFLReload(bid int, brdName string) Response {
 func (s *Service) HandleHBFLBoard(bid int, brdName string) Response {
 	resolvedBID, resolvedName, resolvedAttr := s.resolveBoardIdentity(bid, brdName)
 	if resolvedBID <= 0 || resolvedName == "" {
-		return Response{Success: false, Message: "board not found"}
+		return Response{Success: false, Error: errNotFound, Message: "board not found"}
 	}
 
-	s.reloadBoardVisable(resolvedBID, resolvedName, resolvedAttr, false)
+	s.reloadBoardVisible(resolvedBID, resolvedName, resolvedAttr, false)
 
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	b, ok := s.hbflBoards[resolvedBID]
 	if !ok {
-		return Response{Success: false, Message: "board not loaded"}
+		return Response{Success: false, Error: errNotFound, Message: "board not loaded"}
 	}
 
 	var friends []FriendPeerInfo
@@ -2152,7 +2068,7 @@ func (s *Service) HandleHBFLBoard(bid int, brdName string) Response {
 	info := HBFLBoardInfo{
 		BID:          b.BID,
 		BrdName:      b.BrdName,
-		VisableCount: len(b.UIDs),
+		VisibleCount: len(b.UIDs),
 		ModTime:      mtimeStr,
 		Friends:      friends,
 	}

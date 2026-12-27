@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"bof/lib/bbs"
+	"bof/lib/svcrpc"
 	"bof/service/friend/daemon"
 )
 
@@ -128,7 +129,7 @@ func main() {
 	socketPath := filepath.Join(bbsHome, "run", "friend.svc.sock")
 
 	if *daemonize {
-		if daemon.IsSocketOccupied(socketPath) {
+		if svcrpc.IsSocketOccupied(socketPath) {
 			fmt.Fprintf(os.Stderr, "[friend.svc] Error: UNIX domain socket %s is already occupied by another instance\n", socketPath)
 			os.Exit(1)
 		}

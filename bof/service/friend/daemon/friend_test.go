@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"bof/service/friend/storage"
+	"bof/shm"
 )
 
 func writeUserListFile(t *testing.T, bbsHome, userID, filename, content string) {
@@ -173,14 +174,14 @@ func TestHBFLHiddenBoardFriends(t *testing.T) {
 	for i := 1; i <= 600; i++ {
 		secretLines = append(secretLines, fmt.Sprintf("member%03d comment %d", i, i))
 	}
-	secretVisablePath := filepath.Join(secretDir, "visable")
-	if err := os.WriteFile(secretVisablePath, []byte(strings.Join(secretLines, "\n")+"\n"), 0644); err != nil {
+	secretVisiblePath := filepath.Join(secretDir, shm.FN_VISABLE)
+	if err := os.WriteFile(secretVisiblePath, []byte(strings.Join(secretLines, "\n")+"\n"), 0644); err != nil {
 		t.Fatalf("Failed to write Secret visable: %v", err)
 	}
 
 	// Write member500 and member600 to boards/V/VIP/visable
-	vipVisablePath := filepath.Join(vipDir, "visable")
-	if err := os.WriteFile(vipVisablePath, []byte("member500\nmember600\n"), 0644); err != nil {
+	vipVisiblePath := filepath.Join(vipDir, shm.FN_VISABLE)
+	if err := os.WriteFile(vipVisiblePath, []byte("member500\nmember600\n"), 0644); err != nil {
 		t.Fatalf("Failed to write VIP visable: %v", err)
 	}
 
@@ -221,11 +222,11 @@ func TestHBFLHiddenBoardFriends(t *testing.T) {
 	}
 
 	// Modify boards/V/VIP/visable to remove member500 and add member001 (with updated mtime/size)
-	if err := os.WriteFile(vipVisablePath, []byte("member001\nmember600\nnewmember\n"), 0644); err != nil {
+	if err := os.WriteFile(vipVisiblePath, []byte("member001\nmember600\nnewmember\n"), 0644); err != nil {
 		t.Fatalf("Failed to update VIP visable: %v", err)
 	}
 	futureTime := time.Now().Add(5 * time.Second)
-	_ = os.Chtimes(vipVisablePath, futureTime, futureTime)
+	_ = os.Chtimes(vipVisiblePath, futureTime, futureTime)
 
 	// Query member500 again: mtime change should automatically update reverse index and bump generation
 	uRespAfter := svc.HandleHBFLUser(0, "member500")
@@ -393,7 +394,7 @@ func TestHBFLSkipsWhenPersonSHMNotReady(t *testing.T) {
 		if err := os.MkdirAll(p, 0755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(p, "visable"), []byte(b.content), 0644); err != nil {
+		if err := os.WriteFile(filepath.Join(p, shm.FN_VISABLE), []byte(b.content), 0644); err != nil {
 			t.Fatal(err)
 		}
 	}

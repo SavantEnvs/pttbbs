@@ -1133,7 +1133,7 @@ void
 hbflreload(int bid)
 {
     assert(0<=bid-1 && bid-1<MAX_BOARD);
-    friend_svc_hbfl_reload(bid);
+    friend_svc_hbfl_reload(bid, bcache ? getbcache(bid)->brdname : "");
 }
 
 /* 是否通過板友測試. 如果在板友名單中的話傳回 1, 否則為 0 */

@@ -6,3 +6,6 @@ all clean install test: $(SUBDIRS)
 
 $(SUBDIRS):
 	$(MAKE) -C $@ $(MAKECMDGOALS)
+
+# Both make bof/shm/layout_gen.go: not at the same time.
+friend: bof
