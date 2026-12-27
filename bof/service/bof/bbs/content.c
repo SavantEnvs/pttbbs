@@ -165,6 +165,8 @@ shim_edit_post(const char *user, const char *from, int32_t post,
         snprintf(mark, sizeof(mark), "※ 編輯: %s (%s), %s", x.person.name,
                  *from ? from : "web", ts);
         req.bbs_edit_mark = mark;
+        // Unlike in mbbsd, nobody writes the header lines here.
+        req.bbs_body_only = 1;
     }
     return touched(&x, bof_edit_post(&x.actor, &req, &res));
 }

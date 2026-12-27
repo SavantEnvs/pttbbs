@@ -27,6 +27,7 @@ import (
 	"bof/lib/big5uao"
 	"bof/lib/fhdr"
 	"bof/lib/pebblecache"
+	"bof/lib/posthead"
 	"bof/service/nest/config"
 	"bof/service/nest/model"
 )
@@ -565,7 +566,7 @@ func (e *Engine) CreatePost(p *model.Post) (*model.Post, error) {
 	}
 	takeSiteSig(p)
 	if p.BodyFormat == model.BodyFormatMarkdown {
-		p.Content = model.StripBBSHeader(p.Content)
+		p.Content = posthead.Strip(p.Content)
 	}
 
 	// Auto-demotion: if a reply (ParentID > 0) has too little net new content, convert it to a comment on parent!
@@ -3013,16 +3014,23 @@ func (e *Engine) RenderAndSave(p *model.Post) error {
 // -----------------------------------------------------------------------------
 
 func (e *Engine) UpdatePost(postID uint64, newTitle, newContent, editorName string, editorID model.PersonID, expectedModified int64) (uint32, int64, error) {
-	return e.updatePost(postID, newTitle, newContent, nil, editorName, editorID, expectedModified)
+	return e.updatePost(postID, newTitle, newContent, nil, false, editorName, editorID, expectedModified)
 }
 
 // UpdatePostFormat is UpdatePost that also sets the format of the body
 // (UpdatePost keeps it).
 func (e *Engine) UpdatePostFormat(postID uint64, newTitle, newContent string, format model.BodyFormat, editorName string, editorID model.PersonID, expectedModified int64) (uint32, int64, error) {
-	return e.updatePost(postID, newTitle, newContent, &format, editorName, editorID, expectedModified)
+	return e.updatePost(postID, newTitle, newContent, &format, false, editorName, editorID, expectedModified)
 }
 
-func (e *Engine) updatePost(postID uint64, newTitle, newContent string, format *model.BodyFormat, editorName string, editorID model.PersonID, expectedModified int64) (uint32, int64, error) {
+// UpdatePostBody is UpdatePost with the body alone: the header lines of a
+// BBS post are not in it and stay, with the title in them. A nil format
+// keeps that of the body.
+func (e *Engine) UpdatePostBody(postID uint64, newTitle, newBody string, format *model.BodyFormat, editorName string, editorID model.PersonID, expectedModified int64) (uint32, int64, error) {
+	return e.updatePost(postID, newTitle, newBody, format, true, editorName, editorID, expectedModified)
+}
+
+func (e *Engine) updatePost(postID uint64, newTitle, newContent string, format *model.BodyFormat, bodyOnly bool, editorName string, editorID model.PersonID, expectedModified int64) (uint32, int64, error) {
 	p, err := e.GetPost(postID)
 	if err != nil {
 		return 0, 0, err
@@ -3042,14 +3050,22 @@ func (e *Engine) updatePost(postID uint64, newTitle, newContent string, format *
 	if format != nil {
 		newFormat = *format
 	}
+	title := p.Title
+	if newTitle != "" {
+		title = newTitle
+	}
 	if newFormat == model.BodyFormatMarkdown {
-		newContent = model.StripBBSHeader(newContent)
-	} else if p.BodyFormat == model.BodyFormatMarkdown && !model.HasBBSHeader(newContent) {
-		title := p.Title
-		if newTitle != "" {
-			title = newTitle
+		newContent = posthead.Strip(newContent)
+	} else if p.BodyFormat == model.BodyFormatMarkdown {
+		if bodyOnly || posthead.Of(newContent) == "" {
+			newContent = model.BBSPostHeader(p.CreatorName, p.Community, title, p.CreatedAt) + newContent
 		}
-		newContent = model.BBSPostHeader(p.CreatorName, p.Community, title, p.CreatedAt) + newContent
+	} else if header := posthead.Of(p.Content); bodyOnly {
+		// Also from a client that still has the text with its header.
+		newContent = posthead.Retitle(header, title) + strings.TrimPrefix(newContent, header)
+	} else if title != p.Title && header != "" && posthead.Of(newContent) == header {
+		// mbbsd lets authors write the header; if they did not, it follows.
+		newContent = posthead.Retitle(header, title) + newContent[len(header):]
 	}
 
 	// Compare with current content and title in DB!
@@ -3173,8 +3189,16 @@ func (e *Engine) UpdatePostTitle(postID uint64, newTitle, editorName string, edi
 	p.Modified = now
 
 	// 3. Update the post metadata: the revision above keeps the old title,
-	// so RebuildSQLiteFromPebble can only learn the new one from here.
-	if err := putPostMeta(e.postsDB, p); err != nil {
+	// so RebuildSQLiteFromPebble can only learn the new one from here. The
+	// text of BBS posts has the title too.
+	put := putPostMeta
+	if p.BodyFormat != model.BodyFormatMarkdown {
+		header := posthead.Of(p.Content)
+		if h := posthead.Retitle(header, newTitle); h != header {
+			p.Content, put = h+p.Content[len(header):], putPost
+		}
+	}
+	if err := put(e.postsDB, p); err != nil {
 		return 0, fmt.Errorf("update post failed: %w", err)
 	}
 

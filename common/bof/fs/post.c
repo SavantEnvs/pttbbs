@@ -136,7 +136,8 @@ bof_fs_edit_post(void *ctx GCC_UNUSED, const bof_actor_t *actor GCC_UNUSED,
 
     if (out)
         out->bbs_body_saved = 0;
-    if (req->bbs_body_format && *req->bbs_body_format != BOF_BODY_FORMAT_BBS)
+    if ((req->bbs_body_format &&
+         *req->bbs_body_format != BOF_BODY_FORMAT_BBS) || req->bbs_body_only)
         return BOF_ERR_BBS_STORAGE_NOT_SUPPORTED;
     if (req->body)
         return edit_with_body(actor, req, out);

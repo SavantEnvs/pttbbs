@@ -16,6 +16,14 @@ This file is encoded in UTF-8.
 >   ```
 
 ---
+## fix(nest): Keep the header of posts true
+
+**nest: 改標題時，文章檔裡的「標題:」跟著改；網頁編輯文章時不再顯示檔頭**
+
+- 先換 nest.svc，再換 bof.svc、gw-http。bof.svc 比 nest.svc 新的時候，網頁編輯文章會失敗。
+- 已經有的文章不用轉檔：下次改標題或編輯時才會更正。在 mbbsd 編輯文章時，檔頭仍可自己改。
+
+---
 ## feat(bof.svc): Take posts and comments of the web
 
 **bof: 網頁的發文、改文、留言、投票改由 bof.svc 處理，gw-http 不再連結 libbof**

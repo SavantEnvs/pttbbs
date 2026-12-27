@@ -58,33 +58,6 @@ func BBSPostHeader(author, community, title string, when int64) string {
 	return b.String()
 }
 
-// StripBBSHeader is content without the header lines of a BBS post at
-// its start (作者:/發信人: up to the first blank line), which Markdown
-// bodies never keep: BBSContent makes them from the fields.
-func StripBBSHeader(content string) string {
-	if !strings.HasPrefix(content, "作者:") && !strings.HasPrefix(content, "發信人:") {
-		return content
-	}
-	rest := content
-	for i := 0; i < 8; i++ {
-		line, after, ok := strings.Cut(rest, "\n")
-		if !ok {
-			return content
-		}
-		if strings.TrimRight(line, "\r") == "" {
-			return after
-		}
-		rest = after
-	}
-	return content
-}
-
-// HasBBSHeader reports whether content starts with the header lines of a
-// BBS post.
-func HasBBSHeader(content string) bool {
-	return StripBBSHeader(content) != content
-}
-
 // bbsContent is content in format as the BBS shows it.
 func bbsContent(format BodyFormat, content, author, community, title string, when int64) string {
 	if format != BodyFormatMarkdown {

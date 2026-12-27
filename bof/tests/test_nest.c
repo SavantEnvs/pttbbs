@@ -1064,7 +1064,21 @@ test_markdown_body_and_preview(void)
     forget();
     EXPECT_OK(bof_edit_post(&alice, &req, &res));
     EXPECT(received_ending("EDIT_POST_FILE " BOARD " M.430.A.AAA alice ", " 12 - markdown"));
+    // Without the header lines: told last, with or without a format.
+    read_dir(recs, 64);
+    fh = recs[post.bbs_index - 1];
+    req.bbs_body_only = 1;
+    forget();
+    EXPECT_OK(bof_edit_post(&alice, &req, &res));
+    EXPECT(received_ending("EDIT_POST_FILE " BOARD " M.430.A.AAA alice ", " 12 - markdown body"));
+    read_dir(recs, 64);
+    fh = recs[post.bbs_index - 1];
+    req.bbs_body_format = NULL;
+    forget();
+    EXPECT_OK(bof_edit_post(&alice, &req, &res));
+    EXPECT(received_ending("EDIT_POST_FILE " BOARD " M.430.A.AAA alice ", " 12 - body"));
     req.body = NULL;
+    req.bbs_body_format = &md;
     EXPECT_INT(bof_edit_post(&alice, &req, &res), BOF_ERR_INVALID_BODY_FIELD);
 }
 

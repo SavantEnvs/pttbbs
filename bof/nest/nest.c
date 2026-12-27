@@ -778,12 +778,12 @@ nest_edit_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
         char mark[2 * 3 * STRLEN + 1];
         hex_word(mark, sizeof(mark), req->bbs_edit_mark);
         snprintf(hdr, sizeof(hdr), "EDIT_POST_FILE %s %s %s %" PRIu64
-                 " %lld %zu %zu %s%s\n", post->community, fh->filename,
+                 " %lld %zu %zu %s%s%s\n", post->community, fh->filename,
                  editor_name(actor, fh), uid(actor),
                  (long long)expected, strlen(title),
                  strlen(body), mark, !req->bbs_body_format ? "" :
                  *req->bbs_body_format == BOF_BODY_FORMAT_MARKDOWN ?
-                 " markdown" : " bbs");
+                 " markdown" : " bbs", req->bbs_body_only ? " body" : "");
         svc_ok(svc_call(hdr, title, strlen(title), body, strlen(body)), resp,
                sizeof(resp));
         free(title);
@@ -826,6 +826,7 @@ nest_edit_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     rec = *req;
     rec.bbs_body_path = NULL;
     rec.body = NULL;
+    rec.bbs_body_only = 0;
     rec.bbs_body_format = NULL;
     rec.bbs_modified = modified;
     err = FILES->community->edit_post(NULL, actor, &rec, &res);

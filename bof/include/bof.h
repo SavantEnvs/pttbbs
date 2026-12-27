@@ -1524,6 +1524,10 @@ typedef struct bof_edit_post_t {
      * Markdown. bbs_body_version NULL: saved over whatever is there
      * (Lemmy's EditPost has no version). */
     const char *body;
+    /* BBS: the body has not the header lines of a BBS post (who wrote it, its
+     * title and time), which stay as they are, with the title in them. For
+     * nest.svc's backend only. */
+    int bbs_body_only;
     /* BBS: the new format of the body (given with one); NULL keeps it.
      * Markdown drops the header lines of the BBS, BBS text gets them. */
     const bof_body_format_t *bbs_body_format;

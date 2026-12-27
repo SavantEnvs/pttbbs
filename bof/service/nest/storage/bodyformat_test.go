@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"bof/lib/posthead"
 	"bof/service/nest/model"
 )
 
@@ -216,7 +217,76 @@ func TestMarkdownBBSHeader(t *testing.T) {
 	if err != nil || md.Content != "hello\n" {
 		t.Errorf("created %q %v", md.Content, err)
 	}
-	if s := model.StripBBSHeader("作者: only one line"); s != "作者: only one line" {
+	if s := posthead.Strip("作者: only one line"); s != "作者: only one line" {
 		t.Errorf("no blank line: %q", s)
 	}
+}
+
+// The title in the header of a BBS post follows the title of the post, but
+// for what the author wrote there; edits of the body alone keep the header.
+func TestBBSHeaderFollowsTitle(t *testing.T) {
+	e, _ := openTestEngine(t)
+	head := func(title string) string {
+		return "作者: alice (小愛) 看板: Test\n標題: " + title + "\n時間: Sun Dec 27 14:35:11 2026\n\n"
+	}
+	p, err := e.CreatePost(&model.Post{Community: "Test", PostFile: "M.1798353312.A.CDB",
+		Title: "甲", CreatorName: "alice", CreatedAt: 1798353312, Content: head("甲") + "內文\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.UpdatePostTitle(p.ID, "乙", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if c := mustContent(t, e, p.ID); c != head("乙")+"內文\n" {
+		t.Fatalf("title: %q", c)
+	}
+	// The revision has the post as it was.
+	if h, err := e.GetPostHistory(p.ID, 1); err != nil || h.Title != "甲" || h.Content != head("甲")+"內文\n" {
+		t.Fatalf("revision: %+v, %v", h, err)
+	}
+	quoted := "作者: bob () 看板: Other\n標題: 引用\n時間: 昨天\n\n"
+	for _, c := range []struct {
+		step, title string
+		body        bool
+		sent, want  string
+	}{
+		{"body", "丙", true, "新\n", head("丙") + "新\n"},
+		{"body, no title", "", true, "新二\n", head("丙") + "新二\n"},
+		{"body that quotes", "丙", true, quoted + "引\n", head("丙") + quoted + "引\n"},
+		{"body with the header", "丁", true, head("丙") + "舊頁\n", head("丁") + "舊頁\n"},
+		{"whole, same header", "戊", false, head("丁") + "文\n", head("戊") + "文\n"},
+		{"whole, own header", "己", false, quoted + "文\n", quoted + "文\n"},
+		{"whole, no header", "庚", false, "動畫\n", "動畫\n"},
+		{"body, no header", "辛", true, "動畫二\n", "動畫二\n"},
+	} {
+		if c.body {
+			_, _, err = e.UpdatePostBody(p.ID, c.title, c.sent, nil, "alice", 0, 0)
+		} else {
+			_, _, err = e.UpdatePost(p.ID, c.title, c.sent, "alice", 0, 0)
+		}
+		if got := mustContent(t, e, p.ID); err != nil || got != c.want {
+			t.Fatalf("%s: %q, %v; want %q", c.step, got, err, c.want)
+		}
+	}
+	if _, err := e.UpdatePostTitle(p.ID, "壬", "", 0); err != nil || mustContent(t, e, p.ID) != "動畫二\n" {
+		t.Fatalf("no header: %q, %v", mustContent(t, e, p.ID), err)
+	}
+	// To Markdown and back.
+	md, bbs := model.BodyFormatMarkdown, model.BodyFormatBBS
+	if _, _, err := e.UpdatePostBody(p.ID, "", "# 文\n", &md, "alice", 0, 0); err != nil || mustContent(t, e, p.ID) != "# 文\n" {
+		t.Fatalf("to Markdown: %q, %v", mustContent(t, e, p.ID), err)
+	}
+	if _, _, err := e.UpdatePostBody(p.ID, "", quoted, &bbs, "alice", 0, 0); err != nil ||
+		!strings.HasPrefix(mustContent(t, e, p.ID), "作者: alice () 看板: Test\n標題: 壬\n") || !strings.HasSuffix(mustContent(t, e, p.ID), "\n\n"+quoted) {
+		t.Fatalf("to BBS: %q, %v", mustContent(t, e, p.ID), err)
+	}
+}
+
+func mustContent(t *testing.T, e *Engine, id uint64) string {
+	t.Helper()
+	p, err := e.GetPost(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.Content
 }

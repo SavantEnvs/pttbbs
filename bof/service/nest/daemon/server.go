@@ -25,6 +25,7 @@ import (
 
 	"bof/lib/fhdr"
 	"bof/lib/mdansi"
+	"bof/lib/posthead"
 	"bof/lib/textfix"
 	"bof/service/nest/importer"
 	"bof/service/nest/lemmy"
@@ -1508,7 +1509,7 @@ func (s *Server) handleIPC(conn net.Conn) {
 		if badText(conn, parts, "markdown", src) {
 			return
 		}
-		out := mdansi.RenderWidth(model.StripBBSHeader(string(src)), width)
+		out := mdansi.RenderWidth(posthead.Strip(string(src)), width)
 		conn.Write([]byte(fmt.Sprintf("OK %d\n%s", len(out), out)))
 
 	case "EDIT_POST":
@@ -1586,10 +1587,16 @@ func (s *Server) handleIPC(conn net.Conn) {
 		}
 
 	case "EDIT_POST_FILE":
-		// EDIT_POST_FILE <community> <post_file> <editor_name> <editor_id> [<expected_modified>] <title_bytes> <content_bytes> [<edit_mark> [<body_format>]]\n<title><content>
+		// EDIT_POST_FILE <community> <post_file> <editor_name> <editor_id> [<expected_modified>] <title_bytes> <content_bytes> [<edit_mark> [<body_format>]] [body]\n<title><content>
 		// edit_mark: the line of the edit (model.Post.BBSEditMark), as hex
 		// UTF-8, in place of those before; "-" or none keeps them.
 		// body_format: as in CREATE_POST; none keeps it.
+		// body: the content is without the header lines of a BBS post,
+		// which stay.
+		bodyOnly := len(parts) >= 10 && parts[len(parts)-1] == "body"
+		if bodyOnly {
+			parts = parts[:len(parts)-1]
+		}
 		if len(parts) < 7 {
 			conn.Write([]byte("ERR invalid arguments for EDIT_POST_FILE\n"))
 			return
@@ -1638,13 +1645,21 @@ func (s *Server) handleIPC(conn net.Conn) {
 		var rev uint32
 		var newModified int64
 		var err error
-		if len(parts) >= 10 {
-			format, ok := bodyFormatArg(conn, parts, 9)
-			if !ok {
-				return
+		if len(parts) >= 10 || bodyOnly {
+			var format model.BodyFormat
+			var set *model.BodyFormat // nil: keep it
+			if len(parts) >= 10 {
+				var ok bool
+				if format, ok = bodyFormatArg(conn, parts, 9); !ok {
+					return
+				}
+				set = &format
 			}
 			var p *model.Post
-			if p, err = s.storage.GetPostMetaByCommunityFile(community, postFile); err == nil {
+			if p, err = s.storage.GetPostMetaByCommunityFile(community, postFile); err != nil {
+			} else if bodyOnly {
+				rev, newModified, err = s.storage.UpdatePostBody(p.ID, newTitle, newContent, set, editor, editorID, expectedModified)
+			} else {
 				rev, newModified, err = s.storage.UpdatePostFormat(p.ID, newTitle, newContent, format, editor, editorID, expectedModified)
 			}
 		} else {
