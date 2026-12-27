@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 
+	"bof/lib/svcrpc"
 	"bof/service/notify/config"
 	"bof/service/notify/daemon"
 	"bof/service/notify/store"
@@ -36,7 +37,7 @@ func main() {
 	dir := cmp.Or(*dataDir, config.Dir(*bbsHome))
 	sock := cmp.Or(*socket, config.SocketPath(*bbsHome))
 	// Checked before the store is opened, which the other instance uses.
-	if daemon.IsSocketOccupied(sock) {
+	if svcrpc.IsSocketOccupied(sock) {
 		fmt.Fprintf(os.Stderr, "[notify.svc] %s is in use by another instance\n", sock)
 		os.Exit(1)
 	}
@@ -67,16 +68,19 @@ func main() {
 	}
 	defer st.Close()
 
-	srv := daemon.New(sock, st)
-	if err := srv.Start(); err != nil {
+	srv := daemon.New(st)
+	if err := srv.Listen(sock); err != nil {
 		log.Fatalf("start notify.svc: %v", err)
 	}
 	log.Printf("notify.svc listening on %s (db=%s, max=%d, age=%dd)", sock, dir, *maxPerUser, *maxAgeDays)
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
-	<-sig
-	srv.Stop()
+	go func() {
+		<-sig
+		srv.Stop()
+	}()
+	srv.Serve()
 }
 
 func forkDaemon() error {
