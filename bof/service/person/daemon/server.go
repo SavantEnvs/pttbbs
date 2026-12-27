@@ -784,6 +784,22 @@ func (s *Server) handle(conn net.Conn) {
 		}
 		v, _ := json.Marshal(emails)
 		reply(w, v)
+	case "EMAIL_EVENTS":
+		id, ok := uint32(0), len(f) == 2
+		if ok {
+			id, ok = parseU32(f[1])
+		}
+		if !ok {
+			replyErr(w, "bad_request")
+			return
+		}
+		events, err := s.store.EmailEvents(id)
+		if err != nil {
+			fail(line, err)
+			return
+		}
+		v, _ := json.Marshal(events)
+		reply(w, v)
 	case "VERIFY_SET":
 		id, ok := parseU32(safeField(f, 1))
 		method, ok2 := parseU32(safeField(f, 2))
