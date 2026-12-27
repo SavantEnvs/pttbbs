@@ -58,6 +58,35 @@ typedef struct person_shm_header_t {
 } person_shm_header_t;
 _Static_assert(sizeof(person_shm_header_t) == 64, "person_shm_header_t");
 
+// FNV-1a of the sizes and offsets: a layout change without a version bump.
+static inline uint32_t
+person_shm_layout_hash(void)
+{
+    static const size_t f[] = {
+        sizeof(person_shm_header_t), sizeof(person_shm_entry_t),
+        offsetof(person_shm_header_t, capacity),
+        offsetof(person_shm_header_t, buckets),
+        offsetof(person_shm_header_t, size),
+        offsetof(person_shm_header_t, count),
+        offsetof(person_shm_header_t, ready),
+        offsetof(person_shm_header_t, retired),
+        offsetof(person_shm_header_t, free_head),
+        offsetof(person_shm_header_t, made),
+        offsetof(person_shm_header_t, layout),
+        offsetof(person_shm_header_t, dirty),
+        offsetof(person_shm_entry_t, person_id),
+        offsetof(person_shm_entry_t, published),
+        offsetof(person_shm_entry_t, free_next),
+        offsetof(person_shm_entry_t, bbs_userlevel),
+        offsetof(person_shm_entry_t, bbs_role),
+        offsetof(person_shm_entry_t, userid),
+    };
+    uint32_t v = 2166136261u;
+    for (size_t i = 0; i < sizeof(f) / sizeof(f[0]); i++)
+        v = (v ^ (uint32_t)f[i]) * 16777619u;
+    return v;
+}
+
 /* Readers. Each finds an account and copies its entry into *out (may be
  * NULL), returning its person ID; 0 if none, or the SHM is not there or
  * not built (then the caller may ask person.svc). */

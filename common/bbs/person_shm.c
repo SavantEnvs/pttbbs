@@ -45,35 +45,6 @@ person_shm_retry(void)
     rd_retry = 0;
 }
 
-// FNV-1a of the sizes and offsets: a layout change without a version bump.
-static uint32_t
-layout_hash(void)
-{
-    static const size_t f[] = {
-        sizeof(person_shm_header_t), sizeof(person_shm_entry_t),
-        offsetof(person_shm_header_t, capacity),
-        offsetof(person_shm_header_t, buckets),
-        offsetof(person_shm_header_t, size),
-        offsetof(person_shm_header_t, count),
-        offsetof(person_shm_header_t, ready),
-        offsetof(person_shm_header_t, retired),
-        offsetof(person_shm_header_t, free_head),
-        offsetof(person_shm_header_t, made),
-        offsetof(person_shm_header_t, layout),
-        offsetof(person_shm_header_t, dirty),
-        offsetof(person_shm_entry_t, person_id),
-        offsetof(person_shm_entry_t, published),
-        offsetof(person_shm_entry_t, free_next),
-        offsetof(person_shm_entry_t, bbs_userlevel),
-        offsetof(person_shm_entry_t, bbs_role),
-        offsetof(person_shm_entry_t, userid),
-    };
-    uint32_t v = 2166136261u;
-    for (size_t i = 0; i < sizeof(f) / sizeof(f[0]); i++)
-        v = (v ^ (uint32_t)f[i]) * 16777619u;
-    return v;
-}
-
 static person_shm_entry_t *
 entries(person_shm_header_t *h)
 {
@@ -139,7 +110,7 @@ reader(void)
         }
         if (rd.h && (rd.h->version != PERSON_SHM_VERSION ||
                      rd.h->entry_size != sizeof(person_shm_entry_t) ||
-                     rd.h->layout != layout_hash() ||
+                     rd.h->layout != person_shm_layout_hash() ||
                      rd.h->size > rd.size)) {
             munmap(rd.h, rd.size);
             rd.h = NULL;
@@ -363,7 +334,7 @@ person_shm_make(uint32_t capacity)
     if (wr.h && wr.size >= size &&
         wr.h->version == PERSON_SHM_VERSION &&
         wr.h->entry_size == sizeof(person_shm_entry_t) &&
-        wr.h->layout == layout_hash() &&
+        wr.h->layout == person_shm_layout_hash() &&
         wr.h->capacity == capacity &&
         wr.h->buckets == buckets &&
         wr.h->size == size &&
@@ -394,7 +365,7 @@ person_shm_make(uint32_t capacity)
     h->buckets = buckets;
     h->size = size;
     h->made = (uint64_t)time(NULL);
-    h->layout = layout_hash();
+    h->layout = person_shm_layout_hash();
     wr.h = h;
     wr.size = fsize;
     return 0;
