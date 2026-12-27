@@ -1,12 +1,13 @@
-// The client of person.svc (bof/service/person/README.md): one command per
-// connection, a header line and its payload, then "OK <n>" and n bytes, or
-// "ERR <reason>". See include/cmbbs.h.
+/*
+ * person.c - the client of person.svc (bof/service/person/README.md): one
+ * command per connection, a header line and its payload, then "OK <n>" and n
+ * bytes, or "ERR <reason>". See bof/include/person_svc.h.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
+ */
 
-#include "bbs.h"
-
-#include <poll.h>
-#include <time.h>
-#include <sys/socket.h>
+#include "client_int.h"
 
 #define PERSON_TIMEOUT_MS  (5000)
 // logind waits in its only thread: a stuck person.svc must not hold all.

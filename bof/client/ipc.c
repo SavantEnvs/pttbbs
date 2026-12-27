@@ -1,15 +1,13 @@
-#include "cmbbs.h"
-#include "cmsys.h"
-#include "common.h"
+/*
+ * ipc.c - the client of ipc.svc: chat messages, talk and alerts between
+ * sessions.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
+ */
+
+#include "client_int.h"
 #include "ipc.h"
-#include <errno.h>
-#include <fcntl.h>
-#include <poll.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/time.h>
-#include <time.h>
-#include <unistd.h>
 
 #define IPC_BACKOFF_INIT_SEC  1
 #define IPC_BACKOFF_MAX_SEC   30

@@ -597,7 +597,7 @@ Parents come before what is below them.
 
 mbbsd shows the gem areas with `mbbsd/gem.c` (the menus, keys and prompts of
 the old `announce.c`, which read and wrote `man/` and is gone) through the
-client in `common/bbs/gem.c` (`include/gem.h`); `shmctl init` starts
+client in `bof/client/gem.c` (`bof/include/gem.h`); `shmctl init` starts
 `gem.svc`. Directories are still named by the paths of `man/`, which
 `gem_path_parse()` maps to a root and a path, so the callers of `a_menu()` did
 not change. Articles are read and edited through a file in `tmp/<pid>/gem/`.
@@ -643,8 +643,8 @@ public listing leave out its hidden entries but not those deeper below.
 Text is UTF-8, as gem.svc keeps it and as with the other services; only
 renders (`RENDER`, `INDEX`, `GET_CACHED`) are in the BBS encodings. Text
 that is not UTF-8 is refused with `bbs_invalid_encoding`. The C client
-(`common/bbs/gem.c`) converts what mbbsd has and gives it `gem_entry_t`
-(`include/gem.h`) in the BBS encodings. An entry is sent as a record,
+(`bof/client/gem.c`) converts what mbbsd has and gives it `gem_entry_t`
+(`bof/include/gem.h`) in the BBS encodings. An entry is sent as a record,
 little endian: `uint8 kind` (1 file, 2 dir, 3 link, 4 missing, 5 index),
 3 bytes of padding, `uint32 nodes` (dir: entries below), `uint64 bytes`
 (file: size; dir: bytes below), `int64 mtime`, then a meta. A meta (also

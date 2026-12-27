@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
 // SPDX-License-Identifier: MIT
 
-// Package cgem calls the C client of gem.svc (common/bbs/gem.c), for tests
+// Package cgem calls the C client of gem.svc (bof/client/gem.c), for tests
 // that it speaks the protocol of the daemon. Texts are in the memory and
 // storage encodings of the BBS, as mbbsd has them.
 package cgem

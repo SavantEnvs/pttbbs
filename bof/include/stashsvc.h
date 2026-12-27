@@ -1,6 +1,9 @@
 /*
  * stashsvc.h - C client for stash.svc (bof/service/stash), which stores flat
  * (root, name) -> value entries for person:<id>, community:<id>, and site.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
  */
 #ifndef INCLUDE_STASHSVC_H
 #define INCLUDE_STASHSVC_H

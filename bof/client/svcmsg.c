@@ -1,9 +1,12 @@
-// The messages of services. See include/svcmsg.h.
+/*
+ * svcmsg.c - the messages of services. See bof/include/svcmsg.h.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
+ */
 
-#include "bbs.h"
+#include "client_int.h"
 #include "svcmsg.h"
-
-#include <poll.h>
 
 #define SVCMSG_MAX_REPLY (4 << 20)
 

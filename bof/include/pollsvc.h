@@ -10,6 +10,9 @@
  * Calls return 0 (or a count) on success and -1 on failure;
  * pollsvc_last_error() is then the error of poll.svc ("already_voted", ...)
  * or of the connection ("bbs_poll_unavailable ...").
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
  */
 
 #ifndef INCLUDE_POLLSVC_H

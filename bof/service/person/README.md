@@ -75,7 +75,7 @@ account. Each change is made to it (synced) and to the person SHM.
 ## The person SHM
 
 While it keeps the accounts, person.svc also writes a read-only SHM of
-them (`PERSON_SHM_NAME`, `include/person_shm.h`) for everyone else: each
+them (`PERSON_SHM_NAME`, `bof/include/person_shm.h`) for everyone else: each
 live account's person ID, userid (Lemmy's name, up to 20 characters),
 published, permissions and role: what Lemmy shows of every author.
 They are found by userid or person ID (`person_shm_find_name()`,

@@ -126,14 +126,14 @@ func MakeUtmpSHM() error {
 	return nil
 }
 
-// Person is an account in the person SHM (include/person_shm.h).
+// Person is an account in the person SHM (bof/include/person_shm.h).
 type Person struct {
 	ID         uint32
 	UserID     string
 	Firstlogin uint32
 }
 
-// PersonSHMReady reports whether the person SHM (include/person_shm.h) is
+// PersonSHMReady reports whether the person SHM (bof/include/person_shm.h) is
 // mapped and marked ready by person.svc.
 func PersonSHMReady() bool {
 	return C.person_shm_ready() != 0

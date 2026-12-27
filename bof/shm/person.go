@@ -13,7 +13,7 @@ import (
 )
 
 // Persons reads the SHM of the persons that person.svc keeps, as the
-// readers of common/bbs/person_shm.c; it maps it again if made again.
+// readers of bof/client/person_shm.c; it maps it again if made again.
 type Persons struct {
 	cur   atomic.Pointer[personMap]
 	mu    sync.Mutex

@@ -14,7 +14,7 @@ poll.svc:
 poll.ctl:
 	go build $(GO_LDFLAGS) -o poll.ctl ./cmd/poll.ctl
 
-# The C client (common/bbs/pollsvc.c), run against poll.svc.
+# The C client (bof/client/pollsvc.c), run against poll.svc.
 test/test_pollsvc_c_client: $(OBJDIR)/test/test_pollsvc_c_client.o $(ABS_SRCROOT)/common/bbs/libcmbbs.a
 	$(CC) $(CFLAGS) $< -o $@ \
 		-L$(ABS_SRCROOT)/common/bbs -L$(ABS_SRCROOT)/common/sys \

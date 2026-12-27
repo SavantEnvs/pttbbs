@@ -1,11 +1,14 @@
-// The client of poll.svc (bof/service/poll/daemon): one command per connection,
-// a header line and its payload, then "OK <n>" and n bytes, or
-// "ERR <code>". See include/pollsvc.h.
+/*
+ * pollsvc.c - the client of poll.svc (bof/service/poll/daemon): one command
+ * per connection, a header line and its payload, then "OK <n>" and n bytes,
+ * or "ERR <code>". See bof/include/pollsvc.h.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
+ */
 
-#include "bbs.h"
+#include "client_int.h"
 #include "pollsvc.h"
-
-#include <poll.h>
 
 #define POLLSVC_TIMEOUT_MS  (3000)
 #define POLLSVC_MAX_REPLY   (4 << 20)

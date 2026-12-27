@@ -11,7 +11,7 @@ import (
 	"bof/service/gem/storage"
 )
 
-// The C client (common/bbs/gem.c) speaks UTF-8 to the daemon and gives
+// The C client (bof/client/gem.c) speaks UTF-8 to the daemon and gives
 // mbbsd the BBS encodings (Big5-UAO here).
 func TestCClient(t *testing.T) {
 	c, _, st := startStore(t, storage.Limits{})

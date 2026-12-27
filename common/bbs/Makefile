@@ -6,6 +6,9 @@ SRCS:=	log.c money.c names.c path.c time.c string.c fhdr_stamp.c cache.c \
 	friend.c 2fa.c aids.c svc.c stat.c ipc.c activity.c content.c \
 	mail.c mailbox.c userinfo.c gem.c gem_digest.c lottery.c pollsvc.c stashsvc.c bofsvc.c bof_strings.c svcmsg.c \
 	scratch.c userlist.c person.c person_shm.c utmp_shm.c legacy_slots.c register_svc.c
+# The clients of the services are of bof, but the rest of the library calls
+# them.
+vpath %.c $(SRCROOT)/bof/client
 LIB:=	libcmbbs$(LIBSUFFIX).a
 OBJS:=	$(addprefix $(OBJDIR)/,$(SRCS:.c=.o))
 

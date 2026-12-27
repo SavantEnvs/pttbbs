@@ -3,7 +3,7 @@
 The application service of the BBS: what takes several steps in several
 services, written once for every way into the BBS, which only has the
 screens or the protocol. `mbbsd` calls it through
-`common/bbs/bofsvc.c`, `gw-http` through its own client.
+`bof/client/bofsvc.c`, `gw-http` through its own client.
 
 ## What belongs here
 
@@ -41,7 +41,7 @@ pinning, locking and marking posts, reports, mails.
 |---|---|
 | `flow/` | The flows, a file each, on interfaces: tested without a BBS |
 | `bbs/` | The BBS for them, through libbof (cgo) |
-| `rpc/` | The commands, a file for each flow. The messages are those of `bof/lib/svcmsg` (`include/svcmsg.h` in C) |
+| `rpc/` | The commands, a file for each flow. The messages are those of `bof/lib/svcmsg` (`bof/include/svcmsg.h` in C) |
 | `cmd/bof.ctl/` | `bof.ctl`: ping, status, restart, stop |
 
 A flow checks who asks, does its steps, and takes back the first ones if a

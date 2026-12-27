@@ -1,11 +1,13 @@
-// The client of register.svc (bof/service/register): one command per
-// connection, a header line and its payload, then "OK <n>" and n bytes, or
-// "ERR <reason>". See include/cmbbs.h.
+/*
+ * register_svc.c - the client of register.svc (bof/service/register): one
+ * command per connection, a header line and its payload, then "OK <n>" and n
+ * bytes, or "ERR <reason>". See include/cmbbs.h.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
+ */
 
-#include "bbs.h"
-
-#include <poll.h>
-#include <sys/socket.h>
+#include "client_int.h"
 
 #define REGISTER_TIMEOUT_MS  (15000)  // a mail is sent before the reply
 #define REGISTER_MAX_REPLY   (4096)

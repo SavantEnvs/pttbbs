@@ -1,12 +1,14 @@
-// The client of mailbox.svc (bof/service/mailbox/README.md): one
-// command per connection, a header line and its payload, then "OK ..." and
-// a payload, or "ERR <code> [detail]". See include/mailbox.h.
+/*
+ * mailbox.c - the client of mailbox.svc (bof/service/mailbox/README.md): one
+ * command per connection, a header line and its payload, then "OK ..." and
+ * a payload, or "ERR <code> [detail]". See bof/include/mailbox.h.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
+ */
 
-#include "bbs.h"
+#include "client_int.h"
 #include "mailbox.h"
-
-#include <poll.h>
-#include <sys/socket.h>
 
 #define MAILBOX_TIMEOUT_MS       (5000)
 #define MAILBOX_SLOW_TIMEOUT_MS  (120000)  /* a whole mailbox */

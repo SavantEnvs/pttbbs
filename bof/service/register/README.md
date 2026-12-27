@@ -67,5 +67,5 @@ one (every contact email, no auto-approval); `sample/etc/email/` has the
 defaults. Sites convert `etc/whitemail` and `etc/banemail` by hand
 (UPDATING.md); they are not read any more.
 
-The C client is `common/bbs/register_svc.c`; `register.ctl send` and
+The C client is `bof/client/register_svc.c`; `register.ctl send` and
 `check` try it by hand.

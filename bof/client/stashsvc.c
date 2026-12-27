@@ -1,12 +1,15 @@
-// C client for stash.svc (bof/service/stash/daemon):
-//   PING\n                       -> OK\n
-//   API <method> <len>\n<json>   -> OK <len>\n<json> | ERR <code>\n
+/*
+ * stashsvc.c - C client for stash.svc (bof/service/stash/daemon):
+ *   PING\n                       -> OK\n
+ *   API <method> <len>\n<json>   -> OK <len>\n<json> | ERR <code>\n
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
+ */
 
-#include "bbs.h"
+#include "client_int.h"
 #include "stashsvc.h"
 
-#include <poll.h>
-#include <sys/socket.h>
 #include <sys/un.h>
 
 #define STASHSVC_TIMEOUT_MS  (3000)

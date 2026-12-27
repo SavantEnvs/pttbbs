@@ -13,6 +13,9 @@
  * Calls return 0 (or a count) on success and -1 on failure;
  * gem_last_error() is then the error of gem.svc ("bbs_gem_quota_exceeded
  * nodes 100001 > 100000", ...) or of the connection.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
  */
 
 #ifndef INCLUDE_GEM_H

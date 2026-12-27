@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
 // SPDX-License-Identifier: MIT
 
-// Package cmailbox calls the C client of mailbox.svc (common/bbs/mailbox.c),
+// Package cmailbox calls the C client of mailbox.svc (bof/client/mailbox.c),
 // for tests that it speaks the protocol of the daemon. Texts are in the
 // memory and storage encodings of the BBS, as mbbsd has them.
 package cmailbox

@@ -291,7 +291,7 @@ typedef struct bof_mailbox_ops_t {
  * mailbox as its trash. */
 extern const bof_mailbox_ops_t bof_mailbox_files;
 
-/* mailbox.svc (bof/mailbox/, include/mailbox.h), which alone writes the
+/* mailbox.svc (bof/mailbox/, bof/include/mailbox.h), which alone writes the
  * files of the mailbox, as its cache. */
 extern const bof_mailbox_ops_t bof_mailbox_svc;
 

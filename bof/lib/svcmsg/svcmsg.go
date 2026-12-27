@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Package svcmsg is the messages of services over their UNIX domain
-// sockets, for requests and replies alike; include/svcmsg.h is the same in C.
+// sockets, for requests and replies alike; bof/include/svcmsg.h is the same in C.
 //
 // A message is a head (a command, or OK or ERR) with the size of what
 // follows, and that many bytes of fields, each with its own size:

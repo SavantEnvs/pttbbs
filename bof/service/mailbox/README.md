@@ -31,7 +31,7 @@ services. A character split by an ANSI color (two colors) becomes SGR 66.
 The files of a home and `.DIR` are the cache, in the BBS encodings
 (Big5-UAO by default): written from UTF-8 by `fhdr.Codec` (`?` for what
 Big5-UAO lacks), read into UTF-8 when imported. The C client
-(common/bbs/mailbox.c) converts what mbbsd has and gives it back the BBS
+(bof/client/mailbox.c) converts what mbbsd has and gives it back the BBS
 encodings. A byte that is not text is kept as an escape (a character of the
 Supplementary Private Use Area-A), written back as it was, and shown as `?`
 where UTF-8 is shown (`fhdr.Visible`); mailbox.svc logs which mail and

@@ -13,6 +13,9 @@
  * Calls return 0 (or a count) on success and -1 on failure;
  * mailbox_last_error() is then the error of mailbox.svc
  * ("couldnt_find_private_message", ...) or of the connection.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
  */
 
 #ifndef INCLUDE_MAILBOX_H

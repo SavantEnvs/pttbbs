@@ -1,14 +1,14 @@
-#include "cmbbs.h"
-#include "common.h"
-#include "var.h"
-#include <assert.h>
-#include <errno.h>
-#include <signal.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <time.h>
-#include <unistd.h>
+/*
+ * friend.c - the client of friend.svc: friends online and members of hidden
+ * boards.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
+ */
+
+#include "client_int.h"
+
+extern SHM_t *SHM;
 
 static int send_friendd_req(const char *json_payload) {
     char resp[256];
@@ -148,7 +148,7 @@ int friend_svc_is_hidden_board_friend(int bid, uint32_t uid) {
         return 0;
     }
     int shm_gen = get_hbfl_generation();
-    time4_t cur_time = COMMON_TIME;
+    time4_t cur_time = time4(NULL);
 
     if (hbfl_cached_uid != uid ||
         hbfl_cached_gen < 0 ||
@@ -183,32 +183,5 @@ int friend_svc_is_hidden_board_friend(int bid, uint32_t uid) {
             hi = mid - 1;
         }
     }
-    return 0;
-}
-
-
-
-int is_aloha_svc_enabled(void) {
-    assert(SHM);
-    return true;
-}
-
-int send_aloha_message(int sid, pid_t to_pid, pid_t from_pid, const char *from_id) {
-    time4_t now = time4(NULL);
-    AUTO_STR(msg, "<<上站通知>> -- 我來啦! [%s]", Cdatelite4(&now));
-    return chatmsg_send(sid, to_pid, from_pid, from_id, msg, MSGMODE_ALOHA);
-}
-
-/* Deregister the session from friend.svc. Peers' friend_online[] entries are
- * owned by friend.svc (it removes them, or rescans on restart), so never touch
- * them here; only our own array is cleared. */
-int logout_friend_online(userinfo_t *utmp) {
-    if (!utmp || !SHM) {
-        return 0;
-    }
-    if (utmp->pid > 0 && utmp->userid[0])
-        friend_svc_logout(utmp->userid, utmp->pid);
-    memset(utmp->friend_online, 0, sizeof(utmp->friend_online));
-    utmp->friendtotal = 0;
     return 0;
 }

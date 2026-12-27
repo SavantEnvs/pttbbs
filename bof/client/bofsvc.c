@@ -1,7 +1,12 @@
-// The client of bof.svc. See include/bofsvc.h, and bof/service/bof/rpc for
-// the commands.
+/*
+ * bofsvc.c - the client of bof.svc. See bof/include/bofsvc.h, and
+ * bof/service/bof/rpc for the commands.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
+ */
 
-#include "bbs.h"
+#include "client_int.h"
 #include "bofsvc.h"
 #include "svcmsg.h"
 

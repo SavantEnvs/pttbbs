@@ -1,11 +1,14 @@
-// The client of gem.svc (bof/service/gem/protocol): one command per connection,
-// a header line and its payload, then "OK ..." and a payload, or
-// "ERR <code> [detail]". See include/gem.h.
+/*
+ * gem.c - the client of gem.svc (bof/service/gem/protocol): one command per
+ * connection, a header line and its payload, then "OK ..." and a payload, or
+ * "ERR <code> [detail]". See bof/include/gem.h.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
+ */
 
-#include "bbs.h"
+#include "client_int.h"
 #include "gem.h"
-
-#include <poll.h>
 
 #define GEM_TIMEOUT_MS  (5000)
 #define GEM_SLOW_TIMEOUT_MS  (120000)  /* EXPORT, IMPORT: a whole area */
@@ -49,7 +52,6 @@ set_error(const char *fmt, ...)
 
 // --------------------------------------------------------------------------
 // Paths of man/
-
 
 // Whether s starts with the path p (followed by '/' or the end); the rest
 // in *rest (without the '/').

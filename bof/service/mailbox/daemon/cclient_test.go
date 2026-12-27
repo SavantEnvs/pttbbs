@@ -10,7 +10,7 @@ import (
 	"bof/service/mailbox/store"
 )
 
-// The C client (common/bbs/mailbox.c) speaks UTF-8 to the daemon and gives
+// The C client (bof/client/mailbox.c) speaks UTF-8 to the daemon and gives
 // mbbsd the BBS encodings (Big5-UAO here).
 func TestCClient(t *testing.T) {
 	e := newBoxEnv(t)

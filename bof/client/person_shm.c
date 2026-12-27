@@ -5,16 +5,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-#include <ctype.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <stdio.h>
-#include <string.h>
+#include "client_int.h"
 #include <sys/mman.h>
-#include <sys/stat.h>
-#include <time.h>
-#include <unistd.h>
-#include "cmbbs.h"
 #include "person_shm.h"
 
 static const char *shm_name = PERSON_SHM_NAME;
