@@ -119,6 +119,7 @@ const char bof_str_announce[] = TN_ANNOUNCE;
 
 const char bof_str_deleted_title[] = STR_SAFEDEL_TITLE;
 const char bof_str_removed_title[] = STR_SAFEREMOVE_TITLE;
+const char bof_str_recycle_bin[] = RECYCLE_BIN_OWNER;
 const char bof_str_delete_reason[] = "刪除原因";
 const char bof_str_hidden_body[] = "※ 本文已被隱藏，無法檢視內容。";
 

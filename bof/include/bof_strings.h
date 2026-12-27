@@ -82,6 +82,7 @@ extern const char bof_str_announce[];       /* a title that users may not use */
 /* What is left of posts deleted (by the author), removed or hidden. */
 extern const char bof_str_deleted_title[];
 extern const char bof_str_removed_title[];
+extern const char bof_str_recycle_bin[];    /* the owner of files moved there */
 extern const char bof_str_delete_reason[];
 extern const char bof_str_hidden_body[];
 

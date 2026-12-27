@@ -9,7 +9,7 @@
 #include <netinet/in.h>
 #include <stdio.h>
 #include <pthread.h>
-#include "config.h"	// various sizes in SHM
+#include "bof_config.h"	// various sizes in SHM
 #include "statistic.h"	// for MAX_STATS
 #include "cmsys.h"      // for time4_t
 #include "bof_common.h"
@@ -116,6 +116,23 @@ typedef struct userec_t {
 
     char	pad_tail[20];
 } PACKSTRUCT userec_t;
+
+/* userec_t.chatmsg and userinfo_t.chatmsg: who may send chat messages and
+ * game requests. */
+#define CHATMSG_OFF		(0)	/* nobody */
+#define CHATMSG_ON		(1)	/* everybody but the reject list */
+/* 2 and 3 were DISABLE and ANTIWB; old accounts read them as OFF. */
+#define CHATMSG_FRIENDONLY	(4)	/* friends only */
+
+#define CHATMSG_MODES		(5)	/* bound of the stored values */
+#define CHATMSG_NORMALIZE(m) \
+    ((m) == CHATMSG_ON || (m) == CHATMSG_FRIENDONLY ? (m) : CHATMSG_OFF)
+#define CHATMSG_NEXT(m) \
+    ((m) == CHATMSG_ON ? CHATMSG_FRIENDONLY : \
+     (m) == CHATMSG_FRIENDONLY ? CHATMSG_OFF : CHATMSG_ON)
+/* Whether a user with the mode m takes messages and games from us. */
+#define CHATMSG_ACCEPTS(m, fri_stat) \
+    ((m) == CHATMSG_ON || ((m) == CHATMSG_FRIENDONLY && ((fri_stat) & HFM)))
 
 #define BTLEN      41             /* Length of board title */
 #define BCLEN      4              /* Length of board class */

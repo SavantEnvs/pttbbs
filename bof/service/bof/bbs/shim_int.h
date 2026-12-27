@@ -1,6 +1,6 @@
 /*
- * shim_int.h - what the C files of the shim share. They are UTF-8, and
- * get the headers of the BBS in UTF-8 too (mk/utf8_headers.py).
+ * shim_int.h - what the C files of the shim share. They are UTF-8, so
+ * no header with texts in Big5 may come in (bof_config.h leaves them out).
  *
  * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
  * SPDX-License-Identifier: MIT
@@ -9,10 +9,34 @@
 #ifndef BOF_SVC_SHIM_INT_H
 #define BOF_SVC_SHIM_INT_H
 
-#include "bbs.h"
+#include "bof_config.h"
+#include "osdep.h"
+
+#include <assert.h>
+#include <errno.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+#include <sys/stat.h>
+
+#include "cmsys.h"
+#include "cmbbs.h"
+#include "ansi.h"
+#include "gem.h"
+#include "uflags.h"
 #include "bof.h"
+#include "bof_common.h"
+#include "bof_perm.h"
 #include "bof_strings.h"
+#include "bof_struct.h"
 #include "shim.h"
+
+/* Of the BBS (mbbsd/var.c), without the globals of its sessions. */
+extern SHM_t *SHM;
+extern const char * const str_permid[];
 
 /* Who asks, in a board that the person may read. */
 typedef struct shim_ctx_t {

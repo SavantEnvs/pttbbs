@@ -13,6 +13,7 @@
 #ifndef BOF_BOF_INT_H
 #define BOF_BOF_INT_H
 
+#include "bof_config.h"
 #include "osdep.h"
 
 #include <assert.h>
@@ -30,7 +31,6 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 
-#include "config.h"
 #include "cmsys.h"
 #include "cmbbs.h"
 #include "ansi.h"

@@ -41,7 +41,7 @@ TEST_LDLIBS:=	-lbof$(LIBSUFFIX) -lcmbbs$(LIBSUFFIX) -lcmsys$(LIBSUFFIX) \
 
 .PHONY: all clean install test test-utf8 utf8
 
-all:	$(SRCROOT)/include/var.h $(LIB) $(GATEWAY_LIB)
+all:	$(SRCROOT)/include/var.h $(SRCROOT)/include/bof_config.h $(LIB) $(GATEWAY_LIB)
 
 # The libraries with texts in UTF-8 (BUILD_UTF8, see pttbbs.mk), e.g. for
 # a Lemmy gateway: libbof_gateway-utf8.a and common/*/lib*-utf8.a.

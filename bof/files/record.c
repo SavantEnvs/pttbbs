@@ -219,7 +219,7 @@ bof_files_delete_content(const char *direct, const fileheader_t *fh,
     // in mail. we should ignore them.
     if (backup_direct &&
         !dashl(fpath) &&
-        strncmp(fh->owner, RECYCLE_BIN_OWNER, strlen(RECYCLE_BIN_OWNER)) != 0) {
+        strncmp(fh->owner, bof_str_recycle_bin, strlen(bof_str_recycle_bin)) != 0) {
 
         // FIXME maybe for non-board files we should do this by simply touching
         // file instead of full log.

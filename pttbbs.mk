@@ -22,6 +22,8 @@ CXX:=		ccache $(CXX)
 endif
 
 BBSCONF:=	$(SRCROOT)/pttbbs.conf
+# Without the wrapper below, for what needs no texts.
+PTT_CPP:=	$(CC) -E
 # The macros pttbbs.conf defines as nothing or 1, for DEF_CHECK, and its
 # BBSHOME: read with one `$(CC) -E` per build (the top makefile includes
 # this too) instead of one per check in every makefile, and handed to the
@@ -226,18 +228,22 @@ ENABLE_GEOIP_DB?=	y
 $(SRCROOT)/include/var.h:	$(SRCROOT)/mbbsd/var.c
 	python3 $(SRCROOT)/mk/parsevar.py < $(SRCROOT)/mbbsd/var.c > $(SRCROOT)/include/var.h
 
+# The settings for bof, without the texts in Big5.
+$(SRCROOT)/include/bof_config.h: $(BBSCONF) $(SRCROOT)/include/config.h $(SRCROOT)/mk/bof_config.py
+	$(SRCROOT)/mk/bof_config.py $@ $(PTT_CPP) -dD -x c -DBBSHOME='"$(BBSHOME)"' -I$(SRCROOT)/include $(SRCROOT)/include/config.h
 
 .PHONY: all .clang_complete ctags
 
-# var.h first: generated, and most sources include it.
-$(OBJDIR)/%.o: %.c | $(SRCROOT)/include/var.h
+# The generated headers first: most sources include them.
+GEN_HEADERS:=	$(SRCROOT)/include/var.h $(SRCROOT)/include/bof_config.h
+$(OBJDIR)/%.o: %.c | $(GEN_HEADERS)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(OBJDIR)/%.o: %.cc | $(SRCROOT)/include/var.h
+$(OBJDIR)/%.o: %.cc | $(GEN_HEADERS)
 	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(OBJDIR)/%.o: %.cpp | $(SRCROOT)/include/var.h
+$(OBJDIR)/%.o: %.cpp | $(GEN_HEADERS)
 	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -c $< -o $@

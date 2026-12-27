@@ -7,7 +7,7 @@ include $(SRCROOT)/pttbbs.mk
 
 all: layout_gen.go
 
-layout_gen.go:
+layout_gen.go: $(SRCROOT)/include/bof_config.h
 	$(CC) $(CFLAGS) -o gen/layout gen/layout.c
 	./gen/layout | gofmt > $@.tmp
 	cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@

@@ -289,14 +289,15 @@ files, constants). `pttstruct.h`, `perm.h` and `common.h` in `include/` add
 what only the screens of mbbsd use.
 
 BoF sources are plain ASCII C; the texts that people see are in
-`bof_strings.h`, defined by the site (`common/bbs/bof_strings.c`). They use
-the shared headers in `include/` and the libraries in `common/`, through
-`bof_int.h`. They do not include the
-headers of mbbsd (`bbs.h`, `proto.h`, `var.h`), so they cannot use the
-globals of a session (the current user, board, SHM): callers pass what
-BoF needs. The exception is the read marks (`readmarks.c`),
-which BoF keeps for the person in session, one per process, as the BBS
-always has. The board cache (shared memory) and the accounts are
+`bof_strings.h`, defined by the site (`common/bbs/bof_strings.c`), and its
+settings in `bof_config.h`, which `mk/bof_config.py` makes from
+`pttbbs.conf` and `include/config.h` without their Big5 texts. They use the
+shared headers in `include/` and the libraries in `common/`, through
+`bof_int.h`. They do not include the headers of mbbsd (`bbs.h`, `proto.h`,
+`var.h`), so they cannot use the globals of a session (the current user,
+board, SHM): callers pass what BoF needs. The exception is the read marks
+(`readmarks.c`), which BoF keeps for the person in session, one per process,
+as the BBS always has. The board cache (shared memory) and the accounts are
 site-wide, not of a session: BoF reads communities and persons from them
 (`people.c`).
 

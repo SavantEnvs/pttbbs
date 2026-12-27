@@ -1,6 +1,6 @@
 /*
  * gem.h - the client of gem.svc (bof/service/gem), which keeps the gem areas
- * (ºëµØ°Ï): those of the boards, of the site and the
+ * (digests): those of the boards, of the site and the
  * mail folders of people.
  *
  * A gem area is a root: "board:<name>", "user:<id>" or "site". Within it a

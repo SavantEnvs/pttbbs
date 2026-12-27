@@ -8,7 +8,7 @@
 
 #include <stddef.h>
 
-#include "config.h"
+#include "bof_config.h"
 
 #define STR_GUEST	"guest"	    // guest account
 #define STR_REGNEW	"new"	    // makes a new account
