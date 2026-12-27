@@ -1,5 +1,6 @@
 /*
- * shim_int.h - what the C files of the shim share.
+ * shim_int.h - what the C files of the shim share. They are UTF-8, and
+ * get the headers of the BBS in UTF-8 too (mk/utf8_headers.py).
  *
  * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
  * SPDX-License-Identifier: MIT

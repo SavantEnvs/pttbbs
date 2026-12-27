@@ -8,7 +8,7 @@ include $(SRCROOT)/pttbbs.mk
 ABS_SRCROOT:=	$(shell cd $(SRCROOT) && pwd)
 GO_LDFLAGS=	-ldflags "-X main.defaultBBSHome=$(BBSHOME)"
 GO_ENV=	CC="$(CC)" \
-	CGO_CFLAGS="-I$(ABS_SRCROOT)/include -I$(ABS_SRCROOT)/bof/include -DBBSHOME='\"$(BBSHOME)\"' -DMB_IS_UTF8=1 -DPTT_CGO_DEPS=$$deps -Wno-invalid-source-encoding" \
+	CGO_CFLAGS="-I$(CURDIR)/.utf8/include -I$(ABS_SRCROOT)/bof/include -DBBSHOME='\"$(BBSHOME)\"' -DMB_IS_UTF8=1 -DPTT_CGO_DEPS=$$deps -Wno-invalid-source-encoding -finput-charset=utf8 -fexec-charset=utf8" \
 	CGO_LDFLAGS="-L$(ABS_SRCROOT)/bof -lbof_gateway-utf8 -L$(ABS_SRCROOT)/common/bbs -lcmbbs-utf8 -L$(ABS_SRCROOT)/common/sys -lcmsys-utf8 -L$(ABS_SRCROOT)/common/osdep -losdep-utf8 $(LDLIBS)"
 # Go does not watch the C libraries: their hash (taken after libs) in
 # CGO_CFLAGS makes it link again.
@@ -23,6 +23,7 @@ all: bof.svc bof.ctl
 libs:
 	$(MAKE) -C $(SRCROOT)/bof utf8
 	$(MAKE) -C $(SRCROOT)/bof/shm
+	$(SRCROOT)/mk/utf8_headers.py $(SRCROOT) .utf8
 
 bof.svc: libs
 	$(DEPS); $(GO_ENV) go build $(GO_LDFLAGS) -o bof.svc .
@@ -40,4 +41,5 @@ install: all
 	[ -f $(BBSHOME)/etc/bof.svc.conf ] || install -c -m 644 $(SRCROOT)/sample/etc/bof.svc.conf $(BBSHOME)/etc/bof.svc.conf
 
 clean:
+	rm -rf .utf8
 	rm -f bof.svc bof.ctl
