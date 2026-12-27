@@ -758,8 +758,8 @@ bof_bbs_set_post_modes(const bof_actor_t *actor,
     // Before the record that fh points to may change.
     bof_modlog_t m;
     if (fh && was != is)
-        bof_modlog_add_post(bof_modlog_init(&m, is ? "標記待查證" :
-                                            "解除待查證"), fh);
+        bof_modlog_add_post(bof_modlog_init(&m, "%s", is ? bof_str_mod_mark_suspicious :
+                                bof_str_mod_unmark_suspicious), fh);
     bof_error_t err = WRITE(set_post_modes, out ? out : &local, actor, req);
     if (err == BOF_OK && fh && was != is)
         bof_modlog_write(req->post.community, actor, NULL, 0, &m);
@@ -781,8 +781,8 @@ bof_lock_post(const bof_actor_t *actor, const bof_lock_post_t *req,
     if (!bof_bbs_post_locked(fh) == !req->locked)
         return BOF_OK;
     bof_modlog_t m;     // before the record that fh points to may change
-    bof_modlog_add_post(bof_modlog_init(&m, req->locked ? "鎖定文章(停止回應)" :
-                                                          "解除鎖定(開放回應)"), fh);
+    bof_modlog_add_post(bof_modlog_init(&m, "%s", req->locked ? bof_str_mod_lock_post :
+                            bof_str_mod_unlock_post), fh);
     bof_bbs_set_post_modes_t modes = {
         .post = req->post,
         .enable = req->locked ? LOCKED_MODES : 0,

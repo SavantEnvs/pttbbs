@@ -71,7 +71,12 @@ tests/test_gateway$(LIBSUFFIX): $(OBJDIR)/tests/test_gateway.o $(GATEWAY_LIB)
 $(filter-out tests/test_gateway%,$(TESTS)): tests/test_%$(LIBSUFFIX): $(OBJDIR)/tests/test_%.o $(OBJDIR)/tests/var.o $(LIB)
 	$(CC) $(CFLAGS) $< $(OBJDIR)/tests/var.o -o $@ $(TEST_LDFLAGS) $(TEST_LDLIBS)
 
-test: $(TESTS)
+# The texts for people are those of who links it (include/bof_strings.h).
+check-ascii:
+	@! LC_ALL=C grep -nP '[^\x00-\x7F]' *.[ch] include/*.h */*.c */*/*.[ch] \
+		$$(ls -d */*.h 2>/dev/null) | grep -av '^service/'
+
+test: check-ascii $(TESTS)
 	@for t in $(TESTS); do echo "== $$t"; ./$$t || exit 1; done
 
 test-utf8: utf8

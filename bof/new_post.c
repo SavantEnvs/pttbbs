@@ -17,7 +17,6 @@
 static void
 copy_title(const char *title, const char *board, char *buf, size_t sz)
 {
-    static const char more[] = "¡K";
     const int limit = 42 - (int)strlen(board);
     int type = SUBJECT_NORMAL, w = 0, total = 0;
     size_t n = 0;
@@ -45,7 +44,7 @@ copy_title(const char *title, const char *board, char *buf, size_t sz)
     }
     buf[n] = '\0';
     if (total > limit) {
-        strlcat(buf, more, sz);
+        strlcat(buf, bof_str_ellipsis, sz);
         w += 2;
     }
     n = strlen(buf);

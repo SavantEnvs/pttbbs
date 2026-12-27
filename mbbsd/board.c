@@ -1,6 +1,7 @@
 #include "bbs.h"
 #include "psb.h"
 #include "activity.h"
+#include "bof_strings.h"
 
 /* personal board state
  * 相對於看板的 attr (BRD_* in ../include/pttstruct.h),
@@ -1226,7 +1227,7 @@ bcfg_set_modlog(cmd_ctx_t *ctx)
 
 static const BConfigItem bconfig_items[] = {
     { 'l', "看板管理紀錄(自動公告)", NULL, NULL, 0, PERM_BM, bcfg_get_modlog, bcfg_set_modlog, NULL, bcfg_view_modlog },
-    { 'b', BOF_BBS_LABEL_TITLE, NULL, NULL, 0, PERM_BM, bcfg_get_title, bcfg_set_title },
+    { 'b', bof_str_set_title, NULL, NULL, 0, PERM_BM, bcfg_get_title, bcfg_set_title },
     { 0, NULL, NULL, NULL, BRD_HIDE, PERM_BM, NULL, bcfg_set_hide },
     { 'g', NULL, NULL, NULL, BRD_BMCOUNT, PERM_BM, NULL, bcfg_set_flag },
     { 'e', NULL, NULL, NULL, BRD_RESTRICTEDPOST, PERM_SYSOP, NULL, bcfg_set_flag },
@@ -1258,7 +1259,7 @@ static const BConfigItem bconfig_items[] = {
     { 0,   "[發文條件] 登入次數", NULL, NULL, 0, PERM_POSTLIMIT, bcfg_get_post_logins, bcfg_set_post_logins },
     { 0,   "[發文條件] 退文篇數", NULL, NULL, 0, PERM_POSTLIMIT, bcfg_get_post_badpost, bcfg_set_post_badpost },
     { 0,   "個人發文" COMMENT_STR "權限", NULL, NULL, 0, 0, bcfg_get_post_perm, bcfg_show_post_perm },
-    { 0,   BOF_BBS_LABEL_PETITION_LIMITS, NULL, NULL, 0, PERM_BM, bcfg_get_petition_limits, bcfg_set_petition_limits },
+    { 0,   bof_str_set_petition_limits, NULL, NULL, 0, PERM_BM, bcfg_get_petition_limits, bcfg_set_petition_limits },
     // Changes are put in the modlog by edit_muted_list_for_board().
     { 'w', "[名單] 設定禁言名單(水桶)", NULL, NULL, 0, PERM_BM, bcfg_get_edit_entry, bcfg_set_muted },
     { 'v', "[名單] 可見會員名單", NULL, NULL, 0, PERM_BM, bcfg_get_edit_entry, bcfg_set_visible, FN_VISABLE },

@@ -595,13 +595,12 @@ typedef struct bof_bbs_edit_settings_t {
 bof_error_t bof_bbs_edit_settings(const bof_actor_t *actor,
                                   const bof_bbs_edit_settings_t *req);
 
-/* What the modlog and the user interface call a setting, and its values. */
+/* What the modlog and the user interface call a setting, and its values.
+ * Those not here are bof_str_set_title and bof_str_set_petition_limits. */
 typedef struct bof_bbs_setting_t {
     uint32_t bbs_attr;                  /* a BRD_* */
     const char *label, *on, *off;
 } bof_bbs_setting_t;
-#define BOF_BBS_LABEL_TITLE           "看板標題(敘述)"
-#define BOF_BBS_LABEL_PETITION_LIMITS "預設連署限制 (登入/退文)"
 
 /* The setting for attr, or NULL if it is not one of them. */
 const bof_bbs_setting_t *bof_bbs_get_setting(uint32_t attr);

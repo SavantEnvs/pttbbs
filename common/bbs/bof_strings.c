@@ -1,0 +1,74 @@
+/*
+ * bof_strings.c - the texts of BoF (bof/include/bof_strings.h) on this site.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
+ */
+
+#include "bbs.h"
+#include "../../bof/include/bof_strings.h"
+
+const char bof_str_set_hidden[] = "公開狀態 (是否隱形)";
+const char bof_str_set_hot_when_hidden[] = "隱板時進入十大排行榜";
+const char bof_str_set_post_by_others[] = "非看板會員發文";
+const char bof_str_set_reply[] = "回應文章";
+const char bof_str_set_self_delete[] = "自刪文章";
+#if IS_ENABLED(CONFIG_NEST)
+const char bof_str_set_comments[] = "留言 (X推文)";
+#else
+const char bof_str_set_comments[] = "推薦文章 (推文)";
+#endif
+#if IS_ENABLED(CONFIG_NEST)
+const char bof_str_set_comment_edit[] = "[留言] 自刪與修改";
+#else
+const char bof_str_set_comment_edit[] = "[推文] 自刪與修改";
+#endif
+const char bof_str_set_rating[] = "評分 (%推噓)";
+#if IS_ENABLED(CONFIG_NEST)
+const char bof_str_set_downvote[] = "[評分] 噓文";
+#else
+const char bof_str_set_downvote[] = "噓文";
+#endif
+const char bof_str_set_minors[] = "未滿十八歲進入";
+const char bof_str_set_title[] = "看板標題(敘述)";
+const char bof_str_set_petition_limits[] = "預設連署限制 (登入/退文)";
+
+const char bof_str_hidden[] = "隱形";
+const char bof_str_open_to_all[] = "公開";
+const char bof_str_may[] = "可以";
+const char bof_str_may_not[] = "不可";
+const char bof_str_off[] = "不開放";
+const char bof_str_on[] = "開放";
+const char bof_str_forbidden[] = "禁止";
+const char bof_str_allowed[] = "允許";
+const char bof_str_no_limit[] = "無特別限制";
+
+const char bof_str_limit_logins[] = "登入";
+const char bof_str_limit_badpost[] = "退文";
+const char bof_str_limit_at_least[] = "次以上";
+const char bof_str_limit_at_most[] = "篇以下";
+
+const char bof_str_file_notes[] = "編輯進板畫面";
+const char bof_str_file_post_note[] = "發文注意事項";
+const char bof_str_file_modlog[] = "看板管理紀錄";
+const char bof_str_file_visible[] = "可見會員名單";
+const char bof_str_file_poll_voters[] = "投票限制名單";
+const char bof_str_file_post_types[] = "文章類別設定";
+
+const char bof_str_mod_edit_settings[] = "修改看板設定";
+const char bof_str_mod_remove_file[] = "刪除看板設定";
+const char bof_str_mod_edit_file[] = "編輯看板設定";
+const char bof_str_mod_mark_suspicious[] = "標記待查證";
+const char bof_str_mod_unmark_suspicious[] = "解除待查證";
+const char bof_str_mod_lock_post[] = "鎖定文章(停止回應)";
+const char bof_str_mod_unlock_post[] = "解除鎖定(開放回應)";
+
+const char bof_str_role_moderator[] = "板主";
+const char bof_str_role_group_lead[] = "群組長";
+const char bof_str_role_group_op[] = "小組長";
+const char bof_str_role_board_admin[] = "看板總管";
+const char bof_str_role_sysop[] = "站長";
+const char bof_str_role_staff[] = "管理人員";
+
+const char bof_str_item[] = "項目";
+const char bof_str_ellipsis[] = "…";

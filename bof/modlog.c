@@ -286,19 +286,19 @@ const char *
 bof_bbs_mod_role(const bof_person_t *p, const bof_community_t *c)
 {
     if (bof_bbs_is_moderator(p, c))
-        return "板主";
+        return bof_str_role_moderator;
     if (!(p->bbs_perms & (PERM_SYSOP | PERM_BOARDS))) {
         int roles = bof_bbs_group_roles(p, c);
         if (roles & BOF_BBS_GROUP_LEAD)
-            return "群組長";
+            return bof_str_role_group_lead;
         if (roles & BOF_BBS_GROUP_OP)
-            return "小組長";
+            return bof_str_role_group_op;
     }
     if (p->bbs_perms & PERM_BOARDS)
-        return "看板總管";
+        return bof_str_role_board_admin;
     if (p->bbs_perms & PERM_SYSOP)
-        return "站長";
-    return "管理人員";
+        return bof_str_role_sysop;
+    return bof_str_role_staff;
 }
 
 int

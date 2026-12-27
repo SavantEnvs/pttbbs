@@ -38,6 +38,7 @@
 #include "perm.h"
 #include "common.h"
 #include "bof.h"
+#include "bof_strings.h"
 #include "bof_files.h"
 #include "fnv_hash.h"
 

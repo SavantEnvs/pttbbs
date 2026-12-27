@@ -9,12 +9,12 @@
 #include "bof_int.h"
 
 static const bof_bbs_community_file_t files[] = {
-    { "notes", "notes", "編輯進板畫面", 0 },
-    { "post_note", FN_POST_NOTE, "發文注意事項", 0 },
-    { "modlog", FN_MODLOG, "看板管理紀錄", 0 },
-    { "visible", FN_VISABLE, "可見會員名單", 1 },
-    { "poll_voters", FN_POLL_VOTERS, "投票限制名單", 1 },
-    { "post_types", FN_POSTTYPE, "文章類別設定", 0 },
+    { "notes", "notes", bof_str_file_notes, 0 },
+    { "post_note", FN_POST_NOTE, bof_str_file_post_note, 0 },
+    { "modlog", FN_MODLOG, bof_str_file_modlog, 0 },
+    { "visible", FN_VISABLE, bof_str_file_visible, 1 },
+    { "poll_voters", FN_POLL_VOTERS, bof_str_file_poll_voters, 1 },
+    { "post_types", FN_POSTTYPE, bof_str_file_post_types, 0 },
 };
 
 const bof_bbs_community_file_t *
@@ -86,8 +86,9 @@ note_edit(const bof_actor_t *actor, const bof_community_t *c,
     }
     if (strcmp(f->bbs_file, FN_VISABLE) == 0)
         hbflreload(c->bbs_board_id);
-    bof_modlog_init(&m, removed ? "刪除看板設定" : "編輯看板設定");
-    bof_modlog_set_field(&m, "項目", "%s", f->label);
+    bof_modlog_init(&m, "%s", removed ? bof_str_mod_remove_file :
+                                        bof_str_mod_edit_file);
+    bof_modlog_set_field(&m, bof_str_item, "%s", f->label);
     bof_modlog_write(c->name, actor, NULL, 0, &m);
 }
 

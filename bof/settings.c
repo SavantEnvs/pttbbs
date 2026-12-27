@@ -9,22 +9,18 @@
 #include "bof_int.h"
 
 static const bof_bbs_setting_t settings[] = {
-    { BRD_HIDE, "公開狀態 (是否隱形)", "隱形", "公開" },
-    { BRD_BMCOUNT, "隱板時進入十大排行榜", "可以", "不可" },
-    { BRD_RESTRICTEDPOST, "非看板會員發文", "不開放", "開放" },
-    { BRD_NOREPLY, "回應文章", "不開放", "開放" },
-    { BRD_NOSELFDELPOST, "自刪文章", "不開放", "開放" },
+    { BRD_HIDE, bof_str_set_hidden, bof_str_hidden, bof_str_open_to_all },
+    { BRD_BMCOUNT, bof_str_set_hot_when_hidden, bof_str_may, bof_str_may_not },
+    { BRD_RESTRICTEDPOST, bof_str_set_post_by_others, bof_str_off, bof_str_on },
+    { BRD_NOREPLY, bof_str_set_reply, bof_str_off, bof_str_on },
+    { BRD_NOSELFDELPOST, bof_str_set_self_delete, bof_str_off, bof_str_on },
+    { BRD_NO_COMMENTS, bof_str_set_comments, bof_str_off, bof_str_on },
+    { BRD_COMMENT_READONLY, bof_str_set_comment_edit, bof_str_off, bof_str_on },
 #if IS_ENABLED(CONFIG_NEST)
-    { BRD_NO_COMMENTS, "留言 (X推文)", "不開放", "開放" },
-    { BRD_COMMENT_READONLY, "[留言] 自刪與修改", "不開放", "開放" },
-    { BRD_SCORE, "評分 (%推噓)", "開放", "不開放" },
-    { BRD_NO_DOWNVOTE, "[評分] 噓文", "不開放", "開放" },
-#else
-    { BRD_NO_COMMENTS, "推薦文章 (推文)", "不開放", "開放" },
-    { BRD_COMMENT_READONLY, "[推文] 自刪與修改", "不開放", "開放" },
-    { BRD_NO_DOWNVOTE, "噓文", "不開放", "開放" },
+    { BRD_SCORE, bof_str_set_rating, bof_str_on, bof_str_off },
 #endif
-    { BRD_OVER18, "未滿十八歲進入", "禁止", "允許" },
+    { BRD_NO_DOWNVOTE, bof_str_set_downvote, bof_str_off, bof_str_on },
+    { BRD_OVER18, bof_str_set_minors, bof_str_forbidden, bof_str_allowed },
 };
 
 const bof_bbs_setting_t *
@@ -50,13 +46,17 @@ bof_bbs_petition_limits(const boardheader_t *bh, char *buf, size_t sz)
     int bad = 255 - bh->petition_limit_badpost;     // 255: no limit
 
     if (logins && bad < 255)
-        snprintf(buf, sz, "登入 %d 次以上 / 退文 %d 篇以下", logins, bad);
+        snprintf(buf, sz, "%s %d %s / %s %d %s", bof_str_limit_logins, logins,
+                 bof_str_limit_at_least, bof_str_limit_badpost, bad,
+                 bof_str_limit_at_most);
     else if (logins)
-        snprintf(buf, sz, "登入 %d 次以上", logins);
+        snprintf(buf, sz, "%s %d %s", bof_str_limit_logins, logins,
+                 bof_str_limit_at_least);
     else if (bad < 255)
-        snprintf(buf, sz, "退文 %d 篇以下", bad);
+        snprintf(buf, sz, "%s %d %s", bof_str_limit_badpost, bad,
+                 bof_str_limit_at_most);
     else
-        strlcpy(buf, "無特別限制", sz);
+        strlcpy(buf, bof_str_no_limit, sz);
     return buf;
 }
 
@@ -66,7 +66,8 @@ note_change(const char *board, const bof_actor_t *actor, const char *label,
 {
     bof_modlog_t m;
 
-    bof_modlog_set_change(bof_modlog_init(&m, "修改看板設定"), label, from, to);
+    bof_modlog_set_change(bof_modlog_init(&m, "%s", bof_str_mod_edit_settings),
+                          label, from, to);
     bof_modlog_write(board, actor, NULL, 0, &m);
 }
 
@@ -150,7 +151,7 @@ bof_bbs_edit_settings(const bof_actor_t *actor,
 
     if (ed.title) {
         storage_to_mb(c.title, from, sizeof(from));
-        note_change(c.name, actor, BOF_BBS_LABEL_TITLE, from, title);
+        note_change(c.name, actor, bof_str_set_title, from, title);
     }
     for (size_t i = 0; i < ARRAY_SIZE(settings); i++) {
         const bof_bbs_setting_t *s = &settings[i];
@@ -161,7 +162,7 @@ bof_bbs_edit_settings(const bof_actor_t *actor,
     }
     if (limits) {
         char a[80], b[80];
-        note_change(c.name, actor, BOF_BBS_LABEL_PETITION_LIMITS,
+        note_change(c.name, actor, bof_str_set_petition_limits,
                     bof_bbs_petition_limits(&old, a, sizeof(a)),
                     bof_bbs_petition_limits(&bh, b, sizeof(b)));
     }
