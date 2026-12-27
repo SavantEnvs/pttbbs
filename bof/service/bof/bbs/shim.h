@@ -149,6 +149,48 @@ int shim_set_community_users(const char *user, const char *from,
                              const char *board, const char *kind, char **users,
                              int n);
 
+/* report.c */
+typedef struct shim_report_t {
+    int32_t id;
+    int type;                   /* BOF_REPORT_* */
+    int64_t published, updated;
+    int resolved, floor;
+    char creator[16], resolver[16], board[16], file[64];
+    char post_name[80], comment[256], reason[512];  /* as bof_report_t */
+} shim_report_t;
+
+/* Of the comment at floor (0: the post), which says comment. */
+int shim_create_report(const char *user, const char *from, int32_t post,
+                       int floor, const char *comment, const char *reason,
+                       shim_report_t *out);
+int shim_resolve_report(const char *user, const char *from, const char *board,
+                        int type, int32_t id, int resolved,
+                        shim_report_t *out);
+int shim_feature_post(const char *user, const char *from, int32_t post,
+                      int featured);
+int shim_lock_post(const char *user, const char *from, int32_t post,
+                   int locked);
+/* modes: non names of modes to set, then noff to clear. */
+int shim_set_post_modes(const char *user, const char *from, int32_t post,
+                        char **modes, int non, int noff);
+
+/* mail.c */
+typedef struct shim_mail_t {
+    uint64_t id;
+    int64_t published;
+    char file[64], creator[16], owner[64], title[256];
+    int copied;
+} shim_mail_t;
+
+/* The sender gets a copy with copy_title, unless it is "". */
+int shim_send_mail(const char *user, const char *from, const char *recipient,
+                   const char *title, const char *copy_title, const char *body,
+                   shim_mail_t *out);
+enum { SHIM_MAIL_READ, SHIM_MAIL_DELETED, SHIM_MAIL_ALL_READ };
+/* Of the mailbox of user; file is not used for SHIM_MAIL_ALL_READ. */
+int shim_change_mail(const char *user, const char *from, const char *file,
+                     int what, int on);
+
 /* post.c */
 /* A post by its ID, or if that is 0 by its board and file name: without
  * nest.svc posts have no IDs. */

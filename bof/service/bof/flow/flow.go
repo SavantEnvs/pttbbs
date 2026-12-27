@@ -78,6 +78,8 @@ type BBS interface {
 	moderatorsBBS
 	postBBS
 	communityBBS
+	reportBBS
+	messageBBS
 	regformBBS
 	emailBBS
 	adminBBS

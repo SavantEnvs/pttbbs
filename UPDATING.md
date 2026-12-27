@@ -16,11 +16,20 @@ This file is encoded in UTF-8.
 >   ```
 
 ---
+## feat(bof.svc): Take mails and reports of the web
+
+**bof: 網頁的寄信與信箱操作、檢舉、置底、鎖文、標記改由 bof.svc 處理**
+
+- 先換 bof.svc，再換 gw-http。收信人在線上時會收到新信通知。
+
+---
 ## feat(bof.svc): Change boards for the web
 
 **bof: 網頁的看板設定、新增看板、看板檔案與名單改由 bof.svc 處理**
 
 - 先換 bof.svc，再換 gw-http。bof.svc 沒有執行時，網頁不能做這些變更；mbbsd 不受影響。
+- 網頁新增看板必須指定分類（`bbs_group_id`），hane-ui 要一起更新。以前從網頁新增的看板不屬於任何
+  分類，也沒有看板目錄，請在 mbbsd 補上分類。
 
 ---
 ## refactor(bof): Move the services into bof
