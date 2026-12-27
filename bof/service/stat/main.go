@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"bof/lib/bbs"
+	"bof/lib/svcrpc"
 	"bof/service/stat/daemon"
 	"bof/service/stat/storage"
 )
@@ -70,7 +71,7 @@ func main() {
 	}
 
 	if *daemonize {
-		if daemon.IsSocketOccupied(*socketPath) {
+		if svcrpc.IsSocketOccupied(*socketPath) {
 			fmt.Fprintf(os.Stderr, "[stat.svc] Error: UNIX domain socket %s is already occupied by another instance\n", *socketPath)
 			os.Exit(1)
 		}
