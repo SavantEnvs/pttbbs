@@ -1,0 +1,90 @@
+/*
+ * datetime.c - times as text, and time4_t.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
+ */
+
+#include <time.h>
+
+#include "cmsys.h"
+
+static char cdate_buffer[32];
+
+time4_t
+time4(time4_t *out)
+{
+    time4_t now = time_to_time4(time(NULL));
+
+    if (out)
+        *out = now;
+    return now;
+}
+
+struct tm*
+localtime4_r(const time4_t *t, struct tm *pt)
+{
+    if (t)
+    {
+	time_t temp  = time4_to_time(*t);
+	localtime_r(&temp, pt);
+    }
+    else
+	localtime_r(NULL, pt);
+    return pt;
+}
+
+const char*
+Cdate(time_t clock)
+{
+    struct tm       mytm;
+
+    localtime_r(&clock, &mytm);
+    strftime(cdate_buffer, sizeof(cdate_buffer), "%m/%d/%Y %T %a", &mytm);
+    return cdate_buffer;
+}
+
+/**
+ * 19+1 bytes, "12/31/2007 00:00:00\0"
+ */
+const char*
+Cdatelite(time_t clock)
+{
+    struct tm       mytm;
+
+    localtime_r(&clock, &mytm);
+    strftime(cdate_buffer, sizeof(cdate_buffer), "%m/%d/%Y %T", &mytm);
+    return cdate_buffer;
+}
+
+const char*
+Cdatelite4(const time4_t *clock)
+{
+    return Cdatelite(time4_to_time(*clock));
+}
+
+/**
+ * 16+1 bytes, "12/31/2007 00:00\0"
+ */
+const char*
+CdateHM(time_t clock)
+{
+    struct tm       mytm;
+
+    localtime_r(&clock, &mytm);
+    strftime(cdate_buffer, sizeof(cdate_buffer), "%m/%d/%Y %H:%M", &mytm);
+    return cdate_buffer;
+}
+
+/**
+ * 11+1 bytes, "12/31 10:01\0"
+ */
+const char*
+Cdate_mdHM(time_t clock)
+{
+    struct tm       mytm;
+
+    localtime_r(&clock, &mytm);
+    strftime(cdate_buffer, sizeof(cdate_buffer), "%m/%d %H:%M", &mytm);
+    return cdate_buffer;
+}

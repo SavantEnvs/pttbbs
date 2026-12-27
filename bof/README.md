@@ -279,6 +279,7 @@ The sources of BoF:
 | `bof/mailbox/` | The mailbox.svc backend of the mailboxes (`bof_mailbox_svc`), with the files of the mailboxes as its cache; with `CONFIG_MAILBOX` | [`bof/include/bof_storage.h`](include/bof_storage.h), [`bof/include/mailbox.h`](include/mailbox.h) |
 | `bof/person/` | The person.svc backend of the accounts (`bof_person_svc`) | [`bof/include/bof_storage.h`](include/bof_storage.h), [`include/cmbbs.h`](../include/cmbbs.h) |
 | `bof/client/` | The C clients of the services (`bof/service/`), built into `libcmbbs`, which calls them too | [`bof/include/`](include): `person_svc.h`, `mailbox.h`, `gem.h`, ... |
+| `bof/util/` | What both bof and the BBS use: files, records, times, text, UTF-8 and Big5; built into `libcmsys` | [`bof/include/bof_util.h`](include/bof_util.h) |
 
 The files backend is a part of the BBS, in `common/bof/`, that the BBS gives
 to BoF by linking with it: `bof_site` (`common/bof/fs/backend.c`) names it as

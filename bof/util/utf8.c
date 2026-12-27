@@ -1,3 +1,10 @@
+/*
+ * utf8.c - UTF-8 and Big5 (UAO), with the dual-color characters of the BBS.
+ *
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
+ */
+
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>

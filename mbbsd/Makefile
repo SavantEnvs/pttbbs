@@ -140,7 +140,7 @@ test_pfterm: $(OBJDIR)/test_pfterm_url.o $(OBJDIR)/pfterm.o
 	@./$@
 
 ctags:
-	ctags *.c $(SRCROOT)/include/*.h $(SRCROOT)/bof/include/*.h $(SRCROOT)/common/sys/*.c $(SRCROOT)/common/bbs/*.c $(SRCROOT)/bof/client/*.c
+	ctags *.c $(SRCROOT)/include/*.h $(SRCROOT)/bof/include/*.h $(SRCROOT)/common/sys/*.c $(SRCROOT)/common/bbs/*.c $(SRCROOT)/bof/client/*.c $(SRCROOT)/bof/util/*.c
 
 test: $(PROG)
 	killall -TERM testmbbsd || true

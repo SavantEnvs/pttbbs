@@ -26,7 +26,8 @@ FILES_LIB:=	$(SRCROOT)/common/bof/libbof_files$(LIBSUFFIX).a
 
 TESTS:=	tests/test_bof tests/test_post tests/test_modlog tests/test_readmarks \
 		tests/test_storage tests/test_people tests/test_gateway \
-		tests/test_nest tests/test_community tests/test_mail
+		tests/test_nest tests/test_community tests/test_mail \
+		tests/test_util
 # The tests of the UTF-8 build (make test-utf8) are apart.
 ifeq ($(BUILD_UTF8),1)
 TESTS:=	$(addsuffix -utf8,$(TESTS))
