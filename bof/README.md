@@ -266,8 +266,9 @@ now expressed in Lemmy's terms:
 Inside the PTT BBS tree, BoF is built with the rest of it:
 
 ```sh
-make -C bof         # builds libbof.a
-make -C bof test    # runs the tests
+make -C bof            # builds the libraries, and the services (service/)
+make -C bof lib        # the libraries only
+make -C bof test       # runs all tests; test-lib those of the libraries
 ```
 
 The sources of BoF:

@@ -2,8 +2,7 @@
 SRCROOT:=	.
 include pttbbs.mk
 
-# bof/service after bof, whose libraries bof.svc links in their UTF-8 variant.
-SUBDIRS:=	common bof bof/service util util/rotatelog mbbsd
+SUBDIRS:=	common bof util util/rotatelog mbbsd
 
 # Local services
 SUBDIRS+=$(wildcard service-private)
@@ -27,7 +26,6 @@ bof: common
 mbbsd: common bof
 util: common bof
 util/rotatelog: common
-bof/service: common bof
 service-private: common
 
 $(SUBDIRS):
