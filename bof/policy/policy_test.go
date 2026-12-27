@@ -14,9 +14,9 @@ import (
 // TestSameAsC compares every case with bof/policy.c (gen/cases.c).
 func TestSameAsC(t *testing.T) {
 	if _, err := os.Stat("gen/cases"); err != nil {
-		t.Skip("gen/cases is not built: use make test")
+		t.Skip("gen/cases is not built: use make -C bof/read test")
 	}
-	want, err := exec.Command("gen/cases").Output()
+	want, err := exec.Command("./gen/cases").Output()
 	if err != nil {
 		t.Fatal(err)
 	}

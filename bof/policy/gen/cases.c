@@ -1,6 +1,6 @@
 /*
  * cases.c - prints what bof/policy.c decides for every case that
- * bof/policy knows, a byte each, for its test to compare. The order of
+ * package policy knows, a byte each, for its test to compare. The order of
  * the loops is that of policy_test.go.
  *
  * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>

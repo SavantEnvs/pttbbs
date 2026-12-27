@@ -22,14 +22,16 @@ all: bof.svc bof.ctl
 
 libs:
 	$(MAKE) -C $(SRCROOT)/bof utf8
+	$(MAKE) -C $(SRCROOT)/bof/shm
 
 bof.svc: libs
 	$(DEPS); $(GO_ENV) go build $(GO_LDFLAGS) -o bof.svc .
 
-bof.ctl:
+bof.ctl: libs
 	go build $(GO_LDFLAGS) -o bof.ctl ./cmd/bof.ctl
 
 test: libs
+	$(MAKE) -C $(SRCROOT)/bof/read test
 	$(DEPS); $(GO_ENV) go test ./...
 
 install: all

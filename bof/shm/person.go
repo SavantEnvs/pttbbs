@@ -106,6 +106,12 @@ func (m *personMap) entry(i uint32, e *[personEntrySize / 8]uint64) bool {
 	return false
 }
 
+func personOf(e *[personEntrySize / 8]uint64) Person {
+	b := unsafe.Slice((*byte)(unsafe.Pointer(e)), personEntrySize)
+	return Person{le.Uint32(b[offEID:]), string(cstr(b[offEUserid : offEUserid+personNameLen])),
+		int64(le.Uint64(b[offEPublished:])), le.Uint32(b[offEUserlevel:])}
+}
+
 func (m *personMap) find(hash int, h uint32, match func(id uint32, name []byte) bool) (Person, bool) {
 	var e [personEntrySize / 8]uint64
 	b := unsafe.Slice((*byte)(unsafe.Pointer(&e)), personEntrySize)
@@ -119,9 +125,8 @@ func (m *personMap) find(hash int, h uint32, match func(id uint32, name []byte) 
 			continue
 		}
 		id := le.Uint32(b[offEID:])
-		name := cstr(b[offEUserid : offEUserid+personNameLen])
-		if id != 0 && match(id, name) {
-			return Person{id, string(name), int64(le.Uint64(b[offEPublished:])), le.Uint32(b[offEUserlevel:])}, true
+		if id != 0 && match(id, cstr(b[offEUserid:offEUserid+personNameLen])) {
+			return personOf(&e), true
 		}
 	}
 	return Person{}, false
@@ -154,4 +159,22 @@ func (p *Persons) ByID(id uint32) (Person, bool) {
 	defer runtime.KeepAlive(m)
 	ids := personHeaderSize + int(m.capacity)*personEntrySize + 4*int(m.buckets)
 	return m.find(ids, id*2654435761, func(i uint32, _ []byte) bool { return i == id })
+}
+
+// Each calls fn with every account, in no order, until it returns false.
+func (p *Persons) Each(fn func(Person) bool) {
+	m := p.reader()
+	if m == nil {
+		return
+	}
+	defer runtime.KeepAlive(m)
+	var e [personEntrySize / 8]uint64
+	for i := uint32(0); i < m.capacity; i++ {
+		if !m.entry(i, &e) {
+			continue
+		}
+		if p := personOf(&e); p.ID != 0 && !fn(p) {
+			return
+		}
+	}
 }

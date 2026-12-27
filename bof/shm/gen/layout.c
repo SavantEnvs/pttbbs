@@ -16,6 +16,7 @@
 #define N(name, v)      printf("\t%s = %llu\n", name, (unsigned long long)(v))
 #define OFF(name, t, f) N(name, offsetof(t, f))
 #define SAME(c)         N(#c, (uint32_t)(c))
+#define TEXT(c)         printf("\t%s = \"%s\"\n", #c, c)
 
 int
 main(void)
@@ -94,6 +95,30 @@ main(void)
     N("UserecSize", sizeof(userec_t));
     OFF("UserecOver18", userec_t, over_18);
     OFF("UserecUserlevel", userec_t, userlevel);
+    OFF("UserecNickname", userec_t, nickname);
+    N("UserecNicknameLen", sizeof(((userec_t *)0)->nickname));
+    OFF("UserecFirstlogin", userec_t, firstlogin);
+    OFF("UserecNumlogindays", userec_t, numlogindays);
+    OFF("UserecNumposts", userec_t, numposts);
+    OFF("UserecBadpost", userec_t, badpost);
+    OFF("UserecEmail", userec_t, email);
+    N("UserecEmailLen", sizeof(((userec_t *)0)->email));
+    OFF("Userec2FA", userec_t, u_2fa);
+    OFF("UserecAgreement", userec_t, ua_version);
+    N("MaxUserID", IDLEN);
+    N("MinPassword", PW_PLAIN_MIN);
+    N("MaxPassword", PW_PLAIN_LEN);
+    N("RegisterMinAccountDays", REGISTER_MIN_ACCOUNT_DAYS);
+    printf("\tManualNoRegcode = %s\n",
+           IS_ENABLED(CONFIG_MANUAL_NOREGCODE) ? "true" : "false");
+
+    /* In the directory of a board, or the home of a person. */
+    TEXT(FN_POST_NOTE);
+    TEXT(FN_MODLOG);
+    TEXT(FN_VISABLE);
+    TEXT(FN_POLL_VOTERS);
+    TEXT(FN_POSTTYPE);
+    TEXT(FN_MUTED);
 
     SAME(PERM_BASIC);
     SAME(PERM_POST);
@@ -104,7 +129,11 @@ main(void)
     SAME(PERM_POLICE);
     SAME(PERM_POLICE_MAN);
     SAME(PERM_NOCITIZEN);
+    SAME(PERM_ACCOUNTS);
+    SAME(PERM_NEED_APPROVAL);
     SAME(PERM_DEFAULT);
+    SAME(PERM_SITE_ADMIN);
+    SAME(PERM_ADMIN_ONLY);
 
     SAME(BRD_GROUPBOARD);
     SAME(BRD_HIDE);

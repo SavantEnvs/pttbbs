@@ -26,3 +26,5 @@ tags
 /bof/shm/gen/layout.d
 /bof/policy/gen/cases
 /bof/policy/gen/cases.d
+/bof/read/gen/formats
+/bof/read/gen/formats.d

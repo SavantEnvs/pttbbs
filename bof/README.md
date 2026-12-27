@@ -134,6 +134,23 @@ listed in the post. mbbsd asks it for those, and links BoF for the rest.
 The web gateway is to ask it for all it writes, and to link no BoF.
 See its `README.md` for what belongs there.
 
+## In Go
+
+BoF is one library, libbof, for whatever can link it. Go programs could by
+cgo, but then wait for each other: libbof is not thread-safe. So for them,
+in this directory too:
+
+- **Writes and rules of many steps are not written twice.** They go through
+  `bof.svc` (`service/bof/`), which has libbof.
+- **Reads are**, as an IPC for each would be too slow: `read/` (boards,
+  accounts and their files), `policy/` (who may read and moderate what, as
+  `policy.c`) and `shm/` (the SHM; its layout is generated from the C
+  headers). They never write.
+
+Whoever changes a rule or a format in C changes it there as well. `make -C
+bof/read test` runs both on the same input and fails when they differ; what
+is added to `read/` gets a case there.
+
 ## Gateways
 
 A program other than the BBS, such as a Lemmy API server in front of it,

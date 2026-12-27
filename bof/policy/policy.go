@@ -2,11 +2,15 @@
 // SPDX-License-Identifier: MIT
 
 // Package policy has the rules of who may read and moderate which boards,
-// the same as bof/policy.c, which mbbsd uses. Change both: make test here
+// the same as bof/policy.c, which mbbsd uses. Change both: make -C bof/read test
 // compares them case by case.
 package policy
 
-import "bof/shm"
+import (
+	"strings"
+
+	"bof/shm"
+)
 
 // Error is a Lemmy error name.
 type Error string
@@ -137,4 +141,11 @@ func IsGroupOp(p *Person, s *shm.SHM, b shm.Board) bool {
 		gid = g.GID()
 	}
 	return false
+}
+
+// PasswordAllowed tells whether userid ("": not known yet) may have this
+// password, as get_new_passwd() of mbbsd.
+func PasswordAllowed(userid, plain string) bool {
+	return len(plain) >= shm.MinPassword && len(plain) <= shm.MaxPassword &&
+		!strings.Contains(plain, "\x00") && plain != userid
 }
