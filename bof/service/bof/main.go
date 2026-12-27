@@ -16,6 +16,7 @@ import (
 	"syscall"
 
 	"bof/lib/svcconf"
+	"bof/lib/svcrpc"
 	"bof/service/bof/bbs"
 	"bof/service/bof/flow"
 	"bof/service/bof/rpc"
@@ -57,7 +58,7 @@ func main() {
 
 	sock := rpc.SocketPath(home)
 	if *daemonize && !*debug {
-		if rpc.IsSocketOccupied(sock) {
+		if svcrpc.IsSocketOccupied(sock) {
 			fmt.Fprintf(os.Stderr, "[bof.svc] %s is in use by another instance\n", sock)
 			os.Exit(1)
 		}

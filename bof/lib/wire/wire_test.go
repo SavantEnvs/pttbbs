@@ -40,6 +40,7 @@ type all struct {
 	Flat
 	Counts `json:"bbs"`
 	List   []string `json:"list"`
+	Nested []int    `json:"nested"`
 	hidden int
 	NoTag  int
 }
@@ -48,14 +49,14 @@ func TestRoundTrip(t *testing.T) {
 	zero := int64(0)
 	v := all{Name: "x\ny", Raw: text{0xa4, 0, 0xff}, On: true, Small: 255, Ptr: &zero,
 		Game: inner{-3}, Opt: &inner{2}, Flat: Flat{math.MaxUint32}, Counts: Counts{math.MinInt64},
-		List: []string{"a"}, hidden: 1, NoTag: 1}
+		List: []string{"a", "b"}, Nested: []int{1, 2}, hidden: 1, NoTag: 1}
 	m := Msg(&v)
 	var keys []string
 	for _, f := range m {
 		keys = append(keys, f.Key+"="+string(f.Value))
 	}
 	want := []string{"id=0", "name=x\ny", "raw=\xa4\x00\xff", "on=1", "small=255", "ptr=0",
-		"game_win=-3", "opt_win=2", "level=4294967295", "bbs_posts=-9223372036854775808", `list=["a"]`}
+		"game_win=-3", "opt_win=2", "level=4294967295", "bbs_posts=-9223372036854775808", "list=a", "list=b", "nested=[1,2]"}
 	if !reflect.DeepEqual(keys, want) {
 		t.Errorf("%q", keys)
 	}
@@ -70,7 +71,7 @@ func TestRoundTrip(t *testing.T) {
 }
 
 func TestBad(t *testing.T) {
-	for k, v := range map[string]string{"id": "-1", "small": "256", "on": "yes", "ptr": "", "list": "x"} {
+	for k, v := range map[string]string{"id": "-1", "small": "256", "on": "yes", "ptr": "", "nested": "x"} {
 		var a all
 		if err := Get(svcmsg.Msg{{Key: k, Value: []byte(v)}}, &a); err != ErrField {
 			t.Errorf("%s %q: %v", k, v, err)

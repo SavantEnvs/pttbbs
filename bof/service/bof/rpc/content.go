@@ -6,17 +6,18 @@ package rpc
 import (
 	"bof/lib/svcmsg"
 	"bof/service/bof/flow"
+	"bof/service/bof/protocol"
 )
 
 func init() {
 	// The floor of a comment: it is named by its post and that.
 	floor := func(r *request) int { return int(r.ID("bbs_floor", 17)) }
 	register(map[string]command{
-		"CREATE_POST": func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
+		protocol.CmdCreatePost: func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
 			n := flow.NewPost{Board: r.Text("community_name"), Title: r.Text("name"), Body: r.Text("body"),
 				Markdown: r.Bool("markdown")}
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			id, file, err := f.CreatePost(r.Actor, n)
 			if err != nil {
@@ -27,10 +28,10 @@ func init() {
 			return m, nil
 		},
 		// By its author. Those not there stay as they are.
-		"BBS_EDIT_OWN_POST": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdBBSEditOwnPost: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			id := int32(r.ID("post_id", 32))
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			opt := func(key string) *string {
 				v, ok := r.Get(key)
@@ -42,25 +43,25 @@ func init() {
 			}
 			return nil, f.BBS.EditPost(r.Actor, id, opt("name"), opt("body"))
 		},
-		"CREATE_POST_LIKE": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdCreatePostLike: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			id, score := int32(r.ID("post_id", 32)), int(r.Int("score"))
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			return nil, f.LikePost(r.Actor, id, score)
 		},
 		// Whether user may comment on a post, and so vote for its comments.
-		"BBS_CHECK_COMMENT": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdBBSCheckComment: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			id := int32(r.ID("post_id", 32))
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			return nil, f.BBS.CheckComment(r.Actor, id)
 		},
-		"CREATE_COMMENT": func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
+		protocol.CmdCreateComment: func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
 			id, vote := int32(r.ID("post_id", 32)), int(r.Int("bbs_vote"))
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			n, err := f.CreateComment(r.Actor, id, r.Text("content"), vote)
 			if err != nil {
@@ -69,27 +70,27 @@ func init() {
 			m.AddInt("bbs_floor", int64(n))
 			return m, nil
 		},
-		"EDIT_COMMENT": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdEditComment: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			id, n := int32(r.ID("post_id", 32)), floor(r)
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			return nil, f.BBS.EditComment(r.Actor, id, n, r.Text("content"))
 		},
-		"DELETE_COMMENT": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdDeleteComment: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			id, n := int32(r.ID("post_id", 32)), floor(r)
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			return nil, f.BBS.DeleteComment(r.Actor, id, n)
 		},
 		// person_name and content are of the comment, for the modlog.
-		"REMOVE_COMMENT": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdRemoveComment: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			id, n := int32(r.ID("post_id", 32)), floor(r)
 			c := flow.CommentRemoval{Vote: int(r.Int("bbs_vote")), Author: r.Text("person_name"),
 				Content: r.Text("content"), Reason: r.Text("reason"), Removed: r.Bool("removed")}
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			return nil, f.BBS.RemoveComment(r.Actor, id, n, c)
 		},

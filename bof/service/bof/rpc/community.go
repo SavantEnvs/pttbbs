@@ -6,6 +6,7 @@ package rpc
 import (
 	"bof/lib/svcmsg"
 	"bof/service/bof/flow"
+	"bof/service/bof/protocol"
 )
 
 func (r *request) optBool(key string) *bool {
@@ -27,7 +28,7 @@ func (r *request) optInt(key string) *int {
 // pairs gives the fields a and b, which come as many times each.
 func (r *request) pairs(a, b string) (as, bs []string) {
 	if as, bs = r.Texts(a), r.Texts(b); len(as) != len(bs) {
-		r.bad(b)
+		r.Bad(b)
 	}
 	return as, bs
 }
@@ -35,7 +36,7 @@ func (r *request) pairs(a, b string) (as, bs []string) {
 func init() {
 	register(map[string]command{
 		// Lemmy's EditCommunity; what is not given stays as it is.
-		"EDIT_COMMUNITY": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdEditCommunity: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			e := flow.CommunityEdit{
 				Hidden:               r.optBool("hidden"),
 				NSFW:                 r.optBool("nsfw"),
@@ -52,28 +53,28 @@ func init() {
 				t := r.Text("title")
 				e.Title = &t
 			}
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			return nil, f.EditCommunity(r.Actor, r.Text("community_name"), e)
 		},
-		"CREATE_COMMUNITY": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdCreateCommunity: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			n := flow.NewCommunity{Name: r.Text("name"), Title: r.Text("title"),
 				GroupID: int(r.Int("bbs_group_id")), NSFW: r.Bool("nsfw"), Hidden: r.Bool("hidden")}
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			return nil, f.CreateCommunity(r.Actor, n)
 		},
 		// kind: see bof_bbs_get_community_file(). No text removes it.
-		"BBS_SET_COMMUNITY_FILE": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdBBSSetCommunityFile: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			return nil, f.SetCommunityFile(r.Actor, r.Text("community_name"), r.Text("kind"), r.Text("text"))
 		},
 		// A name and a sample (or "") for each type; none: the default ones.
-		"BBS_SET_POST_TYPES": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdBBSSetPostTypes: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			names, samples := r.pairs("name", "sample")
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			types := make([]flow.PostType, len(names))
 			for i := range names {
@@ -82,10 +83,10 @@ func init() {
 			return nil, f.SetPostTypes(r.Actor, r.Text("community_name"), types)
 		},
 		// A person_name and a note (or "") for each, in place of the list.
-		"BBS_SET_COMMUNITY_USERS": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdBBSSetCommunityUsers: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			names, notes := r.pairs("person_name", "note")
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			users := make([]flow.CommunityUser, len(names))
 			for i := range names {

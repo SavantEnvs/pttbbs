@@ -6,12 +6,13 @@ package rpc
 import (
 	"bof/lib/svcmsg"
 	"bof/service/bof/flow"
+	"bof/service/bof/protocol"
 )
 
 func init() {
 	register(map[string]command{
 		// What a petition needs depends on its type, see flow.NewPetition.
-		"CREATE_PETITION": func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
+		protocol.CmdCreatePetition: func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
 			p, err := f.CreatePetition(r.Actor, flow.NewPetition{
 				Community:   r.Text("community_name"),
 				Type:        r.Text("petition_type"),
@@ -30,18 +31,18 @@ func init() {
 		},
 		// Whether user may open and sign petitions of the board: OK, or why
 		// not.
-		"BBS_CHECK_PETITION": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdBBSCheckPetition: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			return nil, f.CheckPetition(r.Actor, r.Text("community_name"))
 		},
 		// support: 1 for, 0 against. listed: 0 if the list of signatures in
 		// the post could not be written.
-		"SIGN_PETITION": func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
+		protocol.CmdSignPetition: func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
 			id, support := int32(r.ID("post_id", 32)), r.Bool("support")
 			if _, ok := r.Get("support"); !ok {
-				r.bad("support")
+				r.Bad("support")
 			}
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			listed, err := f.SignPetition(r.Actor, id, support, r.Text("reason"))
 			m.AddInt("listed", b2i(listed))

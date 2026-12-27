@@ -6,12 +6,13 @@ package rpc
 import (
 	"bof/lib/svcmsg"
 	"bof/service/bof/flow"
+	"bof/service/bof/protocol"
 )
 
 // must is a Bool that has to be there.
 func (r *request) must(key string) bool {
 	if _, ok := r.Get(key); !ok {
-		r.bad(key)
+		r.Bad(key)
 	}
 	return r.Bool(key)
 }
@@ -40,40 +41,40 @@ func init() {
 	register(map[string]command{
 		// Lemmy's CreatePostReport or, with a bbs_floor and the text of the
 		// comment there, CreateCommentReport.
-		"CREATE_REPORT": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdCreateReport: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			id, floor := int32(r.ID("post_id", 32)), int(r.Int("bbs_floor"))
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			return report(f.BBS.CreateReport(r.Actor, id, floor, r.Text("bbs_comment_text"), r.Text("reason")))
 		},
 		// type: 1 of a post, 2 of a comment.
-		"RESOLVE_REPORT": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdResolveReport: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			id, typ, resolved := int32(r.ID("report_id", 32)), int(r.Int("type")), r.must("resolved")
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			return report(f.ResolveReport(r.Actor, r.Text("community_name"), typ, id, resolved))
 		},
-		"FEATURE_POST": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdFeaturePost: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			id, on := int32(r.ID("post_id", 32)), r.must("featured")
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			return nil, f.BBS.FeaturePost(r.Actor, id, on)
 		},
-		"LOCK_POST": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdLockPost: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			id, on := int32(r.ID("post_id", 32)), r.must("locked")
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			return nil, f.BBS.LockPost(r.Actor, id, on)
 		},
 		// enable and disable, any number of each: marked, solved, suspicious.
-		"BBS_SET_POST_MODES": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdBBSSetPostModes: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			id := int32(r.ID("post_id", 32))
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			return nil, f.SetPostModes(r.Actor, id, r.Texts("enable"), r.Texts("disable"))
 		},

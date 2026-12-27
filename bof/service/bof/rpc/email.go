@@ -6,15 +6,16 @@ package rpc
 import (
 	"bof/lib/svcmsg"
 	"bof/service/bof/flow"
+	"bof/service/bof/protocol"
 )
 
 func init() {
 	register(map[string]command{
 		// accept: also accept the account by it.
-		"SET_CONTACT_EMAIL": func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
+		protocol.CmdSetContactEmail: func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
 			email, accept := r.Text("email"), r.Bool("accept")
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			return nil, f.SetContactEmail(r.Actor, email, accept)
 		},

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"bof/lib/svcmsg"
+	"bof/lib/svcrpc"
 	"bof/service/bof/flow"
 )
 
@@ -89,7 +90,7 @@ func TestRequests(t *testing.T) {
 		msg("TEST", "user", "a", "do", "text"):                 msg("ERR", "error", "unknown"),
 		msg("TEST", "user", "a", "do", "panic") + msg("PING"):  msg("ERR", "error", "unknown") + ok,
 		msg("TEST") + msg("PING"):                              invalid + ok, // by nobody
-		msg("NOPE", "user", "a") + msg("PING"):                 invalid + ok,
+		msg("NOPE", "user", "a") + msg("PING"):                 "ERR 25\nerror 15\nunknown_command\n" + ok,
 		"TEST 3\nabcPING 0\n":                                  invalid + ok,
 		"TEST x\nPING 0\n":                                     invalid,
 		"TEST 99999999\nPING 0\n":                              invalid,
@@ -102,7 +103,7 @@ func TestRequests(t *testing.T) {
 			t.Errorf("%q: %q, want %q", req, out, want)
 		}
 	}
-	if s, err := Ask(sock, "STATUS"); err != nil || !strings.Contains(s, "TEST ") {
+	if s, err := svcrpc.Status(sock); err != nil || !strings.Contains(s, "TEST ") {
 		t.Errorf("%q %v", s, err)
 	}
 }

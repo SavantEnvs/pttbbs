@@ -6,17 +6,18 @@ package rpc
 import (
 	"bof/lib/svcmsg"
 	"bof/service/bof/flow"
+	"bof/service/bof/protocol"
 )
 
 func init() {
 	register(map[string]command{
 		// The reply is the mail of the recipient; copied: whether the sender
 		// got one, if bbs_save_copy asked for it.
-		"CREATE_PRIVATE_MESSAGE": func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
+		protocol.CmdCreatePrivateMessage: func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
 			n := flow.NewMail{Recipient: r.Text("recipient_name"), Title: r.Text("bbs_title"),
 				Content: r.Text("content"), SaveCopy: r.Bool("bbs_save_copy")}
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			p, err := f.SendMail(r.Actor, n)
 			m.AddInt("id", int64(p.ID))
@@ -29,20 +30,20 @@ func init() {
 			return m, err
 		},
 		// These are of the mailbox of user.
-		"MARK_PRIVATE_MESSAGE_AS_READ": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdMarkPrivateMessageAsRead: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			read := r.must("read")
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			return nil, f.MarkMailRead(r.Actor, r.Text("bbs_file"), read)
 		},
-		"MARK_ALL_PRIVATE_MESSAGES_AS_READ": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdMarkAllPrivateMessagesAsRead: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			return nil, f.BBS.MarkAllMailsRead(r.Actor)
 		},
-		"DELETE_PRIVATE_MESSAGE": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdDeletePrivateMessage: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			deleted := r.must("deleted")
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			return nil, f.DeleteMail(r.Actor, r.Text("bbs_file"), deleted)
 		},

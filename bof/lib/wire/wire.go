@@ -1,15 +1,15 @@
 // Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
 // SPDX-License-Identifier: MIT
 
-// Package wire puts structs into the fields of the messages of person.svc
-// (package svcmsg) and back, by their json tags:
+// Package wire puts structs into the fields of messages (package svcmsg) and
+// back, by their json tags:
 //
 //   - numbers are decimal, a bool is 1 or 0, strings and bytes are as they are;
 //   - a zero value is left out, but not the first field of a struct, nor what
 //     a pointer that is not nil points to;
 //   - the fields of an embedded struct are as those of the outer one; one with
 //     a tag, embedded or not, puts its name and "_" before those of its fields;
-//   - any other slice or map is JSON.
+//   - strings of a slice repeat the field; any other slice or map is JSON.
 //
 // A list repeats the fields of its items; each begins with the first field.
 package wire
@@ -20,6 +20,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 
 	"bof/lib/svcmsg"
 )
@@ -56,12 +57,31 @@ func Add(m *svcmsg.Msg, v any) {
 	add(m, "", rv, &first)
 }
 
-func add(m *svcmsg.Msg, prefix string, v reflect.Value, first *bool) {
-	for i := range v.NumField() {
-		name, f := tagOf(v.Type().Field(i)), v.Field(i)
-		if name == "-" {
-			continue
+// field is a field of a struct that is sent.
+type field struct {
+	name string
+	i    int
+}
+
+var fieldsOf sync.Map // reflect.Type to []field: lists are of many structs
+
+func fields(t reflect.Type) []field {
+	if v, ok := fieldsOf.Load(t); ok {
+		return v.([]field)
+	}
+	var out []field
+	for i := range t.NumField() {
+		if name := tagOf(t.Field(i)); name != "-" {
+			out = append(out, field{name, i})
 		}
+	}
+	fieldsOf.Store(t, out)
+	return out
+}
+
+func add(m *svcmsg.Msg, prefix string, v reflect.Value, first *bool) {
+	for _, fd := range fields(v.Type()) {
+		name, f := fd.name, v.Field(fd.i)
 		keep := *first
 		if f.Kind() == reflect.Pointer {
 			if f.IsNil() {
@@ -80,7 +100,7 @@ func add(m *svcmsg.Msg, prefix string, v reflect.Value, first *bool) {
 		key := prefix + name
 		switch f.Kind() {
 		case reflect.Bool:
-			m.AddInt(key, map[bool]int64{true: 1}[f.Bool()])
+			m.AddBool(key, f.Bool())
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 			m.AddInt(key, f.Int())
 		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
@@ -90,6 +110,12 @@ func add(m *svcmsg.Msg, prefix string, v reflect.Value, first *bool) {
 		default:
 			if f.Kind() == reflect.Slice && f.Type().Elem().Kind() == reflect.Uint8 {
 				m.AddBytes(key, f.Bytes())
+				continue
+			}
+			if s, ok := f.Interface().([]string); ok {
+				for _, v := range s {
+					m.Add(key, v)
+				}
 				continue
 			}
 			b, _ := json.Marshal(f.Interface())
@@ -105,11 +131,8 @@ func Get(m svcmsg.Msg, v any) error {
 }
 
 func get(m svcmsg.Msg, prefix string, v reflect.Value) error {
-	for i := range v.NumField() {
-		name, f := tagOf(v.Type().Field(i)), v.Field(i)
-		if name == "-" {
-			continue
-		}
+	for _, fd := range fields(v.Type()) {
+		name, f := fd.name, v.Field(fd.i)
 		t := f.Type()
 		if t.Kind() == reflect.Pointer {
 			t = t.Elem()
@@ -134,6 +157,10 @@ func get(m svcmsg.Msg, prefix string, v reflect.Value) error {
 		if f.Kind() == reflect.Pointer {
 			f.Set(reflect.New(t))
 			f = f.Elem()
+		}
+		if s, ok := f.Addr().Interface().(*[]string); ok {
+			*s = m.Texts(prefix + name)
+			continue
 		}
 		if err := set(f, b); err != nil {
 			return err

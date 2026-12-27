@@ -6,6 +6,7 @@ package rpc
 import (
 	"bof/lib/svcmsg"
 	"bof/service/bof/flow"
+	"bof/service/bof/protocol"
 	"bof/service/person/profile"
 )
 
@@ -13,11 +14,11 @@ func init() {
 	register(map[string]command{
 		// Whether a new account may have "value" as "field"; user is the name
 		// it is to have, if known.
-		"CHECK_PROFILE": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdCheckProfile: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			return nil, f.CheckProfile(profile.Field(r.Text("field")), r.Text("value"))
 		},
 		// user is the new account. It has a password, or the hashes of one.
-		"CREATE_ACCOUNT": func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
+		protocol.CmdCreateAccount: func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
 			n := flow.NewAccount{
 				Password: r.Text("password"),
 				FHash:    r.Text("bbs_fhash"), BHash: r.Text("bbs_bhash"),
@@ -32,8 +33,8 @@ func init() {
 				Over18:       r.Bool("show_nsfw"),
 				UFlag:        uint32(r.Int("bbs_uflag")),
 			}
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			id, approved, err := f.CreateAccount(r.Actor, n)
 			if err != nil {

@@ -8,22 +8,23 @@ import (
 
 	"bof/lib/svcmsg"
 	"bof/service/bof/flow"
+	"bof/service/bof/protocol"
 )
 
 func init() {
 	register(map[string]command{
 		// The permissions (PERM_*) to set and clear, for a reason. The reply
 		// has the person_id and what the permissions (bbs_perms) are then.
-		"BBS_SET_PERMS": func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
+		protocol.CmdBBSSetPerms: func(f *flow.Flows, r *request) (m svcmsg.Msg, err error) {
 			set, clear := r.Int("set"), r.Int("clear")
 			if set < 0 || set > math.MaxUint32 {
-				r.bad("set")
+				r.Bad("set")
 			}
 			if clear < 0 || clear > math.MaxUint32 {
-				r.bad("clear")
+				r.Bad("clear")
 			}
-			if r.err != nil {
-				return nil, r.err
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			id, after, err := f.SetPerms(r.Actor, r.Text("person_name"), uint32(set), uint32(clear), r.Text("reason"))
 			if err != nil {
@@ -33,10 +34,10 @@ func init() {
 			m.AddInt("bbs_perms", int64(after))
 			return m, nil
 		},
-		"PURGE_PERSON": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdPurgePerson: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			return nil, f.PurgePerson(r.Actor, r.Text("person_name"), r.Text("reason"))
 		},
-		"REMOVE_COMMUNITY": func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
+		protocol.CmdRemoveCommunity: func(f *flow.Flows, r *request) (svcmsg.Msg, error) {
 			return nil, f.RemoveCommunity(r.Actor, r.Text("community_name"), r.Text("reason"))
 		},
 	})
