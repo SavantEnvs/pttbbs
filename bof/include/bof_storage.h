@@ -202,6 +202,10 @@ typedef struct bof_community_ops_t {
                                          const bof_bbs_community_link_t *req);
     bof_error_t (*remove_community_links)(void *ctx, const bof_actor_t *actor,
                                           int bbs_board_id, int *count);
+    /* Until when username is banned from community (0: it is not), for sites
+     * whose files do not say it (bof_host.h). Optional. */
+    bof_error_t (*bbs_get_ban_expires)(void *ctx, const char *community,
+                                       const char *username, int64_t *expires);
     /* Whether a write since the last call was refused as its community is
      * locked; forgets it. Optional: such writes then keep their own error. */
     int (*bbs_take_community_locked)(void *ctx);
@@ -239,6 +243,16 @@ typedef struct bof_files_ops_t {
     int (*tombstone)(const char *dir, int index,
                      const bof_post_t *fh, const char *title,
                      const char *deleter);
+    /* Where they are (path has PATHLEN bytes): the list of a community, and a
+     * post of a list; the list of a mailbox, and a mail of it. */
+    void (*list_path)(char *path, const char *community);
+    void (*post_path)(char *path, const char *dir, const char *file);
+    void (*mailbox_path)(char *path, const char *userid);
+    void (*mail_path)(char *path, const char *userid, const char *file);
+    /* Whether dir is a list of community (NULL: of any), by its name alone;
+     * and whether file is the name that deleted posts have. */
+    int (*is_list_of)(const char *dir, const char *community);
+    int (*is_tombstone)(const char *file);
     /* The others are those of bof_files.h and bof_fs.h. */
     int (*prune)(const char *dir, uint16_t keep_modes, int keep_records,
                  int durable,
@@ -251,8 +265,6 @@ typedef struct bof_files_ops_t {
                                bof_post_response_t *out);
     /* Names a new post, whose empty file takes the name. */
     bof_error_t (*name_post)(const char *community, bof_post_t *fh);
-    void (*append_modlog)(const char *community, const char *msg,
-                          const char *amsg);
 } bof_files_ops_t;
 
 /* The backends that the site registers, as it links with bof: defined next
@@ -261,6 +273,7 @@ typedef struct bof_site_t {
     const bof_community_ops_t *community;  /* NULL: bof_community_nest */
     const struct bof_mailbox_ops_t *mailbox;  /* NULL: bof_mailbox_svc */
     const bof_files_ops_t *files;          /* the cache of nest.svc's */
+    const struct bof_host_ops_t *host;     /* NULL: bof's own (bof_host.h) */
 } bof_site_t;
 extern const bof_site_t bof_site;
 

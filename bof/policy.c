@@ -80,29 +80,9 @@ bof_bbs_may_moderate(const bof_person_t *p, const bof_community_t *c)
 int64_t
 bof_bbs_muted_until(const bof_person_t *p, const bof_community_t *c)
 {
-    char path[PATHLEN];
-    int64_t expire = 0;
-    FILE *fp;
-
     if (!p || !c || !is_validuserid(p->name))
         return 0;
-    // muted/b_<board> in the home of the person: the time it ends, then
-    // the reason. An expired one is no longer in effect, and is removed
-    // (as the BBS always did), so it is not read again at each check.
-    sethomefile(path, p->name, FN_MUTED "/b_");
-    strlcat(path, c->name, sizeof(path));
-    if (!(fp = fopen(path, "r")))
-        return 0;
-    int read_it = fscanf(fp, "%" SCNd64, &expire) == 1;
-    fclose(fp);
-    int64_t now = (int64_t)time(NULL);
-    if (!read_it || expire <= 0)
-        return 0;
-    if (expire > now)
-        return expire;
-    if (now > expire)
-        unlink(path);
-    return 0;
+    return bof_host_ban_expires(p->name, c->name);
 }
 
 int
@@ -169,9 +149,11 @@ bof_bbs_post_permission(const bof_person_t *p, const bof_community_t *c,
         return deny(rule, BOF_BBS_RULE_READ_ONLY, BOF_ERR_BBS_NOT_ALLOWED);
     if (has_perm(p, PERM_SYSOP))
         return allow(rule);
-    if (bof_bbs_muted_until(p, c))
-        return deny(rule, BOF_BBS_RULE_MUTED, BOF_ERR_BANNED_FROM_COMMUNITY);
-    if (strcasecmp(c->name, BN_SYSOP) == 0)
+    int64_t banned = bof_bbs_muted_until(p, c);
+    if (banned)
+        return deny(rule, BOF_BBS_RULE_MUTED, banned < 0 ? BOF_ERR_UNKNOWN :
+                                              BOF_ERR_BANNED_FROM_COMMUNITY);
+    if (bof_host_has_role(c->name, BOF_ROLE_SYSOP))
         return allow(rule);
     if (c->bbs_attr & BRD_NOREG_CAN_POST)
         return allow(rule);
@@ -271,8 +253,9 @@ bof_bbs_post_earnings(const bof_community_t *c, const bof_post_t *fh)
     int money = fh->bbs_money;
 
     if ((c->bbs_attr & BRD_NOCREDIT) || (fh->bbs_modes & INVALIDMONEY_MODES) ||
-        strcmp(c->name, BN_TEST) == 0 || strcmp(c->name, BN_ALLPOST) == 0 ||
-        strcasecmp(c->name, BN_SYSOP) == 0 ||
+        bof_host_has_role(c->name, BOF_ROLE_TEST) ||
+        bof_host_has_role(c->name, BOF_ROLE_ALL_POSTS) ||
+        bof_host_has_role(c->name, BOF_ROLE_SYSOP) ||
         money < 0 || money > VALID_POST_MONEY)
         return 0;
     return money;

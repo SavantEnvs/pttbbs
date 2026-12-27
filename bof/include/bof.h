@@ -468,7 +468,8 @@ bof_error_t bof_bbs_register(const bof_actor_t *actor,
                              const bof_bbs_account_t *a, const char *ip,
                              int *person_id);
 
-/* BBS: whether new accounts are taken now (no NO_REG in BBSHOME). */
+/* BBS: whether new accounts are taken now (Lemmy's registration_mode): 1, 0,
+ * or -1 if that cannot be told. */
 int bof_bbs_registration_open(void);
 
 /* BBS: whether a new account may have this name: invalid_body_field,
@@ -689,7 +690,7 @@ char *bof_bbs_petition_limits(const bof_community_t *community, char *buf,
  * list of users: visible (its members), poll_voters. */
 typedef struct bof_bbs_community_file_t {
     const char *kind;
-    const char *bbs_file;       /* in the directory of the board */
+    int field;                  /* bof_custom_field_t (bof_host.h) */
     const char *label;          /* in the modlog */
     int users;
 } bof_bbs_community_file_t;
@@ -713,7 +714,8 @@ typedef struct bof_bbs_post_type_t {
 
 /* The name in a line of the list; 0 if it has none. */
 int bof_bbs_post_type_name(const char *line, char *out, size_t sz);
-/* Room for BOF_BBS_MAX_POST_TYPES; returns how many, 0 for the default. */
+/* Room for BOF_BBS_MAX_POST_TYPES; returns how many, 0 for the default, or
+ * -1. */
 int bof_bbs_get_post_types(const char *community,
                            bof_bbs_post_type_name_t *out);
 bof_error_t bof_bbs_set_post_types(const bof_actor_t *actor,
@@ -764,8 +766,8 @@ bof_error_t bof_bbs_remove_moderator(const bof_actor_t *actor,
  * directory) follows the account through these, so that the BBS calls one
  * place: the mail folder (the gem area user:<id>, gem.svc), the mailbox
  * (mailbox.svc, CONFIG_MAILBOX) and the read marks (readmark.svc).
- * Each part is tried; those that fail are noted in usies
- * (FN_USIES) and leave couldnt_update_user. */
+ * Each part is tried; those that fail are noted in the log of accounts and
+ * leave couldnt_update_user. */
 
 /* BBS: an account deleted (purge_user_account() moved its home to
  * bbs_home, relative to BBSHOME; NULL: purged/home/<name>), as Lemmy's
@@ -991,7 +993,8 @@ bof_error_t bof_bbs_can_comment(const bof_person_t *person,
                                 const bof_post_t *post,
                                 bof_bbs_rule_t *rule);
 
-/* BBS: until when person is muted in community, or 0 if not. */
+/* BBS: until when person is muted in community, 0 if not, or -1 if that
+ * cannot be told. */
 int64_t bof_bbs_muted_until(const bof_person_t *person,
                             const bof_community_t *community);
 
@@ -1293,8 +1296,8 @@ bof_error_t bof_create_post(const bof_actor_t *actor,
                             bof_post_response_t *out);
 
 /* BBS: lists a post that actor made with req (listed: its record then) in the
- * boards that have those of all: BN_ALLPOST, BN_NEWIDPOST if the actor is
- * new, and BN_UNANONYMOUS with who it is by. */
+ * boards that have those of all: of new accounts too if the actor is new, and
+ * of the anonymous ones with who it is by (bof_role_t). */
 void bof_bbs_list_new_post(const bof_actor_t *actor,
                            const bof_create_post_t *req,
                            const bof_post_t *listed);
@@ -1646,7 +1649,7 @@ bof_error_t bof_bbs_set_post_modes(const bof_actor_t *actor,
  * comments on, edits or deletes a hidden post, and Lemmy clients see it
  * removed. Not Lemmy's LockPost, which only closes a post to comments.
  * Hiding keeps the content as a revision (moderators read it in the edit
- * history) and leaves the header with FN_HIDDEN_POST or
+ * history) and leaves the header with the text of the site for hidden posts, or
  * bof_str_hidden_body; the record keeps its name and gets FILE_HIDE.
  * Showing pops that revision back. Hiding is for admins (PERM_SYSOP,
  * PERM_POLICE), showing for moderators. Hiding a hidden post does

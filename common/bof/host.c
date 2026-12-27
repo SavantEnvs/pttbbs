@@ -1,12 +1,17 @@
 /*
  * host.c - what bof calls of the BBS (bof_host.h) that takes its structs: the
- * lists of posts (.DIR) and the board cache.
+ * lists of posts (.DIR), the board cache; and what it asks for by what it is,
+ * not by the name that the BBS has for it.
  *
  * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
  * SPDX-License-Identifier: MIT
  */
 
 #include "files_int.h"
+#include "bof_fs.h"
+#include "bof_host.h"
+#include "cleanup.h"
+#include <inttypes.h>
 
 extern SHM_t *SHM;
 extern boardheader_t *bcache;
@@ -175,3 +180,291 @@ bof_host_pin_post(int id, const char *file, int index, int pinned)
     if (modify_boardheader(&bh, id) == 0)
         setbottomtotal(id);
 }
+
+/* ------------------------------------------------------------------------
+ * The names of files and boards
+ * ------------------------------------------------------------------------ */
+
+int
+bof_host_is_scratch(const char *path)
+{
+    return strncmp(path, DIR_SCRATCH "/", strlen(DIR_SCRATCH "/")) == 0;
+}
+
+// Where the files of the communities (boards) are.
+static const char * const field_files[BOF_NUM_CUSTOM_FIELDS] = {
+    [BOF_CUSTOM_FIELD_SIDEBAR] = "notes",
+    [BOF_CUSTOM_FIELD_SUBMIT_TEXT] = FN_POST_NOTE,
+    [BOF_CUSTOM_FIELD_POST_TAGS] = FN_POSTTYPE,
+    [BOF_CUSTOM_FIELD_TOPIC_TEMPLATE] = "postsample",
+    [BOF_CUSTOM_FIELD_ALLOWED_USERS] = FN_VISABLE,
+    [BOF_CUSTOM_FIELD_POLL_ALLOWED_USERS] = FN_POLL_VOTERS,
+    [BOF_CUSTOM_FIELD_BBS_MODLOG_TEXT] = FN_MODLOG,
+    [BOF_CUSTOM_FIELD_RESERVED_USERNAMES] = FN_CONF_RESERVED_ID,
+    // Not a text, but whether there is such a file.
+    [BOF_CUSTOM_FIELD_REGISTRATION_MODE] = "NO_REG",
+};
+
+static int
+field_path(const bof_custom_field_key_t *key, char *path)
+{
+    const char *fn = field_files[key->field];
+
+    if (!fn)
+        return BOF_HOST_NOT_KEPT;
+    if (key->field == BOF_CUSTOM_FIELD_TOPIC_TEMPLATE)
+        setbnfile(path, key->community, fn, key->index);
+    else if (key->community)
+        setbfile(path, key->community, fn);
+    else
+        strlcpy(path, fn, PATHLEN);
+    return 0;
+}
+
+static int
+get_custom_field(const bof_custom_field_key_t *key, char **text)
+{
+    char path[PATHLEN];
+    struct stat st;
+    size_t got;
+    FILE *fp;
+    int r;
+
+    if ((r = field_path(key, path)) != 0)
+        return r;
+    if (key->field == BOF_CUSTOM_FIELD_REGISTRATION_MODE) {
+        if (!dashf(path))
+            return 0;
+        return (*text = strdup("closed")) ? 1 : BOF_HOST_FAILED;
+    }
+    if (!(fp = fopen(path, "r")))
+        return errno == ENOENT || errno == ENOTDIR ? 0 : BOF_HOST_FAILED;
+    if (fstat(fileno(fp), &st) != 0 || !S_ISREG(st.st_mode) ||
+        !(*text = malloc((size_t)st.st_size + 1))) {
+        fclose(fp);
+        return BOF_HOST_FAILED;
+    }
+    got = fread(*text, 1, (size_t)st.st_size, fp);
+    (*text)[got] = '\0';
+    r = ferror(fp) ? BOF_HOST_FAILED : 1;
+    fclose(fp);
+    if (r < 0) {
+        free(*text);
+        *text = NULL;
+    }
+    return r;
+}
+
+static int
+custom_field_updated_at(const bof_custom_field_key_t *key, int64_t *updated_at)
+{
+    char path[PATHLEN];
+    struct stat st;
+    int r;
+
+    if ((r = field_path(key, path)) != 0)
+        return r;
+    if (stat(path, &st) != 0)
+        return errno == ENOENT || errno == ENOTDIR ? 0 : BOF_HOST_FAILED;
+    *updated_at = (int64_t)st.st_mtime;
+    return 1;
+}
+
+static int
+replace_file(const char *path, const char *text)
+{
+    char tmp[PATHLEN], dir[PATHLEN], *p;
+    FILE *fp;
+
+    if (!text || !*text)
+        return unlink(path) == 0 ? 1 : errno == ENOENT ? 0 : -1;
+    strlcpy(dir, path, sizeof(dir));
+    if ((p = strrchr(dir, '/'))) {
+        *p = '\0';
+        if (!dashd(dir))
+            Mkdir(dir);
+    }
+    snprintf(tmp, sizeof(tmp), "%s.new", path);
+    if (!(fp = fopen(tmp, "w")))
+        return -1;
+    int bad = fputs(text, fp) == EOF;
+    if (fclose(fp) != 0 || bad || rename(tmp, path) != 0) {
+        unlink(tmp);
+        return -1;
+    }
+    return 1;
+}
+
+static int
+set_custom_field(const bof_custom_field_key_t *key, const char *text)
+{
+    char path[PATHLEN];
+    int r;
+
+    if ((r = field_path(key, path)) != 0)
+        return r;
+    // The operators make this one, by hand.
+    if (key->field == BOF_CUSTOM_FIELD_REGISTRATION_MODE)
+        return BOF_HOST_FAILED;
+    return replace_file(path, text);
+}
+
+/* ------------------------------------------------------------------------
+ * The special boards
+ * ------------------------------------------------------------------------ */
+
+static const char * const role_boards[BOF_NUM_ROLES] = {
+    [BOF_ROLE_ALL_POSTS] = BN_ALLPOST,
+    [BOF_ROLE_HIDDEN_POSTS] = BN_ALLHIDPOST,
+    [BOF_ROLE_NEW_PERSONS_POSTS] = BN_NEWIDPOST,
+    [BOF_ROLE_UNANONYMOUS_POSTS] = BN_UNANONYMOUS,
+    [BOF_ROLE_SYSOP] = BN_SYSOP,
+    [BOF_ROLE_TEST] = BN_TEST,
+};
+
+static int
+has_role(const char *community, bof_role_t role)
+{
+    // Older boards may have it in other letters.
+    if (role == BOF_ROLE_SYSOP)
+        return strcasecmp(community, role_boards[role]) == 0;
+    return strcmp(community, role_boards[role]) == 0;
+}
+
+static const char *
+community_of_role(bof_role_t role)
+{
+    return role_boards[role];
+}
+
+/* ------------------------------------------------------------------------
+ * Accounts
+ * ------------------------------------------------------------------------ */
+
+static int
+is_system_username(const char *name)
+{
+    // SYSOP is for the mails of the system; admins are made by
+    // person.ctl enable-sysop.
+    return strcasecmp(name, STR_REGNEW) == 0 ||
+        strcasecmp(name, STR_GUEST) == 0 || strcasecmp(name, BN_SYSOP) == 0;
+}
+
+static void
+create_person_files(const char *userid)
+{
+    char home[PATHLEN];
+
+    sethomepath(home, userid);
+    if (!dashd(home))
+        Mkdir(home);
+}
+
+static int
+purge_person_files(const char *userid, char *home, size_t sz)
+{
+    char now[PATHLEN], as[IDLEN + 16];
+
+    sethomepath(now, userid);
+    snprintf(as, sizeof(as), "%s.%u", userid, (unsigned)time(NULL));
+    purged_path(home, sz, DIR_PURGED_HOME, as);
+    if (!dashd(now) || Rename(now, home) == 0)
+        return 0;
+    log_filef("log/home_fail.log", "%s: failed to remove.\n", userid);
+    return -1;
+}
+
+static void
+purged_person_files(const char *userid, char *home, size_t sz)
+{
+    purged_path(home, sz, DIR_PURGED_HOME, userid);
+}
+
+static void
+archived_mail_folder(const char *home, char *path, size_t sz)
+{
+    char dir[PATHLEN];
+
+    // One left from before gem.svc steps aside.
+    snprintf(dir, sizeof(dir), "%s/man", home);
+    if (dashd(dir)) {
+        AUTO_STR(old, "%s.old", dir);
+        RmTree(old);
+        Rename(dir, old);
+    }
+    strlcpy(path, dir, sz);
+}
+
+static int
+restored_mail_folder(const char *userid, char *path, size_t sz)
+{
+    char man[PATHLEN];
+
+    sethomeman(man, userid);
+    strlcpy(path, man, sz);
+    return dashd(man) ? 1 : 0;
+}
+
+static int64_t
+ban_expires(const char *userid, const char *community)
+{
+    char path[PATHLEN];
+    int64_t expire = 0;
+    FILE *fp;
+
+    // muted/b_<board> in the home of the person: the time it ends, then
+    // the reason. An expired one is no longer in effect, and is removed
+    // (as the BBS always did), so it is not read again at each check.
+    sethomefile(path, userid, FN_MUTED "/b_");
+    strlcat(path, community, sizeof(path));
+    if (!(fp = fopen(path, "r")))
+        return errno == ENOENT || errno == ENOTDIR ? 0 : -1;
+    int read_it = fscanf(fp, "%" SCNd64, &expire) == 1;
+    fclose(fp);
+    int64_t now = (int64_t)time(NULL);
+    if (!read_it || expire <= 0)
+        return 0;
+    if (expire > now)
+        return expire;
+    if (now > expire)
+        unlink(path);
+    return 0;
+}
+
+/* ------------------------------------------------------------------------
+ * The logs
+ * ------------------------------------------------------------------------ */
+
+static int
+append_log(bof_log_t log, const char *community, const char *text,
+           const char *audit_text)
+{
+    switch (log) {
+    case BOF_LOG_MODLOG:
+        bof_fs_append_modlog(community, text, audit_text);
+        return 0;
+    case BOF_LOG_USER_HISTORY:
+        return file_appendf(FN_USIES, "%s %s\n", Cdate(time(NULL)), text);
+    case BOF_LOG_BBS_MODERATOR_REMOVED:
+        return log_filef("log/removebm.log", "%s\n", text);
+    default:
+        return -1;
+    }
+}
+
+// All of them (bof/tests/test_host.c checks it).
+const bof_host_ops_t bof_host_ops = {
+    .get_custom_field = get_custom_field,
+    .set_custom_field = set_custom_field,
+    .custom_field_updated_at = custom_field_updated_at,
+    .append_log = append_log,
+    .has_role = has_role,
+    .community_of_role = community_of_role,
+    .is_system_username = is_system_username,
+    .ban_expires = ban_expires,
+    .create_person_files = create_person_files,
+    .purge_person_files = purge_person_files,
+    .purged_person_files = purged_person_files,
+    .archived_mail_folder = archived_mail_folder,
+    .restored_mail_folder = restored_mail_folder,
+};

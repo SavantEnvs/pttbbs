@@ -86,6 +86,10 @@ int bof_fs_note_modlog_edit(void *ctx, const char *community,
                             const bof_actor_t *actor);
 /* Appends the records of an action to the modlog files of community (the
  * public one only if msg is not empty). */
+/* What bof_site.host has (common/bof/host.c). */
+struct bof_host_ops_t;
+extern const struct bof_host_ops_t bof_host_ops;
+
 void bof_fs_append_modlog(const char *community, const char *msg,
                           const char *amsg);
 bof_error_t bof_fs_get_posts(void *ctx, const bof_get_posts_t *req,

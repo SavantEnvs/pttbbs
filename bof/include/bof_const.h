@@ -1,6 +1,7 @@
 /*
  * bof_const.h - what bof and the BBS it is built into agree on: sizes of
- * names, the bits of posts, boards and accounts, and names of files.
+ * names, and the bits of posts, boards and accounts. The names of files and
+ * of special boards are only the BBS's: ask it (bof_host.h).
  *
  * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
  * SPDX-License-Identifier: MIT
@@ -143,8 +144,7 @@ typedef enum {
 #define ALERT_NEW_MAIL        0x01
 #define ALERT_PWD_PERM        0x02
 
-/* Names that are no account's: a guest, one to be made. */
-#define STR_GUEST "guest"
+/* Who asks for an account to be made, to bof.svc. */
 #define STR_REGNEW "new"
 
 /* Kinds of titles, see subject_ex(). */
@@ -156,38 +156,9 @@ enum {
     SUBJECT_BLOCKED,
 };
 
-/* Files of a board, a person, or the site. */
-#define FN_DIR ".DIR"
-#define FN_MODLOG "modlog"                  /* may be edited */
-#define FN_MODLOG_AUDIT "modlog.audit"      /* may not */
-#define FN_MUTED "muted"
-#define FN_OVERRIDES "overrides"
-#define FN_REJECT "reject"
-#define FN_VISABLE "visable"                /* (sic) who may read */
-#define FN_POLL_VOTERS "can_vote"
-#define FN_POST_NOTE "post.note"
-#define FN_POSTTYPE "posttype"
-#define FN_USER_MUTED_HISTORY "muted.history"
-#define FN_RECENTPAY "money.recent"
-#define FN_USIES "usies"
-#define FN_CONF_RESERVED_ID "etc/reserved.id"
-#define FN_HIDDEN_POST "etc/hidden_post"    /* what is shown of one */
-#define FN_MAIL_NEWUSER_NOTICE "etc/mail_newuser_notice"
-#define GEM_DIGEST_DIR "DIGEST"             /* in the gem area of a board */
-#define DIR_PURGED_HOME "purged/home"
-#ifndef FN_SAFEDEL
-#define FN_SAFEDEL ".deleted"               /* the file of a deleted post */
-#endif
-#ifndef SZ_RECENTPAY
-#define SZ_RECENTPAY 16000
-#endif
+/* Where a service listens. */
 #ifndef GET_SVC_SOCKET
 #define GET_SVC_SOCKET(name) (BBSHOME "/run/" #name ".svc.sock")
-#endif
-
-/* Deleted posts stay in the list on boards with so many users (0: all). */
-#ifndef SAFE_ARTICLE_DELETE_NUSER
-#define SAFE_ARTICLE_DELETE_NUSER 50
 #endif
 
 /* The indent of the fields of a modlog record; what begins each comment that

@@ -1174,7 +1174,7 @@ do_post_article(int edflags, const edit_quote_t *quote)
         i = bof_bbs_get_post_types(bp->brdname, types);
         for (j = 0; j < i; j++)
             STRLCPY(ctype[j], types[j]);
-	if (i == 0) i = 8;
+	if (i <= 0) i = 8;
 	for(j=0; j<i; j++)
 	    prints("%d.%4.4s ", j+1, ctype[j]);
 

@@ -20,10 +20,10 @@ int
 bof_bbs_is_aggregate(const char *community)
 {
     return community &&
-        (strcmp(community, BN_ALLPOST) == 0 ||
-         strcmp(community, BN_ALLHIDPOST) == 0 ||
-         strcmp(community, BN_NEWIDPOST) == 0 ||
-         strcmp(community, BN_UNANONYMOUS) == 0);
+        (bof_host_has_role(community, BOF_ROLE_ALL_POSTS) ||
+         bof_host_has_role(community, BOF_ROLE_HIDDEN_POSTS) ||
+         bof_host_has_role(community, BOF_ROLE_NEW_PERSONS_POSTS) ||
+         bof_host_has_role(community, BOF_ROLE_UNANONYMOUS_POSTS));
 }
 
 int

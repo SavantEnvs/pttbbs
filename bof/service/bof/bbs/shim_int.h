@@ -33,7 +33,9 @@
 #include "register_svc.h"
 #include "uflags.h"
 #include "bof.h"
+#include "bof_common.h"
 #include "bof_const.h"
+#include "cmbbs.h"
 #include "bof_strings.h"
 #include "shim.h"
 

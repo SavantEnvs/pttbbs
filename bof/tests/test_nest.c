@@ -1892,6 +1892,19 @@ test_modlog_in_nest(void)
     EXPECT_INT(bof_ban_from_community(&mod, &ban),
                BOF_ERR_COULDNT_UPDATE_COMMUNITY);
 
+    // Without a BBS that keeps it at hand, nest.svc is asked for it.
+    static const bof_host_ops_t none;
+    bof_host_set(&none);
+    reply("LIST_COMMUNITY_BANS", "OK 0\n");
+    EXPECT_INT(bof_host_ban_expires("spammer", BOARD), 0);
+    EXPECT(received("LIST_COMMUNITY_BANS " BOARD " spammer"));
+    reply("LIST_COMMUNITY_BANS", "OK 1\n" BOARD
+          "\tspammer\t9223372036854775907\t1700000000\t4000000000\tboss\tad\n");
+    EXPECT(bof_host_ban_expires("spammer", BOARD) == 4000000000LL);
+    reply("LIST_COMMUNITY_BANS", "ERR down");
+    EXPECT_INT(bof_host_ban_expires("spammer", BOARD), -1);
+    bof_host_set(NULL);
+
     // bof tells the kind and the post of an action on a post.
     bof_post_t fh = make_post("M.580.A.AAA"), updated;
     bof_post_ref_t post = {

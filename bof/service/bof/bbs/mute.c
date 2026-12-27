@@ -18,7 +18,7 @@ shim_muted_until(const char *person, const char *board, int64_t *until)
         (err = bof_get_community(board, &c)) != BOF_OK)
         return err;
     *until = bof_bbs_muted_until(&p, &c);
-    return BOF_OK;
+    return *until < 0 ? BOF_ERR_UNKNOWN : BOF_OK;
 }
 
 static int

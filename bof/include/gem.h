@@ -195,7 +195,7 @@ int gem_root_rename(const char *from, const char *to);
 int gem_root_export(const char *root, const char *dir);
 int gem_root_import(const char *root);
 
-/* The board digest: the directory GEM_DIGEST_DIR of the gem area of a board,
+/* The board digest: the directory of its own in the gem area of a board,
  * where moderators collect posts.
  * gem_digest_exists() returns 1 if board has one, 0 if not, -1 on failure.
  * gem_digest_add() copies post (its content in fpath) there, named as the

@@ -5,15 +5,15 @@
  * SPDX-License-Identifier: MIT
  *
  * Every moderation action on user generated content and every change of
- * board settings is appended, as a record of a few lines, to two files in
- * the board directory (Lemmy keeps a table per kind of action, read as one
+ * board settings is appended, as a record of a few lines, to two files of
+ * the board (Lemmy keeps a table per kind of action, read as one
  * modlog):
- *  - FN_MODLOG: public (shown in board config); moderators may edit or
+ *  - the public one (shown in board config); moderators may edit or
  *    delete anything in it. It shows the role of who did it, not the
  *    account, as Lemmy does with hide_modlog_mod_names.
- *  - FN_MODLOG_AUDIT: the audit record; the BBS only appends to it. It
+ *  - the audit record; the BBS only appends to it. It
  *    also has who did it and from where, and fields only for it.
- * The records are made here; the backend writes them (fs/modlog.c).
+ * The records are made here; the backend writes them.
  */
 
 #include "bof_int.h"

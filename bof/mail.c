@@ -63,7 +63,7 @@ bof_find_mail_record(const bof_private_message_ref_t *pm, char *dir,
     char d[PATHLEN];
     int fd = -1, i, n;
 
-    sethomedir(d, pm->bbs_mailbox);
+    bof_site.files->mailbox_path(d, pm->bbs_mailbox);
     strlcpy(dir, d, dirsz);
     if (pm->bbs_index > 0 && bof_host_read_posts(d, fh, pm->bbs_index, 1, NULL) == 1 &&
         strcmp(fh->bbs_post_file, pm->bbs_filename) == 0)
@@ -297,7 +297,7 @@ bof_bbs_private_message_path(const bof_private_message_ref_t *pm, char *path,
         return BOF_OK;
     *shared = 1;
     // The file in the home, else a copy (e.g. of the trash).
-    sethomefile(home, pm->bbs_mailbox, pm->bbs_filename);
+    bof_site.files->mail_path(home, pm->bbs_mailbox, pm->bbs_filename);
     if (dashf(home)) {
         strlcpy(path, home, sz);
         return BOF_OK;

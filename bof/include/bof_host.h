@@ -4,11 +4,15 @@
  * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
  * SPDX-License-Identifier: MIT
  *
- * bof knows no path, cache or record file of the BBS: whoever links libbof
- * defines these (of pttbbs, common/bbs/, and the variables in mbbsd/var.c),
- * as well as the texts (bof_strings.h) and the files (bof_site of
- * bof_storage.h). They are functions to link rather than a table, as every
- * BBS has all of them, and has just one of each.
+ * bof knows no path, cache or record file of the BBS. What it cannot do
+ * without are functions to link: whoever links libbof defines them (of
+ * pttbbs, common/bbs/, and the variables in mbbsd/var.c), as well as the
+ * texts (bof_strings.h) and bof_site (bof_storage.h).
+ *
+ * What a BBS may leave to bof is a table, bof_site.host: bof says what it
+ * wants, the BBS decides where that is. For what the table does not have
+ * (NULL), bof does as told at each member below. A provider that fails is an
+ * error, never a reason for that.
  */
 
 #ifndef INCLUDE_BOF_HOST_H
@@ -17,8 +21,10 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <time.h>
 
+#include "bof.h"
 #include "bof_const.h"
 #include "bof_util.h"
 
@@ -38,21 +44,11 @@ bool is_valid_existing_brdname(const char *brdname);
 /* The title without its reply and crosspost prefixes; *ptype: which. */
 const char *subject_ex(const char *title, int *ptype);
 
-/* Paths; buf has PATHLEN bytes. */
-/* fname, in the directory of the list direct. */
-void setdirpath(char *buf, const char *direct, const char *fname);
-/* fname, of a board. */
-void setbfile(char *buf, const char *boardname, const char *fname);
-/* The directory of an account, the list of its mails, its digest, a file. */
-void sethomepath(char *buf, const char *userid);
-void sethomedir(char *buf, const char *userid);
-void sethomeman(char *buf, const char *userid);
-void sethomefile(char *buf, const char *userid, const char *fname);
-/* Temporary files of this process. */
+/* Temporary files of this process (buf has PATHLEN bytes, as every path here);
+ * whether path is of one. */
 const char *scratch_dir(void);
 void scratch_path(char *buf, size_t sz, const char *name);
-/* Where what is removed goes: name in dir, made if needed. */
-void purged_path(char *buf, size_t sz, const char *dir, const char *name);
+int bof_host_is_scratch(const char *path);
 
 /* Communities (boards), by their places in the board cache (bbs_board_id,
  * from 1): how many places it has (0 if it is not attached), the place of a
@@ -122,7 +118,6 @@ int bof_host_find_post(const char *list, const char *file,
 /* The rest is of bof.svc (service/bof/) alone; programs that link only libbof
  * need not have them. */
 const char *subject(const char *title);
-void setbpath(char *buf, const char *boardname);
 /* The cache: the boards in order, the posts of a board, and that what was
  * found by a search in it is old. */
 void sort_bcache(void);
@@ -143,5 +138,146 @@ int log_user_security(const char *user, const char *fmt, ...)
     GCC_CHECK_FORMAT(2, 3);
 int rotate_text_logfile(const char *filename, off_t max_size,
                         float keep_ratio);
+
+/* ------------------------------------------------------------------------
+ * What a BBS may provide (bof_site.host)
+ * ------------------------------------------------------------------------ */
+
+/* The texts kept for a community or the site, as the custom fields of
+ * Discourse: X(enum, name, scope), named as Lemmy, Discourse or Reddit do.
+ * The names are for storing them (scope and name: the root and the name in
+ * stash.svc, once bof keeps what a BBS does not): never change one, not even
+ * with its enum. */
+#define BOF_CUSTOM_FIELDS(X) \
+    X(SIDEBAR, sidebar, COMMUNITY)                 /* shown on entering it */ \
+    X(SUBMIT_TEXT, submit_text, COMMUNITY)         /* shown before posting */ \
+    X(POST_TAGS, post_tags, COMMUNITY)             /* one in a line */ \
+    X(TOPIC_TEMPLATE, topic_template, POST_TAG)    /* what posts start as */ \
+    X(ALLOWED_USERS, allowed_users, COMMUNITY)     /* see a hidden one */ \
+    X(POLL_ALLOWED_USERS, poll_allowed_users, COMMUNITY) \
+    X(BBS_MODLOG_TEXT, bbs_modlog_text, COMMUNITY) /* moderators edit it */ \
+    X(REGISTRATION_MODE, registration_mode, SITE)  /* open, closed */ \
+    X(RESERVED_USERNAMES, reserved_usernames, SITE) /* one in a line */
+
+typedef enum {
+    BOF_SCOPE_SITE,
+    BOF_SCOPE_COMMUNITY,
+    BOF_SCOPE_POST_TAG,         /* one for each tag: <name>.<index>, from 0 */
+} bof_scope_t;
+
+typedef enum {
+#define X(id, name, scope) BOF_CUSTOM_FIELD_##id,
+    BOF_CUSTOM_FIELDS(X)
+#undef X
+    BOF_NUM_CUSTOM_FIELDS
+} bof_custom_field_t;
+
+/* Which text: community is NULL for the site, index 0 but for a post tag. */
+typedef struct bof_custom_field_key_t {
+    bof_custom_field_t field;
+    const char *community;
+    int index;
+} bof_custom_field_key_t;
+
+enum {
+    BOF_HOST_FAILED = -1,
+    BOF_HOST_NOT_KEPT = -2,     /* the BBS does not keep it */
+};
+
+/* Logs that are only appended to. */
+typedef enum {
+    BOF_LOG_MODLOG,             /* of a community; public and audit records */
+    BOF_LOG_USER_HISTORY,       /* what became of accounts */
+    BOF_LOG_BBS_MODERATOR_REMOVED,
+    BOF_NUM_LOGS
+} bof_log_t;
+
+/* What a community is for. */
+typedef enum {
+    BOF_ROLE_ALL_POSTS,         /* lists those of the open communities */
+    BOF_ROLE_HIDDEN_POSTS,
+    BOF_ROLE_NEW_PERSONS_POSTS,
+    BOF_ROLE_UNANONYMOUS_POSTS, /* with who wrote the anonymous ones */
+    BOF_ROLE_SYSOP,             /* anyone may write to the sysops */
+    BOF_ROLE_TEST,
+    BOF_NUM_ROLES
+} bof_role_t;
+
+typedef struct bof_host_ops_t {
+    /* The custom fields; all three or none. Texts are in the encoding of the
+     * files (STORAGE). Each returns 1, 0 if there is none, or an error above.
+     * get_custom_field(): *text is to free(). set_custom_field() replaces it
+     * (text NULL or "": removes it; 0 if there was nothing to remove). By
+     * default the site has none, and those of communities are
+     * bbs_storage_not_supported. */
+    int (*get_custom_field)(const bof_custom_field_key_t *key, char **text);
+    int (*set_custom_field)(const bof_custom_field_key_t *key,
+                            const char *text);
+    int (*custom_field_updated_at)(const bof_custom_field_key_t *key,
+                                   int64_t *updated_at);
+
+    /* Appends text, and for the modlog audit_text (either may be NULL):
+     * 0 or -1. By default nowhere (nest.svc has a modlog of its own). */
+    int (*append_log)(bof_log_t log, const char *community, const char *text,
+                      const char *audit_text);
+
+    /* Whether a community has the role, and the name of the one that has it.
+     * By default none. */
+    int (*has_role)(const char *community, bof_role_t role);
+    const char *(*community_of_role)(bof_role_t role);
+
+    /* Whether the BBS needs the name for itself. By default none. */
+    int (*is_system_username)(const char *username);
+
+    /* Until when (Unix time) username is banned from community; 0 if it is
+     * not, or -1. By default nest.svc is asked, if it is the backend (else
+     * nobody is). */
+    int64_t (*ban_expires)(const char *username, const char *community);
+
+    /* The files of an account (paths relative to BBSHOME, "": none). By
+     * default an account has none, and what the services keep of one deleted
+     * stays there.
+     * create: makes a place for them, if there is none. purge: takes away
+     * those left by an account that is gone, if any; archive gets where they
+     * are then; 0 or -1. purged: where those of an account just deleted are. */
+    void (*create_person_files)(const char *username);
+    int (*purge_person_files)(const char *username, char *archive, size_t sz);
+    void (*purged_person_files)(const char *username, char *archive,
+                                size_t sz);
+    /* Where the mail folder goes in archive, with nothing there yet; and
+     * where it is, after the BBS put the files back: 1, or 0 if none. */
+    void (*archived_mail_folder)(const char *archive, char *path, size_t sz);
+    int (*restored_mail_folder)(const char *username, char *path, size_t sz);
+} bof_host_ops_t;
+
+/* Has bof use ops; NULL: those of bof_site again. For tests. */
+void bof_host_set(const bof_host_ops_t *ops);
+
+/* What bof calls: the table, or else the default (bof/host_default.c). */
+bof_error_t bof_get_custom_field(bof_custom_field_t field,
+                                 const char *community, int index,
+                                 char **text);          /* NULL: none */
+bof_error_t bof_set_custom_field(bof_custom_field_t field,
+                                 const char *community, int index,
+                                 const char *text, int *changed);
+bof_error_t bof_custom_field_updated_at(bof_custom_field_t field,
+                                        const char *community, int index,
+                                        int64_t *updated_at);   /* 0: none */
+const char *bof_custom_field_name(bof_custom_field_t field);
+int bof_host_append_log(bof_log_t log, const char *community,
+                        const char *text, const char *audit_text);
+int bof_host_has_role(const char *community, bof_role_t role);
+const char *bof_host_community_of_role(bof_role_t role);
+int bof_host_is_system_username(const char *username);
+int64_t bof_host_ban_expires(const char *username, const char *community);
+void bof_host_create_person_files(const char *username);
+int bof_host_purge_person_files(const char *username, char *archive,
+                                size_t sz);
+void bof_host_purged_person_files(const char *username, char *archive,
+                                  size_t sz);
+void bof_host_archived_mail_folder(const char *archive, char *path,
+                                   size_t sz);
+int bof_host_restored_mail_folder(const char *username, char *path,
+                                  size_t sz);
 
 #endif /* INCLUDE_BOF_HOST_H */

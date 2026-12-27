@@ -204,7 +204,42 @@ bof_fs_prune(const char *dir, uint16_t keep_modes, int keep_records,
                            deleter);
 }
 
+static void
+list_path(char *path, const char *community)
+{
+    setbfile(path, community, FN_DIR);
+}
+
+// Under boards/<c>/<community>/ (as setbpath() makes it), compared without
+// making it: lists are read record by record through here.
+static int
+is_list_of(const char *dir, const char *community)
+{
+    size_t n;
+
+    if (!community)
+        return strncmp(dir, "boards/", 7) == 0;
+    n = strlen(community);
+    return strncasecmp(dir, "boards/", 7) == 0 &&
+           tolower((unsigned char)dir[7]) ==
+               tolower((unsigned char)community[0]) &&
+           dir[8] == '/' && strncasecmp(dir + 9, community, n) == 0 &&
+           dir[9 + n] == '/' && dir[10 + n];
+}
+
+static int
+is_tombstone(const char *file)
+{
+    return strcmp(file, FN_SAFEDEL) == 0;
+}
+
 static const bof_files_ops_t files_ops = {
+    .list_path = list_path,
+    .post_path = setdirpath,
+    .mailbox_path = sethomedir,
+    .mail_path = sethomefile,
+    .is_list_of = is_list_of,
+    .is_tombstone = is_tombstone,
     .community = &bof_community_files,
     .open_list = open_list,
     .next_record = next_record,
@@ -218,11 +253,11 @@ static const bof_files_ops_t files_ops = {
     .put_back_record = put_back_record,
     .hide_record = bof_fs_bbs_hide_record,
     .name_post = bof_bbs_name_post,
-    .append_modlog = bof_fs_append_modlog,
 };
 
 const bof_site_t bof_site = {
     .community = &BOF_DEFAULT_COMMUNITY,
     .mailbox = IS_ENABLED(CONFIG_MAILBOX) ? NULL : &bof_mailbox_files,
     .files = &files_ops,
+    .host = &bof_host_ops,
 };

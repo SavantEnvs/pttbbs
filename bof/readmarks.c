@@ -42,6 +42,7 @@
  */
 
 #include "bof_int.h"
+#include "bof_storage.h"
 
 // The board cache (site-wide), as people.c reads it.
 
@@ -579,7 +580,7 @@ rdmk_list_dir(uint32_t bid, rdmk_time_t lo, rdmk_time_t *out, int max,
     *verified = UINT32_MAX;
     if (!bof_host_get_community((int)bid, &c, 0))
         return -1;
-    setbfile(path, c.name, FN_DIR);
+    bof_site.files->list_path(path, c.name);
     id = bof_host_count_posts(path);
     while (id >= 1 && scanned < RDMK_JOIN_SCAN && below < 16) {
         int first = id - 127 > 1 ? id - 127 : 1;

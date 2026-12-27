@@ -424,7 +424,7 @@ b_posttype_templates(boardheader_t *bp)
         tmpl_refresh_item(&cx, i);
     }
 
-    if (count == 0)
+    if (count <= 0)
         return 0;
 
     cx.total = count;

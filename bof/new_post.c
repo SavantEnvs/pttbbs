@@ -7,8 +7,9 @@
  */
 
 #include "bof_int.h"
+#include "bof_storage.h"
 
-// Who logged in for fewer days is new: BN_NEWIDPOST lists their posts.
+// Who logged in for fewer days is new: their posts are listed apart.
 #define NEWIDPOST_LIMIT_DAYS (14)
 
 // The title of a copy: that of the post, cut or padded to the columns it has
@@ -53,10 +54,11 @@ copy_title(const char *title, const char *board, char *buf, size_t sz)
 }
 
 static void
-copy_to(const char *board, const char *owner, const bof_actor_t *actor,
+copy_to(bof_role_t role, const char *owner, const bof_actor_t *actor,
         const bof_create_post_t *req, const bof_post_t *listed)
 {
-    int bid = bof_host_find_community(board);
+    const char *board = bof_host_community_of_role(role);
+    int bid = board ? bof_host_find_community(board) : 0;
     bof_post_t fh = *listed;
     char dir[PATHLEN], title[STRLEN * 3];
     bof_create_post_t copy = *req;
@@ -75,13 +77,13 @@ copy_to(const char *board, const char *owner, const bof_actor_t *actor,
                req->community, title, sizeof(title));
     strlcpy(fh.name, title, sizeof(fh.name));
     mbs_safe_trim(fh.name);
-    setbfile(dir, board, FN_DIR);
+    bof_site.files->list_path(dir, board);
     copy.community = board;
     copy.bbs_dir = dir;
     copy.name = title;
     copy.bbs_header = &fh;
-    // BN_ALLPOST shows the original.
-    if (strcmp(board, BN_ALLPOST) == 0) {
+    // It shows the original.
+    if (role == BOF_ROLE_ALL_POSTS) {
         copy.bbs_content_path = copy.body = NULL;
         copy.bbs_from = copy.bbs_url = NULL;
     }
@@ -108,13 +110,13 @@ bof_bbs_list_new_post(const bof_actor_t *actor, const bof_create_post_t *req,
         return;
     if (bof_bbs_is_open(&c)) {
         if (p.bbs_numlogindays < NEWIDPOST_LIMIT_DAYS)
-            copy_to(BN_NEWIDPOST, NULL, actor, req, listed);
-        copy_to(BN_ALLPOST, NULL, actor, req, listed);
+            copy_to(BOF_ROLE_NEW_PERSONS_POSTS, NULL, actor, req, listed);
+        copy_to(BOF_ROLE_ALL_POSTS, NULL, actor, req, listed);
     }
 #if !IS_ENABLED(CONFIG_NEST)
     // Who wrote the posts there, for the admins (nest.svc already keeps
     // the real creator_id on each post).
     if (c.bbs_attr & BRD_ANONYMOUS)
-        copy_to(BN_UNANONYMOUS, p.name, actor, req, listed);
+        copy_to(BOF_ROLE_UNANONYMOUS_POSTS, p.name, actor, req, listed);
 #endif
 }

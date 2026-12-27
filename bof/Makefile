@@ -6,9 +6,9 @@ include $(SRCROOT)/pttbbs.mk
 # rules) and the backends of the services. The files backend is of the BBS
 # (common/bof).
 
-CORE_SRCS:=	accounts.c bof.c community_files.c crosspost.c mail.c modlog.c \
-		new_post.c people.c policy.c post_text.c readmarks.c register.c \
-		settings.c storage.c
+CORE_SRCS:=	accounts.c bof.c community_files.c crosspost.c \
+		host_default.c mail.c modlog.c new_post.c people.c policy.c \
+		post_text.c readmarks.c register.c settings.c storage.c
 # The nest.svc backend (bof_community_nest).
 NEST_SRCS:=	nest/nest.c
 # The mailbox.svc backend of the mailboxes (CONFIG_MAILBOX).
@@ -27,7 +27,7 @@ FILES_LIB:=	$(SRCROOT)/common/bof/libbof_files$(LIBSUFFIX).a
 TESTS:=	tests/test_bof tests/test_post tests/test_modlog tests/test_readmarks \
 		tests/test_storage tests/test_people tests/test_gateway \
 		tests/test_nest tests/test_community tests/test_mail \
-		tests/test_util tests/test_convert
+		tests/test_util tests/test_convert tests/test_host
 # The tests of the UTF-8 build (make test-utf8) are apart.
 ifeq ($(BUILD_UTF8),1)
 TESTS:=	$(addsuffix -utf8,$(TESTS))
@@ -37,7 +37,7 @@ TEST_LDFLAGS:=	-L. -L$(SRCROOT)/common/bbs -L$(SRCROOT)/common/sys \
 TEST_LDLIBS:=	$(BOF_LIBS) -lcmbbs$(LIBSUFFIX) -lcmsys$(LIBSUFFIX) \
 		-losdep$(LIBSUFFIX) $(LDLIBS)
 
-.PHONY: all check-ascii check-headers clean install test test-utf8 utf8
+.PHONY: all check-ascii check-headers check-names clean install test test-utf8 utf8
 
 all:	$(SRCROOT)/include/var.h $(SRCROOT)/include/bof_config.h $(LIB) $(GATEWAY_LIB)
 
@@ -89,7 +89,12 @@ check-headers: $(OBJS) $(OBJDIR)/gateway.o
 	@! grep -ohE '$(subst .,\.,$(SRCROOT))/include/[^ :]*' $(OBJS:.o=.d) $(OBJDIR)/gateway.d | \
 		sort -u | grep -vxF $(HOST_HEADERS:%=-e '$(SRCROOT)/include/%')
 
-test: check-ascii check-headers $(TESTS)
+# The names of the files and special boards of the BBS are only its own.
+check-names:
+	@! grep -nE '\b(FN|DIR|BN)_[A-Z0-9_]+' *.[ch] include/*.h client/*.[ch] \
+		mailbox/*.c nest/*.c person/*.c util/*.[ch]
+
+test: check-ascii check-headers check-names $(TESTS)
 	@for t in $(TESTS); do echo "== $$t"; ./$$t || exit 1; done
 
 test-utf8: utf8

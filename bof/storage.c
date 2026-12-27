@@ -190,12 +190,12 @@ bof_bbs_post_locked(const bof_post_t *fh)
 }
 
 // Whether a file name given by any caller cannot leave its list: no '/',
-// and not one of the files of the list itself (.DIR, ...). "" is a record
-// without a file, FN_SAFEDEL the name tombstones keep.
+// and not one of the files of the list itself. "" is a record without a file,
+// and what is left of a deleted post keeps a name of its own.
 static int
 safe_post_file(const char *name)
 {
-    if (strcmp(name, FN_SAFEDEL) == 0)
+    if (bof_site.files->is_tombstone(name))
         return 1;
     return !strchr(name, '/') && name[0] != '.' && strlen(name) <= FNLEN;
 }
@@ -207,27 +207,13 @@ safe_path(const char *path)
     return path && !strstr(path, "..");
 }
 
-// Whether dir is a list in the directory of community (boards/c/Name/),
-// or, without a community, of some board.
+// Whether dir is a list of community, or, without one, of some community.
 static int
 dir_in_community(const char *community, const char *dir)
 {
-    size_t n;
-
-    if (!safe_path(dir))
+    if (!safe_path(dir) || (community && !is_valid_existing_brdname(community)))
         return 0;
-    if (!community)
-        return strncmp(dir, "boards/", 7) == 0;
-    if (!is_valid_existing_brdname(community))
-        return 0;
-    // Under boards/<c>/<community>/ (as setbpath() makes it), compared
-    // without making it: lists are read record by record through here.
-    n = strlen(community);
-    return strncasecmp(dir, "boards/", 7) == 0 &&
-           tolower((unsigned char)dir[7]) ==
-               tolower((unsigned char)community[0]) &&
-           dir[8] == '/' && strncasecmp(dir + 9, community, n) == 0 &&
-           dir[9 + n] == '/' && dir[10 + n];
+    return bof_site.files->is_list_of(dir, community);
 }
 
 // Whether text (a title) is free of control codes (ANSI colors and line
@@ -248,7 +234,7 @@ person_of(const bof_actor_t *actor)
 }
 
 // A list as bof will use it: for an actor with a person, the list of the
-// board itself (.DIR, by the name the board has), whatever the caller
+// board itself (by the name the board has), whatever the caller
 // gave; else what was given, if it is in the board.
 typedef struct {
     char community[BOF_COMMUNITY_NAME_MAX];
@@ -269,7 +255,7 @@ gate_dir(const bof_actor_t *actor, const char **community, const char **dir,
     if (!*community || bof_get_community(*community, &c) != BOF_OK)
         return BOF_ERR_COULDNT_FIND_COMMUNITY;
     strlcpy(g->community, c.name, sizeof(g->community));
-    setbfile(g->dir, g->community, FN_DIR);
+    bof_site.files->list_path(g->dir, g->community);
     *community = g->community;
     *dir = g->dir;
     return BOF_OK;
@@ -527,7 +513,7 @@ bof_edit_post(const bof_actor_t *actor, const bof_edit_post_t *req,
         bof_community_t c;
         if ((req->name && !plain_text(req->name)) ||
             (req->bbs_body_path &&
-             strncmp(req->bbs_body_path, "tmp/", 4) != 0))
+             !bof_host_is_scratch(req->bbs_body_path)))
             return BOF_ERR_INVALID_BODY_FIELD;
         if ((req->bbs_money ||
              req->bbs_modified || req->bbs_no_revision) &&
@@ -1251,7 +1237,8 @@ bof_bbs_get_post_file(const bof_post_ref_t *post, char *path, size_t sz)
     // The files of a board are the posts, or the cache of the backend.
     if ((err = READ(refresh_post, post)) != BOF_OK)
         return err;
-    setdirpath(buf, post->bbs_dir, post->bbs_header->bbs_post_file);
+    bof_site.files->post_path(buf, post->bbs_dir,
+                              post->bbs_header->bbs_post_file);
     if (strlcpy(path, buf, sz) >= sz)
         return BOF_ERR_INVALID_BODY_FIELD;
     return BOF_OK;
@@ -1288,6 +1275,14 @@ bof_bbs_find_post(const bof_post_key_t *key, bof_found_post_t *out)
         !bof_bbs_valid_post_file(key->bbs_post_file))
         return BOF_ERR_INVALID_BODY_FIELD;
     return READ(find_post, key, out);
+}
+
+bof_error_t
+bof_get_ban_expires(const char *community, const char *username,
+                    int64_t *expires)
+{
+    *expires = 0;
+    return READ(bbs_get_ban_expires, community, username, expires);
 }
 
 bof_error_t
@@ -1460,8 +1455,10 @@ bof_bbs_remove_moderator(const bof_actor_t *actor,
         if (kept == c.nmoderators)
             continue;
         c.nmoderators = kept;
-        log_filef("log/removebm.log", "[%s] %s\n",
-                  req->name ? req->name : "?", c.name);
+        char line[BOF_COMMUNITY_NAME_MAX + IDLEN + 8];
+        snprintf(line, sizeof(line), "[%s] %s", req->name ? req->name : "?",
+                 c.name);
+        bof_host_append_log(BOF_LOG_BBS_MODERATOR_REMOVED, c.name, line, NULL);
         if (CALL(edit_community, actor, &ed) == BOF_OK)
             changed++;
     }
@@ -1473,11 +1470,19 @@ bof_bbs_remove_moderator(const bof_actor_t *actor,
 // --------------------------------------------------------------------------
 // What the services keep of an account (bof_bbs_purge_person() and friends)
 
+void
+bof_person_note(const char *what, const char *userid, const char *more)
+{
+    char line[ANSILINELEN];
+
+    snprintf(line, sizeof(line), "%s %-12s %s", what, userid, more ? more : "");
+    bof_host_append_log(BOF_LOG_USER_HISTORY, NULL, line, NULL);
+}
+
 bof_error_t
 bof_person_fail(const char *what, const char *userid, const char *why)
 {
-    file_appendf(FN_USIES, "%s %s %-12s %s\n", Cdate(time(NULL)), what, userid,
-                 why ? why : "");
+    bof_person_note(what, userid, why);
     return BOF_ERR_COULDNT_UPDATE_USER;
 }
 
@@ -1487,26 +1492,20 @@ person_root(char *root, size_t sz, const char *userid)
     snprintf(root, sz, "user:%s", userid);
 }
 
-// The mail folder of userid to home/man (home relative to BBSHOME), then
+// The mail folder of userid into home (relative to BBSHOME), then
 // out of gem.svc.
 static bof_error_t
 archive_mail_folder(const char *userid, const char *home)
 {
-    char root[GEM_ROOT_SIZE], dir[PATHLEN];
+    char root[GEM_ROOT_SIZE], man[PATHLEN], dir[PATHLEN];
 
     person_root(root, sizeof(root), userid);
     if (gem_stat(root, NULL) != 0) {
         if (gem_last_error_is(GEM_ERR_NO_ROOT))
             return BOF_OK;
     } else {
-        // A man/ left from before gem.svc: EXPORT wants an empty dir.
-        snprintf(dir, sizeof(dir), "%s/man", home);
-        if (dashd(dir)) {
-            AUTO_STR(old, "%s.old", dir);
-            RmTree(old);
-            Rename(dir, old);
-        }
-        snprintf(dir, sizeof(dir), BBSHOME "/%s/man", home);
+        bof_host_archived_mail_folder(home, man, sizeof(man));
+        snprintf(dir, sizeof(dir), BBSHOME "/%s", man);
         if (gem_root_export(root, dir) == 0 && gem_root_delete(root) == 0)
             return BOF_OK;
     }
@@ -1534,13 +1533,14 @@ bof_bbs_purge_person(const bof_actor_t *actor,
     if (req->bbs_home)
         strlcpy(home, req->bbs_home, sizeof(home));
     else
-        purged_path(home, sizeof(home), DIR_PURGED_HOME, req->name);
-    if (archive_mail_folder(req->name, home) != BOF_OK)
+        bof_host_purged_person_files(req->name, home, sizeof(home));
+    // Without a place for them, the services keep them.
+    if (home[0] && archive_mail_folder(req->name, home) != BOF_OK)
         err = BOF_ERR_COULDNT_UPDATE_USER;
     // The mails go with the home (the backend writes them out there).
     void *mctx;
     const bof_mailbox_ops_t *mb = bof_mailbox_get(&mctx);
-    if (mb->purge_mailbox) {
+    if (home[0] && mb->purge_mailbox) {
         char dir[PATHLEN];
         snprintf(dir, sizeof(dir), BBSHOME "/%s", home);
         if (mb->purge_mailbox(mctx, req->name, dir) != BOF_OK)
@@ -1581,15 +1581,18 @@ bof_error_t
 bof_bbs_restore_person(const bof_actor_t *actor, const char *name)
 {
     bof_error_t err = BOF_OK;
-    char man[PATHLEN], root[GEM_ROOT_SIZE];
+    char home[PATHLEN], man[PATHLEN], root[GEM_ROOT_SIZE];
 
     if (!name || !is_validuserid(name))
         return BOF_ERR_INVALID_BODY_FIELD;
     CHECK_ADMIN(actor, NULL, 0);
 
+    // Without a place for the files, purge left all in the services.
+    bof_host_purged_person_files(name, home, sizeof(home));
+    if (!home[0])
+        return BOF_OK;
     // The mail folder purge wrote into the home goes back to gem.svc.
-    sethomeman(man, name);
-    if (dashd(man)) {
+    if (bof_host_restored_mail_folder(name, man, sizeof(man))) {
         person_root(root, sizeof(root), name);
         if (gem_root_import(root) == 0)
             RmTree(man);

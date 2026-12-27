@@ -58,7 +58,15 @@ void rdmk_set_socket(const char *path);
 struct bof_mailbox_ops_t;
 const struct bof_mailbox_ops_t *bof_mailbox_get(void **ctx);
 
-/* Notes in usies that what (e.g. MAILBOX_DROP_FAIL) of what the services
+/* Until when the backend says that username is banned from community (0: it is
+ * not); bbs_storage_not_supported if it cannot. */
+bof_error_t bof_get_ban_expires(const char *community, const char *username,
+                                int64_t *expires);
+
+/* Notes what became of the account userid, and more of it (may be NULL), in
+ * the log of accounts. */
+void bof_person_note(const char *what, const char *userid, const char *more);
+/* The same, that what (e.g. MAILBOX_DROP_FAIL) of what the services
  * keep of userid did not follow it, and why; couldnt_update_user. */
 bof_error_t bof_person_fail(const char *what, const char *userid,
                             const char *why);

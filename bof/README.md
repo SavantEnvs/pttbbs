@@ -304,16 +304,29 @@ the rest of the record, and tells what it had no room for.
 The headers of BoF are in `bof/include/` (`pttbbs.mk` adds it to the
 include path), so everything of BoF is under `bof/`. What it must agree on
 with the BBS, whose headers take it from there, is in `bof_const.h`: sizes,
-the bits of posts, boards and accounts, names of files.
+the bits of posts, boards and accounts. Names of files and special boards
+are not: they are only of the BBS (`include/bof_common.h`).
 
 BoF sources are plain ASCII C; the texts that people see are in
 `bof_strings.h`, defined by the site (`common/bbs/bof_strings.c`), and its
 settings in `bof_config.h`, which `mk/bof_config.py` makes from
 `pttbbs.conf` and `include/config.h` without their Big5 texts.
 
-What BoF calls of the BBS (paths, the board cache, accounts, whether a name
-is valid) is in `bof_host.h`: a BBS that links BoF defines those functions,
-those texts and `bof_site`. So BoF includes no header of the BBS but
+What BoF calls of the BBS (the board cache, accounts, whether a name is
+valid) is in `bof_host.h`: a BBS that links BoF defines those functions,
+those texts and `bof_site`. BoF says what it wants, never where it is:
+
+- Where posts and lists are is of the files backend (`bof_site.files`).
+- What a BBS may leave out is a table, `bof_site.host` (ours is in
+  `common/bof/host.c`): the texts of a community or the site, the logs, the
+  special boards, the files of an account, until when somebody is banned.
+  `bof_host.h` says what BoF does for each that is `NULL`
+  (`host_default.c`). A provider that fails is an error, not a missing one.
+- The texts are custom fields (`BOF_CUSTOM_FIELDS`), as Discourse has them,
+  with the names of Lemmy, Discourse or Reddit. BoF does not keep them
+  itself yet; `default_field()` is where that goes.
+
+So BoF includes no header of the BBS but
 `bof_config.h`; `make test` checks it. It cannot use the
 globals of a session (the current user, board) either: callers pass what
 BoF needs. The exception is the read marks

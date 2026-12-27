@@ -224,7 +224,7 @@ from(const bof_actor_t *actor)
 static void
 post_path(char *path, const bof_post_ref_t *post)
 {
-    setdirpath(path, post->bbs_dir, post->bbs_header->bbs_post_file);
+    FILES->post_path(path, post->bbs_dir, post->bbs_header->bbs_post_file);
 }
 
 static int
@@ -430,7 +430,7 @@ nest_create_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
             return BOF_ERR_COULDNT_CREATE_POST;
         made = 1;
     }
-    setdirpath(path, req->bbs_dir, fh->bbs_post_file);
+    FILES->post_path(path, req->bbs_dir, fh->bbs_post_file);
     const char *raw_title = (req->name && req->name[0]) ? req->name : fh->name;
     // The body alone (a Lemmy client): written as a post of the BBS aside.
     if (req->body && !markdown) {
@@ -1109,7 +1109,7 @@ restore_archived(const bof_actor_t *actor, const bof_bbs_restore_post_t *req,
     bof_error_t err;
     int i;
 
-    setdirpath(path, req->bbs_dir, ar->bbs_post_file);
+    FILES->post_path(path, req->bbs_dir, ar->bbs_post_file);
     if ((err = FILES->community->restore_post(NULL, actor, req, out)) != BOF_OK)
         return err;
     if (svc_cmd(NULL, 0, "RECOVER_POST_FILE %s %s\n", req->community,
@@ -1148,7 +1148,7 @@ nest_restore_post(void *ctx GCC_UNUSED, const bof_actor_t *actor,
     if (!req->community || !req->bbs_dir || !ar || !ar->bbs_post_file[0] ||
         ar->bbs_post_file[0] == '.' || strchr(ar->bbs_post_file, '/'))
         return BOF_ERR_INVALID_BODY_FIELD;
-    setdirpath(path, req->bbs_dir, ar->bbs_post_file);
+    FILES->post_path(path, req->bbs_dir, ar->bbs_post_file);
     had = FILES->find_record(req->bbs_dir, ar->bbs_post_file, &before);
     // Its record and its file: not deleted, or restored already.
     if (had > 0 && dashf(path))
@@ -2152,6 +2152,24 @@ nest_get_post_key(void *ctx GCC_UNUSED, bof_post_id_t id, bof_post_key_t *key)
     return BOF_OK;
 }
 
+// The lines of LIST_COMMUNITY_BANS: community, person, person_id, published,
+// expires, ...
+static bof_error_t
+nest_get_ban_expires(void *ctx GCC_UNUSED, const char *community,
+                     const char *username, int64_t *expires)
+{
+    char resp[1024];
+    int n = 0;
+
+    if (!svc_cmd(resp, sizeof(resp), "LIST_COMMUNITY_BANS %s %s\n", community,
+                 username) || sscanf(resp, "OK %d", &n) != 1)
+        return BOF_ERR_UNKNOWN;
+    if (n > 0 && sscanf(resp, "OK %*d\n%*[^\t]\t%*[^\t]\t%*[^\t]\t%*[^\t]\t"
+                        "%" SCNd64, expires) != 1)
+        return BOF_ERR_UNKNOWN;
+    return BOF_OK;
+}
+
 static bof_error_t
 nest_find_post(void *ctx GCC_UNUSED, const bof_post_key_t *key, bof_found_post_t *out)
 {
@@ -2165,7 +2183,7 @@ nest_find_post(void *ctx GCC_UNUSED, const bof_post_key_t *key, bof_found_post_t
     if (!is_valid_existing_brdname(key->community) ||
         strchr(key->bbs_post_file, '/'))
         return BOF_ERR_INVALID_BODY_FIELD;
-    setbfile(out->bbs_dir, key->community, FN_DIR);
+    FILES->list_path(out->bbs_dir, key->community);
     if (!dashf(out->bbs_dir))
         return BOF_ERR_COULDNT_FIND_COMMUNITY;
 
@@ -2668,7 +2686,7 @@ nest_write_modlog(void *ctx GCC_UNUSED, const char *community,
     free_fields(f, 8);
     if (!ok)
         modlog_failed(community);
-    FILES->append_modlog(community, msg, amsg);
+    bof_host_append_log(BOF_LOG_MODLOG, community, msg, amsg);
     free(msg);
     free(amsg);
     return ok ? 0 : -1;
@@ -2696,7 +2714,7 @@ nest_note_modlog_edit(void *ctx GCC_UNUSED, const char *community,
     free_fields(f, 8);
     if (!ok)
         modlog_failed(community);
-    FILES->append_modlog(community, NULL, rec);
+    bof_host_append_log(BOF_LOG_MODLOG, community, NULL, rec);
     free(rec);
     return ok ? 0 : -1;
 }
@@ -3069,6 +3087,7 @@ const bof_community_ops_t bof_community_nest = {
     .ban_from_community = nest_ban_from_community,
     .write_modlog = nest_write_modlog,
     .note_modlog_edit = nest_note_modlog_edit,
+    .bbs_get_ban_expires = nest_get_ban_expires,
     .list_reports = nest_list_reports,
     .get_modlog = nest_get_modlog,
     .list_post_likes = nest_list_post_likes,

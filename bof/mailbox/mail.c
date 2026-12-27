@@ -108,7 +108,7 @@ svc_create_private_message(void *ctx GCC_UNUSED,
         return svc_error(BOF_ERR_COULDNT_CREATE_PRIVATE_MESSAGE);
     from_entry(out, &e);
     if (out)
-        sethomefile(out->bbs_path, req->recipient, e.header.bbs_post_file);
+        bof_site.files->mail_path(out->bbs_path, req->recipient, e.header.bbs_post_file);
     return BOF_OK;
 }
 
@@ -202,7 +202,7 @@ svc_delete_private_messages(
     const char **names = NULL;
     bof_error_t err = BOF_OK;
 
-    sethomedir(dir, mailbox);
+    bof_site.files->mailbox_path(dir, mailbox);
     if ((total = bof_host_count_posts(dir)) <= 0)
         return BOF_OK;
     recs = malloc(sizeof(*recs) * total);
@@ -254,7 +254,7 @@ svc_get_private_messages(void *ctx GCC_UNUSED,
     for (i = 0; i < n; i++) {
         from_entry(&out[i], &es[i]);
         if (!out[i].deleted)
-            sethomefile(out[i].bbs_path, req->bbs_mailbox,
+            bof_site.files->mail_path(out[i].bbs_path, req->bbs_mailbox,
                         es[i].header.bbs_post_file);
     }
     free(es);

@@ -345,7 +345,7 @@ do_register_captcha()
 static void
 check_allow_register()
 {
-    if (bof_bbs_registration_open())
+    if (bof_bbs_registration_open() > 0)
 	return;
     vmsg("目前無法註冊帳號!");
     exit(1);

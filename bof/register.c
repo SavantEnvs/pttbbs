@@ -8,33 +8,53 @@
 
 #include "bof_int.h"
 
-#define FN_NO_REG "NO_REG"
-
 int
 bof_bbs_registration_open(void)
 {
-    return !dashf(FN_NO_REG);
+    char *mode;
+    int open;
+
+    if (bof_get_custom_field(BOF_CUSTOM_FIELD_REGISTRATION_MODE, NULL, 0,
+                             &mode) != BOF_OK)
+        return -1;
+    // Any other mode is not open to all.
+    open = !mode || strcmp(mode, "open") == 0;
+    free(mode);
+    return open;
+}
+
+// 1 if name is the first word of a line of the reserved ones, 0, or -1.
+static int
+is_reserved(const char *name)
+{
+    char *text, *next, *line, *word, *rest;
+    int r = 0;
+
+    if (bof_get_custom_field(BOF_CUSTOM_FIELD_RESERVED_USERNAMES, NULL, 0,
+                             &text) != BOF_OK)
+        return -1;
+    for (next = text; !r && (line = strsep(&next, "\n")); )
+        r = (word = strtok_r(line, " \t\r", &rest)) &&
+            strcasecmp(word, name) == 0;
+    free(text);
+    return r;
 }
 
 bof_error_t
 bof_bbs_check_new_name(const char *name, int *too_near)
 {
-    int taken;
+    int taken, reserved;
 
     if (too_near)
         *too_near = 0;
-    // SYSOP is for the mails of the system; admins are made by
-    // person.ctl enable-sysop.
-    if (!name || !is_validuserid(name) ||
-        strcasecmp(name, STR_REGNEW) == 0 ||
-        strcasecmp(name, STR_GUEST) == 0 || strcasecmp(name, BN_SYSOP) == 0)
+    if (!name || !is_validuserid(name) || bof_host_is_system_username(name))
         return BOF_ERR_INVALID_BODY_FIELD;
 #ifdef MIN_ALLOWED_ID_LEN
     if (strlen(name) < MIN_ALLOWED_ID_LEN)
         return BOF_ERR_INVALID_BODY_FIELD;
 #endif
-    if (file_exist_entry(FN_CONF_RESERVED_ID, name))
-        return BOF_ERR_BBS_NOT_ALLOWED;
+    if ((reserved = is_reserved(name)))
+        return reserved < 0 ? BOF_ERR_UNKNOWN : BOF_ERR_BBS_NOT_ALLOWED;
     // Names are never given again, even of deleted accounts.
     if ((taken = person_svc_name_available(name, 0)) < 0)
         return BOF_ERR_BBS_PERSON_UNAVAILABLE;
@@ -48,21 +68,18 @@ bof_bbs_check_new_name(const char *name, int *too_near)
 static bof_error_t
 clear_old_home(const bof_actor_t *actor, const char *name, int person_id)
 {
-    char home[PATHLEN], old[PATHLEN], as[IDLEN + 16];
+    char old[PATHLEN];
 
-    sethomepath(home, name);
-    snprintf(as, sizeof(as), "%s.%u", name, (unsigned)time(NULL));
-    purged_path(old, sizeof(old), DIR_PURGED_HOME, as);
-    if (dashd(home) && Rename(home, old) != 0) {
+    if (bof_host_purge_person_files(name, old, sizeof(old)) != 0) {
         bof_bbs_set_registration_t lock = {
             .person = { .id = person_id }, .perm_clear = PERM_BASIC,
         };
         bof_bbs_set_registration(actor, &lock, NULL);
-        log_filef("log/home_fail.log", "%s: failed to remove.\n", name);
         return BOF_ERR_COULDNT_UPDATE_USER;
     }
     bof_bbs_purge_person_t req = {
-        .name = name, .bbs_person = person_find(name, NULL), .bbs_home = old,
+        .name = name, .bbs_person = person_find(name, NULL),
+        .bbs_home = *old ? old : NULL,
     };
     bof_bbs_purge_person(actor, &req);
     return BOF_OK;
@@ -75,11 +92,11 @@ bof_bbs_create_account(const bof_actor_t *actor, const bof_bbs_account_t *a,
     char now[32], justify[sizeof(a->bbs_justify)];
     bool contact = false, approve = false;
     bof_error_t err;
-    int id = 0;
+    int id = 0, open;
 
     *approved = 0;
-    if (!bof_bbs_registration_open())
-        return BOF_ERR_BBS_NOT_ALLOWED;
+    if ((open = bof_bbs_registration_open()) <= 0)
+        return open < 0 ? BOF_ERR_UNKNOWN : BOF_ERR_BBS_NOT_ALLOWED;
     if ((err = bof_bbs_check_new_name(a->name, NULL)) != BOF_OK ||
         (err = bof_bbs_register(actor, a, ip, &id)) != BOF_OK)
         return err;
@@ -87,17 +104,14 @@ bof_bbs_create_account(const bof_actor_t *actor, const bof_bbs_account_t *a,
         *person_id = id;
     log_account_event("CREATE", id, a, ip);
     // uquery.svc takes the address of new accounts from REGISTER.
-    file_appendf(FN_USIES, "%s APPLY %-12s uid %d\n", Cdate(time(NULL)),
-                 a->name, id);
-    file_appendf(FN_USIES, "%s REGISTER %-12s %s\n", Cdate(time(NULL)),
-                 a->name, ip ? ip : "");
+    char uid[32];
+    snprintf(uid, sizeof(uid), "uid %d", id);
+    bof_person_note("APPLY", a->name, uid);
+    bof_person_note("REGISTER", a->name, ip);
     if ((err = clear_old_home(actor, a->name, id)) != BOF_OK)
         return err;
     // For the logs in it, before the first login to mbbsd.
-    char home[PATHLEN];
-    sethomepath(home, a->name);
-    if (!dashd(home))
-        Mkdir(home);
+    bof_host_create_person_files(a->name);
 
     // Only some mails approve an account; the others are to write to it.
     if (!a->email[0] ||
