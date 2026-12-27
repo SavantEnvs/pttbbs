@@ -19,23 +19,23 @@ import (
 	"syscall"
 	"time"
 
-	"bof/lib/bbs"
 	"bof/service/mailer/daemon"
+	"bof/site/cbbs"
 )
 
 // bbsLib is daemon.BBS on libcmbbs.
 type bbsLib struct{}
 
 func (bbsLib) LoadMailUser(userid string) (int, string, bool) {
-	return bbs.LoadMailUser(userid)
+	return cbbs.LoadMailUser(userid)
 }
 
 func (bbsLib) DeliverHomeMail(userid string, owner, title, content []byte) error {
-	return bbs.DeliverHomeMail(userid, owner, title, content)
+	return cbbs.DeliverHomeMail(userid, owner, title, content)
 }
 
 func (bbsLib) DeliverMailboxUTF8(userid, owner, title, content string) error {
-	return bbs.DeliverMailboxUTF8(userid, owner, title, content)
+	return cbbs.DeliverMailboxUTF8(userid, owner, title, content)
 }
 
 func forkDaemon() error {
@@ -98,13 +98,13 @@ func withConfig(args []string, def string) []string {
 }
 
 func main() {
-	bbsHome := bbs.BBSHome()
+	bbsHome := cbbs.BBSHome()
 	runDir := filepath.Join(bbsHome, "run")
 
 	inSocket := flag.String("in-socket", filepath.Join(runDir, "mailer.svc.in.sock"), "UNIX socket for util/bbsmail")
 	outSocket := flag.String("out-socket", filepath.Join(runDir, "mailer.svc.out.sock"), "UNIX socket for mbbsd")
 	spoolDir := flag.String("spool", filepath.Join(bbsHome, "out", "mailer.svc"), "Spool of mails to send")
-	relay := flag.String("smtp", bbs.RelayServer(), "SMTP relay, host[:port]")
+	relay := flag.String("smtp", cbbs.RelayServer(), "SMTP relay, host[:port]")
 	zipLimitMB := flag.Int64("zip-limit", 25, "Largest home backup to mail, in MB")
 	zipWorkers := flag.Int("zip-workers", 1, "Homes packed at the same time")
 	maxAge := flag.Duration("max-age", 24*time.Hour, "Give up a mail not sent after this long")
@@ -158,7 +158,7 @@ func main() {
 	if err := os.Chdir(bbsHome); err != nil {
 		log.Fatalf("[mailer.svc] chdir %s: %v", bbsHome, err)
 	}
-	if _, err := bbs.AttachSHM(); err != nil {
+	if _, err := cbbs.AttachSHM(); err != nil {
 		log.Fatalf("[mailer.svc] %v", err)
 	}
 
@@ -168,15 +168,15 @@ func main() {
 		OutSocket:   *outSocket,
 		SpoolDir:    *spoolDir,
 		Relay:       *relay,
-		Hostname:    bbs.MyHostname(),
-		StorageBig5: bbs.StorageIsBig5(),
-		MBBig5:      bbs.MBIsBig5(),
+		Hostname:    cbbs.MyHostname(),
+		StorageBig5: cbbs.StorageIsBig5(),
+		MBBig5:      cbbs.MBIsBig5(),
 		ZipLimit:    *zipLimitMB << 20,
 		ZipWorkers:  *zipWorkers,
 		MaxAge:      *maxAge,
 		ConfFile:    *confFile,
 		Verbose:     *verbose,
-		Mailbox:     bbs.MailboxEnabled(),
+		Mailbox:     cbbs.MailboxEnabled(),
 	}, bbsLib{})
 	if err != nil {
 		log.Fatalf("[mailer.svc] %v", err)

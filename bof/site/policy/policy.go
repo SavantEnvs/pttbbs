@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: MIT
 
 // Package policy has the rules of who may read and moderate which boards,
-// the same as bof/policy.c, which mbbsd uses. Change both: make -C bof/read test
+// the same as bof/policy.c, which mbbsd uses. Change both: make -C bof/site/read test
 // compares them case by case.
 package policy
 
 import (
 	"strings"
 
-	"bof/shm"
+	"bof/site/shm"
 )
 
 // Error is a Lemmy error name.

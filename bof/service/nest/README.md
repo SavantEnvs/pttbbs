@@ -694,7 +694,7 @@ board may be days older), so choose the day by the nest.svc backup.
 
 `$BBSHOME/run/nest.svc.sock`, messages of `bof/lib/svcmsg` (with `PING` and
 `STATUS`; `bof/lib/svcrpc`). `protocol/` has what lists are made of, and
-`client/` the Go client; the C one is `bof/nest/nest.c`. Text is UTF-8, and
+`client/` the Go client; the C one is `bof/backend/nest.c`. Text is UTF-8, and
 text of posts and comments that is not is refused (`bbs_invalid_encoding`);
 only renders are in the BBS encodings.
 

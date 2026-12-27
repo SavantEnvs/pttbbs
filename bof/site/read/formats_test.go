@@ -18,7 +18,7 @@ import (
 // asC gives what gen/formats says of each line.
 func asC(t *testing.T, dir string, lines []string, args ...string) []string {
 	if _, err := os.Stat("gen/formats"); err != nil {
-		t.Skip("gen/formats is not built: use make -C bof/read test")
+		t.Skip("gen/formats is not built: use make -C bof/site/read test")
 	}
 	prog, err := filepath.Abs("gen/formats")
 	if err != nil {

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"bof/lib/big5uao"
-	"bof/policy"
+	"bof/site/policy"
 )
 
 // TestBoardsLive compares the boards that people may read with those of
@@ -18,7 +18,7 @@ import (
 func TestBoardsLive(t *testing.T) {
 	home := os.Getenv("BOF_LIVE")
 	if home == "" {
-		t.Skip("use make -C bof/read test-live")
+		t.Skip("use make -C bof/site/read test-live")
 	}
 	s, err := Open(home)
 	if err != nil {

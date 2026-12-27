@@ -16,8 +16,8 @@ import (
 	"strings"
 	"syscall"
 
-	"bof/lib/bbs"
 	"bof/service/ipc/daemon"
+	"bof/site/cbbs"
 )
 
 type verboseValue int
@@ -134,7 +134,7 @@ func getCurrentFDLimit() uint64 {
 func main() {
 	bbsHome := os.Getenv("BBSHOME")
 	if bbsHome == "" {
-		bbsHome = bbs.BBSHome()
+		bbsHome = cbbs.BBSHome()
 	}
 
 	var verbose verboseValue

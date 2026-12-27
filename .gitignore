@@ -22,10 +22,10 @@ tags
 .obj-utf8/
 # GNUmakefile: the directories whose build failed, while building.
 /.build-failed
-/bof/shm/layout_gen.go
-/bof/shm/gen/layout
-/bof/shm/gen/layout.d
-/bof/policy/gen/cases
-/bof/policy/gen/cases.d
-/bof/read/gen/formats
-/bof/read/gen/formats.d
+/bof/site/shm/layout_gen.go
+/bof/site/shm/gen/layout
+/bof/site/shm/gen/layout.d
+/bof/site/policy/gen/cases
+/bof/site/policy/gen/cases.d
+/bof/site/read/gen/formats
+/bof/site/read/gen/formats.d

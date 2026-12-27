@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"bof/lib/bbs"
 	"bof/lib/svcctl"
 	"bof/service/ipc/daemon"
+	"bof/site/cbbs"
 )
 
 func main() { svcctl.Exit(run()) }
@@ -24,7 +24,7 @@ func main() { svcctl.Exit(run()) }
 func run() int {
 	bbsHome := os.Getenv("BBSHOME")
 	if bbsHome == "" {
-		bbsHome = bbs.BBSHome()
+		bbsHome = cbbs.BBSHome()
 	}
 
 	defaultSocket := filepath.Join(bbsHome, "run", "ipc.svc.sock")
@@ -311,7 +311,7 @@ func resolveBidAndAid(boardStr, fileStr string) (uint32, uint64, error) {
 	if b, err := strconv.ParseUint(boardStr, 10, 32); err == nil && b > 0 {
 		bid = uint32(b)
 	} else {
-		shm, err := bbs.AttachSHM()
+		shm, err := cbbs.AttachSHM()
 		if err == nil {
 			if binfo, ok := shm.GetBoardByName(boardStr); ok {
 				bid = uint32(binfo.BID)
@@ -324,7 +324,7 @@ func resolveBidAndAid(boardStr, fileStr string) (uint32, uint64, error) {
 
 	var aid uint64
 	if strings.HasPrefix(fileStr, "M.") {
-		aid = bbs.Fn2Aidu(fileStr)
+		aid = cbbs.Fn2Aidu(fileStr)
 	} else {
 		a, err := strconv.ParseUint(fileStr, 0, 64)
 		if err == nil {

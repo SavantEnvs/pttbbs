@@ -14,16 +14,16 @@ import (
 	"strconv"
 	"strings"
 
-	"bof/lib/bbs"
 	"bof/lib/svcmsg"
 	"bof/service/nest/client"
 	"bof/service/nest/protocol"
+	"bof/site/cbbs"
 )
 
 // moderationBoards returns the boards that may have a modlog: those of
 // .BRD that are not links, with or without posts.
 func moderationBoards() ([]string, error) {
-	boards, skipped, err := boardsToImport(bbs.BBSHome(), filepath.Join(bbs.BBSHome(), ".BRD"))
+	boards, skipped, err := boardsToImport(cbbs.BBSHome(), filepath.Join(cbbs.BBSHome(), ".BRD"))
 	return append(boards, skipped...), err
 }
 

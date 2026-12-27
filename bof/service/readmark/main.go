@@ -21,11 +21,11 @@ import (
 	"syscall"
 	"time"
 
-	"bof/lib/bbs"
 	"bof/lib/svcconf"
 	"bof/lib/svcrpc"
 	"bof/service/readmark/daemon"
 	"bof/service/readmark/store"
+	"bof/site/cbbs"
 )
 
 // defaultBBSHome is set by the Makefile (BBSHOME of pttbbs.conf).
@@ -111,7 +111,7 @@ func main() {
 		}
 	}
 
-	tmpfs := filepath.Join(*bbsHome, bbs.SvcTmpPath("readmark"))
+	tmpfs := filepath.Join(*bbsHome, cbbs.SvcTmpPath("readmark"))
 	wal := *walDir
 	switch wal {
 	case "":
@@ -135,7 +135,7 @@ func main() {
 	srv = daemon.NewServer(st)
 	srv.Verbose = *verbose || *debug
 	// The board list needs the last post of each board (BBS_GET_UNREAD_BOARDS).
-	if shm, err := bbs.AttachSHM(); err != nil {
+	if shm, err := cbbs.AttachSHM(); err != nil {
 		log.Printf("[readmark.svc] no SHM, which boards are unread is not known: %v", err)
 	} else {
 		srv.LastPostTimes = shm.LastPostTimes

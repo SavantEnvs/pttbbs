@@ -1,6 +1,6 @@
 /*
  * layout.c - prints the layout of the SHM of this site (pttbbs.conf) as Go
- * constants, for bof/shm.
+ * constants, for bof/site/shm.
  *
  * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
  * SPDX-License-Identifier: MIT

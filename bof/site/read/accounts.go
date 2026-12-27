@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"bof/lib/big5uao"
-	"bof/policy"
-	"bof/shm"
+	"bof/site/policy"
+	"bof/site/shm"
 )
 
 const maxBio = 64 << 10

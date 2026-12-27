@@ -1,4 +1,4 @@
-SRCROOT?=	../..
+SRCROOT?=	../../..
 include $(SRCROOT)/pttbbs.mk
 
 CFLAGS+=	-I$(SRCROOT)/bof/include
@@ -14,15 +14,15 @@ all install:
 # Compares the rules (../policy) and formats that Go has too with those of
 # C, on the same input.
 test: programs
-	cd .. && CGO_ENABLED=0 go test -count=1 ./policy ./read
+	cd ../.. && CGO_ENABLED=0 go test -count=1 ./site/policy ./site/read
 
 # The boards too, on the running BBS (reads only).
 test-live: programs
-	cd .. && CGO_ENABLED=0 BOF_LIVE=$(BBSHOME) go test -count=1 -v -run Live ./read
+	cd ../.. && CGO_ENABLED=0 BOF_LIVE=$(BBSHOME) go test -count=1 -v -run Live ./site/read
 
 programs:
 	$(MAKE) -C ../shm
-	$(MAKE) -C .. utf8
+	$(MAKE) -C ../.. utf8
 	$(CC) $(CFLAGS) $(WRAP) -o ../policy/gen/cases ../policy/gen/cases.c $(C_LIBS)
 	$(CC) $(CFLAGS) -DMB_IS_UTF8=1 -o gen/formats gen/formats.c $(C_LIBS)
 

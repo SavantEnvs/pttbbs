@@ -27,7 +27,7 @@ CLIENTS = {
     "client/pollsvc.c": "poll",
     "client/register_svc.c": "register",
     "client/stashsvc.c": "stash",
-    "nest/nest.c": "nest",
+    "backend/nest.c": "nest",
     "readmarks.c": "readmark",
     "common/bbs/stat.c": "stat",
 }

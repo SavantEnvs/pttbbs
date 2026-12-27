@@ -8,11 +8,11 @@ import (
 	"syscall"
 	"time"
 
-	"bof/lib/bbs"
+	"bof/site/cbbs"
 )
 
 // RunFix executes utmpfix on the shared memory to clean dead/invalid sessions and fix table links.
-func RunFix(shm *bbs.SHMClient) FixResult {
+func RunFix(shm *cbbs.SHMClient) FixResult {
 	start := time.Now()
 	res := FixResult{}
 

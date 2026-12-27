@@ -17,12 +17,12 @@ import (
 	"syscall"
 	"time"
 
-	"bof/lib/bbs"
 	"bof/lib/svcconf"
 	"bof/lib/svcrpc"
 	"bof/service/register/daemon"
 	"bof/service/register/disposable"
 	"bof/service/register/emaillist"
+	"bof/site/cbbs"
 )
 
 func homeOf(args []string) string {
@@ -34,7 +34,7 @@ func homeOf(args []string) string {
 			return v
 		}
 	}
-	return bbs.BBSHome()
+	return cbbs.BBSHome()
 }
 
 func main() {
@@ -64,7 +64,7 @@ func main() {
 	flag.CommandLine.Parse(append(conf.Args, os.Args[1:]...))
 
 	if *bbsHome == "" {
-		*bbsHome = bbs.BBSHome()
+		*bbsHome = cbbs.BBSHome()
 	}
 	sock := daemon.SocketPath(*bbsHome)
 	if *debug {
@@ -97,7 +97,7 @@ func main() {
 	if *person == "" {
 		*person = filepath.Join(*bbsHome, "run", "person.svc.sock")
 	}
-	srv := daemon.NewServer(daemon.MailerSVC(*bbsHome, *mailer, bbs.BBSEName()))
+	srv := daemon.NewServer(daemon.MailerSVC(*bbsHome, *mailer, cbbs.BBSEName()))
 	srv.Accounts = daemon.PersonAccounts(*person)
 	srv.Disposable = (&disposable.Watcher{Path: disposable.Path(*bbsHome)}).Has
 	for _, p := range []string{emaillist.ContactPath(*bbsHome), emaillist.AutoApprovePath(*bbsHome)} {

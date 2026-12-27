@@ -12,11 +12,11 @@ import (
 	"strconv"
 	"strings"
 
-	"bof/lib/bbs"
 	"bof/lib/svcctl"
 	"bof/lib/svcrpc"
 	"bof/service/stat/model"
 	"bof/service/stat/protocol"
+	"bof/site/cbbs"
 )
 
 func parseUserTarget(target string, req *model.Request) {
@@ -40,7 +40,7 @@ func printUsage() {
 func main() { svcctl.Exit(run()) }
 
 func run() int {
-	bbsHome := bbs.BBSHome()
+	bbsHome := cbbs.BBSHome()
 	defaultSocket := filepath.Join(bbsHome, "run", "stat.svc.sock")
 
 	socketPath := flag.String("socket", defaultSocket, "Path to UNIX domain socket")

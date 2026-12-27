@@ -10,11 +10,11 @@ CORE_SRCS:=	accounts.c bof.c community_files.c crosspost.c \
 		host_default.c mail.c modlog.c new_post.c people.c policy.c \
 		post_text.c readmarks.c register.c settings.c storage.c
 # The nest.svc backend (bof_community_nest).
-NEST_SRCS:=	nest/nest.c
+NEST_SRCS:=	backend/nest.c
 # The mailbox.svc backend of the mailboxes (CONFIG_MAILBOX).
-MAILBOX_SRCS:=	mailbox/mail.c
+MAILBOX_SRCS:=	backend/mailbox.c
 # The person.svc backend of the accounts.
-PERSON_SRCS:=	person/person.c
+PERSON_SRCS:=	backend/person.c
 SRCS:=	$(CORE_SRCS) $(NEST_SRCS) $(MAILBOX_SRCS) \
 	$(PERSON_SRCS)
 LIB:=	libbof$(LIBSUFFIX).a
@@ -88,7 +88,7 @@ $(filter-out tests/test_gateway%,$(TESTS)): tests/test_%$(LIBSUFFIX): $(OBJDIR)/
 
 # The texts for people are those of who links it (include/bof_strings.h).
 check-ascii:
-	@! LC_ALL=C grep -nP '[^\x00-\x7F]' *.[ch] include/*.h */*.c */*/*.[ch] \
+	@! LC_ALL=C grep -nP '[^\x00-\x7F]' *.[ch] include/*.h */*.c */*/*.[ch] site/*/gen/*.c \
 		$$(ls -d */*.h 2>/dev/null) | grep -av '^service/'
 
 # No headers of the BBS (include/bof_host.h has what is called of it) but the
@@ -102,7 +102,7 @@ check-headers: $(OBJS) $(OBJDIR)/gateway.o
 # The names of the files and special boards of the BBS are only its own.
 check-names:
 	@! grep -nE '\b(FN|DIR|BN)_[A-Z0-9_]+' *.[ch] include/*.h client/*.[ch] \
-		mailbox/*.c nest/*.c person/*.c util/*.[ch]
+		backend/*.c util/*.[ch]
 
 check-commands:
 	@python3 check_commands.py $(SRCROOT)

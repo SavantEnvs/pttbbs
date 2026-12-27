@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"bof/service/friend/storage"
-	"bof/shm"
+	"bof/site/shm"
 )
 
 func writeUserListFile(t *testing.T, bbsHome, userID, filename, content string) {

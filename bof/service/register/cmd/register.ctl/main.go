@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"bof/lib/bbs"
 	"bof/lib/svcctl"
 	"bof/lib/svcmsg"
 	"bof/lib/svcrpc"
 	"bof/service/register/daemon"
 	"bof/service/register/disposable"
 	"bof/service/register/protocol"
+	"bof/site/cbbs"
 )
 
 func usage() {
@@ -46,7 +46,7 @@ commands:
 const callTimeout = 15 * time.Second // a mail is sent before the reply
 
 func main() {
-	bbsHome := flag.String("bbshome", bbs.BBSHome(), "BBSHOME")
+	bbsHome := flag.String("bbshome", cbbs.BBSHome(), "BBSHOME")
 	flag.Usage = usage
 	flag.Parse()
 	args := flag.Args()

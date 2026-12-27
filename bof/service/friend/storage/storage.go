@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"bof/lib/fhdr"
-	"bof/shm"
+	"bof/site/shm"
 )
 
 // GetHomeFile constructs the path home/<c>/<userid>/<filename> compatible with pttbbs

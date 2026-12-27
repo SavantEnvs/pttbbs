@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Package protocol is what nest.svc sends and takes as the fields of messages
-// (package wire), shared by the server and its clients; bof/nest/nest.c is
+// (package wire), shared by the server and its clients; bof/backend/nest.c is
 // the C one. The commands are in ../README.md. Text is UTF-8.
 package protocol
 

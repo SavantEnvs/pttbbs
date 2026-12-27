@@ -18,10 +18,10 @@ import (
 	"syscall"
 	"time"
 
-	"bof/lib/bbs"
 	"bof/lib/svcconf"
 	"bof/lib/svcrpc"
 	"bof/service/utmp/daemon"
+	"bof/site/cbbs"
 )
 
 type verboseValue int
@@ -106,7 +106,7 @@ func forkDaemon(cliArgs []string) error {
 func main() {
 	bbsHome := os.Getenv("BBSHOME")
 	if bbsHome == "" {
-		bbsHome = bbs.BBSHome()
+		bbsHome = cbbs.BBSHome()
 	}
 
 	rawArgs := os.Args[1:]
@@ -215,9 +215,9 @@ func main() {
 	}
 
 	// Attach and reuse the utmp SHM if compatible, else make a new one.
-	if _, err := bbs.AttachSHM(); err != nil {
+	if _, err := cbbs.AttachSHM(); err != nil {
 		log.Printf("[utmp.svc] No SHM (%v): utmp SHM not made", err)
-	} else if err := bbs.MakeUtmpSHM(); err != nil {
+	} else if err := cbbs.MakeUtmpSHM(); err != nil {
 		log.Fatalf("[utmp.svc] %v", err)
 	} else {
 		log.Printf("[utmp.svc] utmp SHM ready")

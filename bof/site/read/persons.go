@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"bof/lib/big5uao"
-	"bof/policy"
 	"bof/service/person/client"
 	"bof/service/person/protocol"
-	"bof/shm"
+	"bof/site/policy"
+	"bof/site/shm"
 )
 
 const (

@@ -277,7 +277,7 @@ typedef struct bof_site_t {
 } bof_site_t;
 extern const bof_site_t bof_site;
 
-/* The backend of nest.svc (bof/nest/): nest.svc keeps the posts and
+/* The backend of nest.svc (bof/backend/nest.c): nest.svc keeps the posts and
  * comments, and the files of the board are a cache of it, written with
  * bof_site.files, so that reading needs no IPC. */
 extern const bof_community_ops_t bof_community_nest;
@@ -401,7 +401,7 @@ typedef struct bof_mailbox_ops_t {
  * the mailbox as its trash. */
 extern const bof_mailbox_ops_t bof_mailbox_files;
 
-/* mailbox.svc (bof/mailbox/, bof/include/mailbox.h), which alone writes the
+/* mailbox.svc (bof/backend/mailbox.c, mailbox.h), which alone writes the
  * files of the mailbox, as its cache. */
 extern const bof_mailbox_ops_t bof_mailbox_svc;
 
@@ -450,7 +450,7 @@ typedef struct bof_person_ops_t {
                          bof_person_id_t target_id, int block);
 } bof_person_ops_t;
 
-/* person.svc (bof/person/). */
+/* person.svc (bof/backend/person.c). */
 extern const bof_person_ops_t bof_person_svc;
 
 /* Sets the backend of the accounts (tests); NULL: bof_person_svc again. */

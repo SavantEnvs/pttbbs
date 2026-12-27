@@ -7,7 +7,7 @@
  * The calls name the account by a person ref, check the actor (as Lemmy
  * does for each call), then go to the backend of the accounts
  * (bof_person_ops_t in bof_storage.h), as mails go to theirs: person.svc
- * (bof/person/person.c).
+ * (bof/backend/person.c).
  *
  * An actor without bbs_person is the caller that has checked (mbbsd, util).
  * With one: an account admin (a sysop, or PERM_ACCOUNTS) may change any

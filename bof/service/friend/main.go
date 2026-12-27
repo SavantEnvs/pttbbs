@@ -18,9 +18,9 @@ import (
 	"syscall"
 	"time"
 
-	"bof/lib/bbs"
 	"bof/lib/svcrpc"
 	"bof/service/friend/daemon"
+	"bof/site/cbbs"
 )
 
 type verboseValue int
@@ -86,7 +86,7 @@ func preprocessArgs(args []string) []string {
 func main() {
 	bbsHome := os.Getenv("BBSHOME")
 	if bbsHome == "" {
-		bbsHome = bbs.BBSHome()
+		bbsHome = cbbs.BBSHome()
 	}
 
 	var verbose verboseValue

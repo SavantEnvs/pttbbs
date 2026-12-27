@@ -7,8 +7,8 @@ import (
 	"errors"
 	"log"
 
-	"bof/policy"
 	"bof/service/person/profile"
+	"bof/site/policy"
 )
 
 // NewAccount is an account to make. The caller had the person agree to the

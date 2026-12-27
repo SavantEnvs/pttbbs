@@ -20,7 +20,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"bof/lib/bbs"
+	"bof/site/cbbs"
 	"rotatelog/rotate"
 )
 
@@ -38,7 +38,7 @@ options:
 }
 
 func main() {
-	home := bbs.BBSHome()
+	home := cbbs.BBSHome()
 	conf := flag.String("c", "", "configuration (default: $BBSHOME/etc/rotatelog.conf)")
 	dry := flag.Bool("n", false, "dry run: tell what would be done")
 	nowFlag := flag.String("now", "", "pretend it is this time (2006-01-02T15:04), for tests")

@@ -118,9 +118,9 @@ import (
 	"time"
 	"unsafe"
 
-	"bof/lib/bbs"
 	"bof/lib/big5uao"
 	"bof/service/person/store"
+	"bof/site/cbbs"
 )
 
 var (
@@ -628,7 +628,7 @@ func (p *Passwd) ShmRename(id uint32, to string) {
 
 // Open attaches the SHM.
 func Open() (*Passwd, error) {
-	if _, err := bbs.AttachSHM(); err != nil {
+	if _, err := cbbs.AttachSHM(); err != nil {
 		return nil, ErrNoSHM
 	}
 	return &Passwd{path: C.GoString(C.p_fn_passwd())}, nil

@@ -11,11 +11,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"bof/lib/bbs"
 	"bof/lib/svcctl"
 	"bof/lib/svcrpc"
 	"bof/service/friend/daemon"
 	"bof/service/friend/protocol"
+	"bof/site/cbbs"
 )
 
 func main() { svcctl.Exit(run()) }
@@ -23,7 +23,7 @@ func main() { svcctl.Exit(run()) }
 func run() int {
 	bbsHome := os.Getenv("BBSHOME")
 	if bbsHome == "" {
-		bbsHome = bbs.BBSHome()
+		bbsHome = cbbs.BBSHome()
 	}
 	defaultSocket := filepath.Join(bbsHome, "run", "friend.svc.sock")
 

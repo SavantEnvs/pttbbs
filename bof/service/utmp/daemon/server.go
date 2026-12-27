@@ -13,10 +13,10 @@ import (
 	"syscall"
 	"time"
 
-	"bof/lib/bbs"
 	"bof/lib/svcmsg"
 	"bof/lib/svcrpc"
 	"bof/service/utmp/protocol"
+	"bof/site/cbbs"
 )
 
 type ServiceOption func(*Service)
@@ -45,7 +45,7 @@ type Service struct {
 	bbsHome        string
 	socketPath     string
 	rpc            *svcrpc.Server
-	shmClient      *bbs.SHMClient
+	shmClient      *cbbs.SHMClient
 	interval       time.Duration
 	fixInterval    time.Duration
 	verbose        int
@@ -60,7 +60,7 @@ func NewService(bbsHome string, socketPath string, opts ...ServiceOption) (*Serv
 		socketPath = filepath.Join(bbsHome, "run", "utmp.svc.sock")
 	}
 
-	shm, err := bbs.AttachSHM()
+	shm, err := cbbs.AttachSHM()
 	if err != nil {
 		log.Printf("[utmp.svc] Notice: attach SHM returned error: %v (running in mock/test mode)", err)
 	}

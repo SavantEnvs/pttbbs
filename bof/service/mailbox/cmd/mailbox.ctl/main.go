@@ -17,11 +17,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"bof/lib/bbs"
 	"bof/lib/big5uao"
 	"bof/lib/svcctl"
 	"bof/service/mailbox/client"
 	"bof/service/mailbox/store"
+	"bof/site/cbbs"
 )
 
 const usage = `Usage: mailbox.ctl [-socket path] [-encoding auto|utf-8|big5] <command> [args...]
@@ -97,7 +97,7 @@ func allBoxes(arg string) (string, bool) {
 var (
 	cl *client.Client
 	// codec is the encodings of the BBS, for what is shown as in the home.
-	codec    = store.Codec{StorageUTF8: !bbs.StorageIsBig5(), MBUTF8: !bbs.MBIsBig5()}
+	codec    = store.Codec{StorageUTF8: !cbbs.StorageIsBig5(), MBUTF8: !cbbs.MBIsBig5()}
 	termUTF8 bool
 )
 
@@ -156,7 +156,7 @@ func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 func main() { svcctl.Exit(run()) }
 
 func run() int {
-	bbsHome := bbs.BBSHome()
+	bbsHome := cbbs.BBSHome()
 	socket := flag.String("socket", client.Socket(bbsHome), "UNIX socket of the mailboxes of mailbox.svc")
 	encoding := flag.String("encoding", "auto", svcctl.EncodingUsage)
 	flag.Usage = func() { fmt.Fprint(os.Stderr, usage) }

@@ -8,7 +8,7 @@
  * calls check the mail named and resolve the request, then go to the
  * backend of the mailboxes (bof_mailbox_ops_t in bof_storage.h), as posts
  * go to theirs: the files of the mailboxes (common/bof/fs/mail.c), or mailbox.svc
- * with the files as its cache (bof/mailbox/mail.c, CONFIG_MAILBOX).
+ * with the files as its cache (bof/backend/mailbox.c, CONFIG_MAILBOX).
  */
 
 #include "bof_int.h"

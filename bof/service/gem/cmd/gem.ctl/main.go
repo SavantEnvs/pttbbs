@@ -21,7 +21,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"bof/lib/bbs"
 	"bof/lib/big5uao"
 	"bof/lib/svcctl"
 	"bof/lib/svcmsg"
@@ -31,6 +30,7 @@ import (
 	"bof/service/gem/config"
 	"bof/service/gem/protocol"
 	"bof/service/gem/storage"
+	"bof/site/cbbs"
 )
 
 const usage = `Usage: gem.ctl [-socket path] <command> [args...]
@@ -184,8 +184,8 @@ func splitEntry(s string) ([]string, string, error) {
 // svcctl.TermIsBig5). Text is converted only when they differ (utf8ToTerm);
 // siteCodec writes it as the BBS has it.
 var (
-	storageBig5 = bbs.StorageIsBig5()
-	mbBig5      = bbs.MBIsBig5()
+	storageBig5 = cbbs.StorageIsBig5()
+	mbBig5      = cbbs.MBIsBig5()
 	siteCodec   = storage.Codec{StorageUTF8: !storageBig5, MBUTF8: !mbBig5}
 	termBig5    bool
 )
@@ -256,7 +256,7 @@ func main() { svcctl.Exit(run()) }
 func run() int {
 	bbsHome := os.Getenv("BBSHOME")
 	if bbsHome == "" {
-		bbsHome = bbs.BBSHome()
+		bbsHome = cbbs.BBSHome()
 	}
 	socket := flag.String("socket", config.Socket(bbsHome), "UNIX socket of gem.svc")
 	encoding := flag.String("encoding", "auto", svcctl.EncodingUsage)

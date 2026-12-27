@@ -25,12 +25,12 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"bof/lib/bbs"
 	"bof/lib/filecache"
 	"bof/lib/svcrpc"
 	"bof/service/gem/config"
 	"bof/service/gem/daemon"
 	"bof/service/gem/storage"
+	"bof/site/cbbs"
 )
 
 var (
@@ -103,14 +103,14 @@ func raiseFDLimit() {
 
 func main() {
 	flag.Parse()
-	if err := bbs.CheckFileheader(); err != nil {
+	if err := cbbs.CheckFileheader(); err != nil {
 		fmt.Fprintf(os.Stderr, "[gem.svc] %v\n", err)
 		os.Exit(1)
 	}
 	raiseFDLimit()
 	bbsHome := *flagBBSHome
 	if bbsHome == "" {
-		bbsHome = bbs.BBSHome()
+		bbsHome = cbbs.BBSHome()
 	}
 	cfg, err := config.Load(config.Path(*flagConfig, bbsHome), bbsHome)
 	if err != nil {
@@ -200,7 +200,7 @@ func main() {
 		Limits:     cfg.LimitsFor,
 		LinkFile:   cfg.LinkFile,
 		Files:      files,
-		Codec:      storage.Codec{StorageUTF8: !bbs.StorageIsBig5(), MBUTF8: !bbs.MBIsBig5()},
+		Codec:      storage.Codec{StorageUTF8: !cbbs.StorageIsBig5(), MBUTF8: !cbbs.MBIsBig5()},
 		// Archived by rotatelog (sample/etc/rotatelog.conf).
 		StatsLog: filepath.Join(bbsHome, "log", "gem.stats.jsonl"),
 	}, st)

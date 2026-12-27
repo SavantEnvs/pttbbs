@@ -1,4 +1,4 @@
-SRCROOT?=	../..
+SRCROOT?=	../../..
 include $(SRCROOT)/pttbbs.mk
 
 # The layout of the SHM depends on pttbbs.conf, so it is made from the C

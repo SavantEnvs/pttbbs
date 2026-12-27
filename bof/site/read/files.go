@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"bof/lib/big5uao"
-	"bof/policy"
-	"bof/shm"
+	"bof/site/policy"
+	"bof/site/shm"
 )
 
 const errNotModerator = policy.Error("not_a_moderator")

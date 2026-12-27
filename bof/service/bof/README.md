@@ -19,7 +19,7 @@ screens or the protocol. `mbbsd` calls it through
   single steps.
 - **No relaying of reads.** Lists, posts and the like are read from where
   they are (SHM, files, nest.svc, poll.svc, ...), without cgo in Go by
-  `bof/read` (see `bof/README.md`, "In Go").
+  `bof/site/read` (see `bof/README.md`, "In Go").
   Passing them through here would only copy and encode them once more, and
   wait for the lock below. Whether someone may do one of the writes here
   (`BBS_CHECK_PETITION`) is not a read in this sense, but is not for lists.

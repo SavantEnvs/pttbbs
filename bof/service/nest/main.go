@@ -18,7 +18,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"bof/lib/bbs"
 	"bof/service/nest/config"
 	"bof/service/nest/daemon"
 	"bof/service/nest/importer"
@@ -28,6 +27,7 @@ import (
 	notifyconfig "bof/service/notify/config"
 	personclient "bof/service/person/client"
 	"bof/service/person/legacyslots"
+	"bof/site/cbbs"
 )
 
 var (
@@ -124,7 +124,7 @@ func raiseFDLimit() {
 
 func main() {
 	flag.Parse()
-	if err := bbs.CheckFileheader(); err != nil {
+	if err := cbbs.CheckFileheader(); err != nil {
 		fmt.Fprintf(os.Stderr, "[nest.svc] %v\n", err)
 		os.Exit(1)
 	}
@@ -135,7 +135,7 @@ func main() {
 
 	bbshome := *flagBBSHome
 	if bbshome == "" {
-		bbshome = bbs.BBSHome()
+		bbshome = cbbs.BBSHome()
 		if bbshome == "" {
 			bbshome = "/home/bbs"
 		}
@@ -229,9 +229,9 @@ func main() {
 	log.Printf("[nest.svc] BBSHOME: %s, Engines: %d, Socket: %s, Log: %s, FilterEncoding: %s",
 		svcConf.BBSHome, len(svcConf.Engines), sockPath, logPath, svcConf.FilterEncoding)
 	// model.Codec takes one encoding for files and fileheader_t.
-	if big5 := svcConf.IsBig5(); big5 != bbs.StorageIsBig5() || big5 != bbs.MBIsBig5() {
+	if big5 := svcConf.IsBig5(); big5 != cbbs.StorageIsBig5() || big5 != cbbs.MBIsBig5() {
 		log.Printf("[nest.svc] Warning: filter_encoding %q does not match the BBS (STORAGE_IS_BIG5 %v, MB_IS_BIG5 %v)",
-			svcConf.FilterEncoding, bbs.StorageIsBig5(), bbs.MBIsBig5())
+			svcConf.FilterEncoding, cbbs.StorageIsBig5(), cbbs.MBIsBig5())
 	}
 	for i, eng := range svcConf.Engines {
 		log.Printf("[nest.svc]   Engine[%d]: DataDir=%s, CacheDir=%s", i, eng.DataDir, eng.CacheDir)
@@ -287,14 +287,14 @@ func main() {
 	// Resolves the person IDs of the users in legacy articles; without SHM they are
 	// imported as unknown.
 	var users importer.UserResolver
-	if shm, err := bbs.AttachSHM(); err == nil {
-		resolver := bbs.NewUserResolver(shm)
+	if shm, err := cbbs.AttachSHM(); err == nil {
+		resolver := cbbs.NewUserResolver(shm)
 		resolver.Slots = slots
 		users = resolver
 		// Persons shown by the Lemmy API get their BBS userid and nickname.
 		st.Communities().SetPersonLookup(func(user model.PersonID) (string, string, bool) {
 			if id, ok := user.Person(); ok {
-				p, ok := bbs.LookupPersonID(id)
+				p, ok := cbbs.LookupPersonID(id)
 				return p.UserID, "", ok
 			}
 			id, ok := resolver.PersonOfAccount(user.Usernum(), user.Firstlogin())
@@ -329,10 +329,10 @@ func main() {
 			PostMax:      svcConf.CrosspostPostMax,
 			ExemptBoards: svcConf.CrosspostExemptBoards,
 		},
-		AllPost:      bbs.AllPostBoard(),
+		AllPost:      cbbs.AllPostBoard(),
 		NotifyClient: notifyclient.New(notifyconfig.SocketPath(svcConf.BBSHome)),
 		LookupPerson: func(userid string) (uint32, bool) {
-			p, ok := bbs.LookupPerson(userid)
+			p, ok := cbbs.LookupPerson(userid)
 			return p.ID, ok
 		},
 	}, st)

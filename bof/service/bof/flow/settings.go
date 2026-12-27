@@ -6,7 +6,7 @@ package flow
 import (
 	"log"
 
-	"bof/policy"
+	"bof/site/policy"
 )
 
 const (

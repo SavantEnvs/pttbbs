@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"bof/lib/bbs"
 	"bof/lib/svcctl"
 	"bof/service/nest/config"
 	"bof/service/nest/protocol"
 	"bof/service/nest/storage"
+	"bof/site/cbbs"
 )
 
 // nest.ctl daily-backup (alias inc-backup): an incremental backup suitable for
@@ -66,7 +66,7 @@ func backup(dest string) (dirs []string, took time.Duration, err error) {
 }
 
 func dailyBackup(args []string) (rc int) {
-	bbshome := bbs.BBSHome()
+	bbshome := cbbs.BBSHome()
 	cfg := config.DefaultConfig(bbshome)
 	if path := config.FindConfigFile("", bbshome); path != "" {
 		var err error

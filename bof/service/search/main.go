@@ -18,9 +18,9 @@ import (
 	"strings"
 	"syscall"
 
-	"bof/lib/bbs"
 	"bof/lib/svcconf"
 	"bof/service/search/daemon"
+	"bof/site/cbbs"
 )
 
 type verboseValue int
@@ -63,7 +63,7 @@ func (v *verboseValue) IsBoolFlag() bool {
 func main() {
 	bbsHome := os.Getenv("BBSHOME")
 	if bbsHome == "" {
-		bbsHome = bbs.BBSHome()
+		bbsHome = cbbs.BBSHome()
 	}
 
 	rawArgs := os.Args[1:]
@@ -123,7 +123,7 @@ func main() {
 		}
 
 		// Check SHM before forking so that the caller sees the failure.
-		if _, err := bbs.AttachSHM(); err != nil {
+		if _, err := cbbs.AttachSHM(); err != nil {
 			fmt.Fprintf(os.Stderr, "[search.svc] Error: %v (run shmctl init first)\n", err)
 			os.Exit(1)
 		}

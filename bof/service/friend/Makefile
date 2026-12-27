@@ -10,7 +10,7 @@ GO_ENV=	CC="$(CC)" CGO_LDFLAGS_ALLOW="-Wl,--gc-sections" CGO_CFLAGS="-I$(ABS_SRC
 all: friend.svc friend.ctl
 
 layout:
-	$(MAKE) -C $(SRCROOT)/bof/shm
+	$(MAKE) -C $(SRCROOT)/bof/site/shm
 
 friend.svc: layout
 	$(GO_ENV) go build -o friend.svc .

@@ -17,10 +17,10 @@ import (
 	"syscall"
 	"time"
 
-	"bof/lib/bbs"
 	"bof/lib/svcrpc"
 	"bof/service/nest/config"
 	"bof/service/nest/storage"
+	"bof/site/cbbs"
 )
 
 // nest.ctl dump: the posts (and optionally comments and votes) as JSON
@@ -142,7 +142,7 @@ func removeCheckpoint(dirs []string) {
 
 // engineDataDirs returns the data dirs of the engines as nest.svc finds them.
 func engineDataDirs() []string {
-	bbshome := bbs.BBSHome()
+	bbshome := cbbs.BBSHome()
 	if bbshome == "" {
 		bbshome = "/home/bbs"
 	}

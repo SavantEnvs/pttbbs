@@ -14,12 +14,12 @@ import (
 	"sync"
 	"time"
 
-	"bof/lib/bbs"
 	"bof/lib/svcmsg"
 	"bof/lib/svcrpc"
 	"bof/service/friend/protocol"
 	"bof/service/friend/storage"
-	"bof/shm"
+	"bof/site/cbbs"
+	"bof/site/shm"
 )
 
 const (
@@ -142,7 +142,7 @@ type AlohaCacheEntry struct {
 
 type Service struct {
 	bbsHome    string
-	shmClient  *bbs.SHMClient
+	shmClient  *cbbs.SHMClient
 	socketPath string
 	verbose    int
 	mu         sync.RWMutex
@@ -225,10 +225,10 @@ func NewService(bbsHome string, optSocketPath ...string) (*Service, error) {
 		socketPath = filepath.Join(bbsHome, "run", "friend.svc.sock")
 	}
 
-	var shmClient *bbs.SHMClient
+	var shmClient *cbbs.SHMClient
 	if bbsHome != "" {
 		if _, err := os.Stat(filepath.Join(bbsHome, ".BRD")); err == nil {
-			shmClient, err = bbs.AttachSHM()
+			shmClient, err = cbbs.AttachSHM()
 			if err != nil {
 				log.Printf("[friend.svc] Warning: failed to attach SHM: %v", err)
 			}
@@ -236,7 +236,7 @@ func NewService(bbsHome string, optSocketPath ...string) (*Service, error) {
 	}
 
 	if shmClient != nil {
-		r := bbs.NewUserResolver(shmClient)
+		r := cbbs.NewUserResolver(shmClient)
 		storage.AccountCheck = func(userid string, firstlogin uint32) bool {
 			_, cur, ok := r.LookupUserid(userid)
 			return ok && cur == firstlogin
@@ -1604,7 +1604,7 @@ func (s *Service) isPersonReady() bool {
 	if s.personReady != nil {
 		return s.personReady()
 	}
-	return s.shmClient == nil || bbs.PersonSHMReady()
+	return s.shmClient == nil || cbbs.PersonSHMReady()
 }
 
 func (s *Service) reloadBoardVisible(bid int, brdName string, brdAttr uint32, force bool) (changed bool, count int) {

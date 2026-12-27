@@ -17,48 +17,48 @@ import (
 	"strings"
 	"syscall"
 
-	"bof/lib/bbs"
 	"bof/lib/filecache"
 	"bof/lib/svcrpc"
 	"bof/service/mailbox/config"
 	"bof/service/mailbox/daemon"
 	"bof/service/mailbox/store"
+	"bof/site/cbbs"
 )
 
 // bbsUsers is daemon.Users on libcmbbs.
 type bbsUsers struct{}
 
 func (bbsUsers) LoadMailUser(userid string) (int, string, bool) {
-	return bbs.LoadMailUser(userid)
+	return cbbs.LoadMailUser(userid)
 }
 
 // bbsCache is store.Cache on libcmbbs (paths relative to BBSHOME).
 type bbsCache struct{}
 
 func (bbsCache) Stamp(box string, h *store.Header) (string, error) {
-	path, fh, err := bbs.StampHomeMail(box)
+	path, fh, err := cbbs.StampHomeMail(box)
 	*h = store.Header(fh)
 	return path, err
 }
 
-func (bbsCache) Path(box, filename string) string { return bbs.HomeFile(box, filename) }
+func (bbsCache) Path(box, filename string) string { return cbbs.HomeFile(box, filename) }
 
 func (bbsCache) Append(box string, h *store.Header) error {
-	fh := bbs.FileHeader(*h)
-	return bbs.AppendHomeDir(box, &fh)
+	fh := cbbs.FileHeader(*h)
+	return cbbs.AppendHomeDir(box, &fh)
 }
 
 func (bbsCache) Replace(box string, h *store.Header) error {
-	fh := bbs.FileHeader(*h)
-	return bbs.ReplaceHomeDir(box, &fh)
+	fh := cbbs.FileHeader(*h)
+	return cbbs.ReplaceHomeDir(box, &fh)
 }
 
 func (bbsCache) Remove(box string, filenames []string) error {
-	return bbs.RemoveHomeDir(box, filenames)
+	return cbbs.RemoveHomeDir(box, filenames)
 }
 
 func (bbsCache) ReadDir(box string) ([]store.Header, error) {
-	fhs, err := bbs.ReadHomeDir(box)
+	fhs, err := cbbs.ReadHomeDir(box)
 	hs := make([]store.Header, len(fhs))
 	for i := range fhs {
 		hs[i] = store.Header(fhs[i])
@@ -67,14 +67,14 @@ func (bbsCache) ReadDir(box string) ([]store.Header, error) {
 }
 
 func (bbsCache) WriteDir(box string, hs []store.Header) error {
-	fhs := make([]bbs.FileHeader, len(hs))
+	fhs := make([]cbbs.FileHeader, len(hs))
 	for i := range hs {
-		fhs[i] = bbs.FileHeader(hs[i])
+		fhs[i] = cbbs.FileHeader(hs[i])
 	}
-	return bbs.WriteHomeDir(box, fhs)
+	return cbbs.WriteHomeDir(box, fhs)
 }
 
-func (bbsCache) Alert(box string) { bbs.AlertNewMail(box) }
+func (bbsCache) Alert(box string) { cbbs.AlertNewMail(box) }
 
 func forkDaemon() error {
 	execPath, err := os.Executable()
@@ -112,7 +112,7 @@ func confArg(args []string, def string) string {
 }
 
 func main() {
-	bbsHome := bbs.BBSHome()
+	bbsHome := cbbs.BBSHome()
 	confPath := flag.String("conf", config.Path(bbsHome), "Config file (its flags, then [backup] for mailbox.ctl)")
 	socket := flag.String("socket", daemon.SocketPath(bbsHome), "UNIX socket")
 	dataDir := flag.String("datadir", store.DefaultDir(bbsHome), "Directory of the database")
@@ -141,7 +141,7 @@ func main() {
 	if err := flag.CommandLine.Parse(append(args, os.Args[1:]...)); err != nil {
 		os.Exit(2)
 	}
-	if err := bbs.CheckFileheader(); err != nil {
+	if err := cbbs.CheckFileheader(); err != nil {
 		fmt.Fprintf(os.Stderr, "[mailbox.svc] %v\n", err)
 		os.Exit(1)
 	}
@@ -179,7 +179,7 @@ func main() {
 	if err := os.Chdir(bbsHome); err != nil {
 		log.Fatalf("[mailbox.svc] chdir %s: %v", bbsHome, err)
 	}
-	if _, err := bbs.AttachSHM(); err != nil {
+	if _, err := cbbs.AttachSHM(); err != nil {
 		log.Fatalf("[mailbox.svc] %v", err)
 	}
 	if err := os.MkdirAll(*dataDir, 0755); err != nil {
@@ -192,9 +192,9 @@ func main() {
 		NoMailFiles: !*mailFiles,
 		ImportOnUse: *importOnUse,
 		Logf:        log.Printf,
-		Codec:       store.Codec{StorageUTF8: !bbs.StorageIsBig5(), MBUTF8: !bbs.MBIsBig5()},
+		Codec:       store.Codec{StorageUTF8: !cbbs.StorageIsBig5(), MBUTF8: !cbbs.MBIsBig5()},
 		Published: func(box string) (uint32, error) {
-			if pub, ok := bbs.UserPublished(box); ok {
+			if pub, ok := cbbs.UserPublished(box); ok {
 				return pub, nil
 			}
 			return 0, &store.Error{Code: store.ErrNoMailbox.Code, Detail: box}

@@ -14,10 +14,10 @@ import (
 	"syscall"
 	"time"
 
-	"bof/lib/bbs"
 	"bof/lib/svcrpc"
 	"bof/service/stat/daemon"
 	"bof/service/stat/storage"
+	"bof/site/cbbs"
 )
 
 func forkDaemon() error {
@@ -48,7 +48,7 @@ func forkDaemon() error {
 }
 
 func main() {
-	bbsHome := bbs.BBSHome()
+	bbsHome := cbbs.BBSHome()
 
 	defaultSocket := filepath.Join(bbsHome, "run", "stat.svc.sock")
 	defaultDB := filepath.Join(bbsHome, "run", "stat.db")

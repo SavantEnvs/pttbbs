@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"bof/lib/bbs"
+	"bof/site/cbbs"
 )
 
 func queryBinaryClient(t *testing.T, socketPath string, bid int32, direct string, preds [][]byte, offset, limit int32) ([]int32, int32) {
@@ -143,7 +143,7 @@ func TestSearchServiceEndToEnd(t *testing.T) {
 		}
 	}
 
-	shm, _ := bbs.AttachSHM() // Optional in tests.
+	shm, _ := cbbs.AttachSHM() // Optional in tests.
 	svc := newService(tmpDir, socketPath, shm)
 	go func() {
 		_ = svc.Start()

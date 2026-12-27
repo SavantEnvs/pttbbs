@@ -101,7 +101,7 @@ with `huge=advise` or `within_size`; `MAP_ALIGNED_SUPER` on FreeBSD).
 The BBS reaches person.svc through bof (`bof_bbs_register()`,
 `bof_bbs_adjust()`, `bof_bbs_set_password()`, `bof_bbs_rename_account()`,
 `bof_bbs_set_perms()` and the like), whose person.svc backend
-(`bof/person/`) sends these requests. Money (`deumoney()`), purging
+(`bof/backend/person.c`) sends these requests. Money (`deumoney()`), purging
 (`purge_user_account()`) and logins call it from libcmbbs.
 
 - Registering (`setupnewuser()`): `REGISTER` with the new account;

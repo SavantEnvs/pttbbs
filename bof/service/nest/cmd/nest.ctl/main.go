@@ -18,7 +18,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"bof/lib/bbs"
 	"bof/lib/fhdr"
 	"bof/lib/svcctl"
 	"bof/lib/svcmsg"
@@ -27,6 +26,7 @@ import (
 	"bof/service/nest/client"
 	"bof/service/nest/model"
 	"bof/service/nest/protocol"
+	"bof/site/cbbs"
 )
 
 var (
@@ -42,7 +42,7 @@ func getSocketPath() string {
 	if env != "" {
 		return env
 	}
-	bbshome := bbs.BBSHome()
+	bbshome := cbbs.BBSHome()
 	if bbshome != "" {
 		candidate := filepath.Join(bbshome, "run", "nest.svc.sock")
 		if _, err := os.Stat(candidate); err == nil {
@@ -796,7 +796,7 @@ func run() int {
 			if renderTarget != "-" && renderTarget != "boards" && renderTarget != "cache" {
 				return fail("import-board --all: the render target must be boards or cache (one directory per board), not %s", renderTarget)
 			}
-			boards, skipped, err := boardsToImport(bbs.BBSHome(), filepath.Join(bbs.BBSHome(), ".BRD"))
+			boards, skipped, err := boardsToImport(cbbs.BBSHome(), filepath.Join(cbbs.BBSHome(), ".BRD"))
 			if err != nil {
 				return fail("import-board --all: read .BRD failed: %v", err)
 			}
@@ -866,7 +866,7 @@ func run() int {
 			case "boards":
 				return "boards"
 			case "", "cache":
-				return filepath.Join(bbs.BBSHome(), "cache", board)
+				return filepath.Join(cbbs.BBSHome(), "cache", board)
 			}
 			if abs, err := filepath.Abs(target); err == nil {
 				return abs
@@ -893,7 +893,7 @@ func run() int {
 			if target != "boards" && target != "cache" {
 				return fail("render-community --all: the target must be boards or cache (one directory per board), not %q", target)
 			}
-			boards, skipped, err := boardsToImport(bbs.BBSHome(), filepath.Join(bbs.BBSHome(), ".BRD"))
+			boards, skipped, err := boardsToImport(cbbs.BBSHome(), filepath.Join(cbbs.BBSHome(), ".BRD"))
 			if err != nil {
 				return fail("render-community --all: read .BRD failed: %v", err)
 			}
@@ -1189,7 +1189,7 @@ func run() int {
 			}
 		}
 		if all {
-			boards, _, err := boardsToImport(bbs.BBSHome(), filepath.Join(bbs.BBSHome(), ".BRD"))
+			boards, _, err := boardsToImport(cbbs.BBSHome(), filepath.Join(cbbs.BBSHome(), ".BRD"))
 			if err != nil {
 				return fail("split-site-sig --all: read .BRD failed: %v", err)
 			}
@@ -1243,7 +1243,7 @@ func run() int {
 		// the scores and numbers of comments of nest.svc into the .DIR of
 		// every board after import-board --all.
 		if comm == "--all" || comm == "-all" {
-			boards, _, err := boardsToImport(bbs.BBSHome(), filepath.Join(bbs.BBSHome(), ".BRD"))
+			boards, _, err := boardsToImport(cbbs.BBSHome(), filepath.Join(cbbs.BBSHome(), ".BRD"))
 			if err != nil {
 				return fail("sync-dir --all: read .BRD failed: %v", err)
 			}

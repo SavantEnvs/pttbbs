@@ -15,9 +15,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"bof/lib/bbs"
 	"bof/lib/svcctl"
 	"bof/service/search/daemon"
+	"bof/site/cbbs"
 )
 
 func sendControlRequest(socketPath string, req daemon.ControlRequest, timeout time.Duration) (*daemon.ControlResponse, error) {
@@ -587,7 +587,7 @@ func main() { svcctl.Exit(run()) }
 func run() int {
 	bbsHome := os.Getenv("BBSHOME")
 	if bbsHome == "" {
-		bbsHome = bbs.BBSHome()
+		bbsHome = cbbs.BBSHome()
 	}
 	defaultSocket := filepath.Join(bbsHome, "run", "search.svc.sock")
 

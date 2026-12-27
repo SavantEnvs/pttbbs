@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	_ "bof/lib/bbs"
+	_ "bof/site/cbbs"
 )
 
 const (

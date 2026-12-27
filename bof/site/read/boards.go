@@ -18,10 +18,10 @@ import (
 	"bof/lib/big5uao"
 	"bof/lib/svcmsg"
 	"bof/lib/svcrpc"
-	"bof/policy"
 	"bof/service/friend/protocol"
 	"bof/service/person/client"
-	"bof/shm"
+	"bof/site/policy"
+	"bof/site/shm"
 )
 
 type Reader struct {

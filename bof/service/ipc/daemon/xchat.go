@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"bof/lib/bbs"
+	"bof/site/cbbs"
 )
 
 // XChatBridge proxies UNIX domain socket connections to the native backend xchatd daemon.
@@ -44,7 +44,7 @@ func NewXChatServer(socketPath string, verbose int) *XChatBridge {
 func NewXChatBridge(socketPath string, backendAddr string, verbose int) *XChatBridge {
 	bbsHome := os.Getenv("BBSHOME")
 	if bbsHome == "" {
-		bbsHome = bbs.BBSHome()
+		bbsHome = cbbs.BBSHome()
 	}
 	if backendAddr == "" {
 		backendAddr = filepath.Join(bbsHome, "run", "xchatd.sock")
