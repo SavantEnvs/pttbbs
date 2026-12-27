@@ -106,17 +106,14 @@ shim_set_perms(const char *user, const char *from, const char *person,
 static void
 kick_sessions(const char *user, uint32_t person, const char *name)
 {
-    userinfo_t *ui;
+    pid_t pid;
 
-    for (int i = 0; i < 16 && (ui = utmp_person(person, 1)); i++) {
-        pid_t pid = ui->pid;
-        if (pid <= 0 || ui->person_id != person)
-            continue;
+    for (int i = 0; i < 16 && (pid = bof_host_session_pid(person)); i++) {
         log_admin("KICK ALL", user, name);
         if (kill(pid, SIGHUP) != 0)
             break;
-        for (int ms = 0; ms < KICK_WAIT_MS && ui->pid == pid &&
-             kill(pid, 0) == 0; ms += 50)
+        for (int ms = 0; ms < KICK_WAIT_MS &&
+             bof_host_session_pid(person) == pid && kill(pid, 0) == 0; ms += 50)
             usleep(50 * 1000);
     }
 }

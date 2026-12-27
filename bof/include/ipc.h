@@ -10,7 +10,7 @@
 
 #include <stdint.h>
 #include <sys/types.h>
-#include "bof_struct.h"
+#include "bof_const.h"
 
 #define IPC_MAGIC           0x49504356  /* 'IPCV' */
 #define IPC_VERSION         1
@@ -118,7 +118,7 @@ typedef struct {
 typedef struct {
     uint32_t bid;
     uint32_t timestamp;
-    aidu_t   aid;
+    uint64_t aid;
     char     text[IPC_TEXT_SIZE];
     uint64_t fsize;         /* PUB/LIVE_COMMENT: article size right after this
                              * comment was appended (0: unknown). Lets live
@@ -202,9 +202,9 @@ int  ipc_chatmsg_send(const char *to_userid, pid_t to_pid, uint32_t to_person,
 int  ipc_alert_send(const char *to_userid, int alert, pid_t from_pid);
 int  ipc_talk_send(const char *to_userid, const char *from_userid,
                    pid_t from_pid, int from_uslot, int sig, int is_urgent);
-int  ipc_sub(uint32_t bid, aidu_t aid);
-int  ipc_unsub(uint32_t bid, aidu_t aid);
-int  ipc_pub(uint32_t bid, aidu_t aid, const char *text, uint64_t fsize);
+int  ipc_sub(uint32_t bid, uint64_t aid);
+int  ipc_unsub(uint32_t bid, uint64_t aid);
+int  ipc_pub(uint32_t bid, uint64_t aid, const char *text, uint64_t fsize);
 int  ipc_broadcast(const char *from_userid, const char *text);
 int  ipc_read_packet(int fd, ipc_hdr_t *hdr, void *payload_buf, size_t bufsz);
 int  ipc_read_ack(int fd, uint32_t expected_seq, int timeout_ms);
@@ -234,9 +234,9 @@ int  ipc_chatmsg_send(const char *to_userid, pid_t to_pid, uint32_t to_person,
 int  ipc_talk_send(const char *to_userid, const char *from_userid,
                    pid_t from_pid, int from_uslot, int sig, int is_urgent);
 int  ipc_chat_connect(void);
-int  ipc_sub(uint32_t bid, aidu_t aid);
-int  ipc_unsub(uint32_t bid, aidu_t aid);
-int  ipc_pub(uint32_t bid, aidu_t aid, const char *text, uint64_t fsize);
+int  ipc_sub(uint32_t bid, uint64_t aid);
+int  ipc_unsub(uint32_t bid, uint64_t aid);
+int  ipc_pub(uint32_t bid, uint64_t aid, const char *text, uint64_t fsize);
 int  ipc_chess_create_session(const char *caller, const char *callee, int sig);
 int  ipc_chess_join_session(const char *callee, const char *caller);
 int  ipc_read_packet(int fd, ipc_hdr_t *hdr, void *payload_buf, size_t bufsz);

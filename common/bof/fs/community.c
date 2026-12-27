@@ -21,6 +21,10 @@ bof_fs_edit_community(void *ctx GCC_UNUSED, const bof_actor_t *actor GCC_UNUSED,
 {
     boardheader_t bh = *getbcache(req->bbs_board_id);
 
+    // Fewer than BOF_MODERATORS_MAX.
+    if ((req->set & BOF_COMMUNITY_MODERATORS) &&
+        req->community->nmoderators > MAX_BMs)
+        return BOF_ERR_INVALID_BODY_FIELD;
     bof_community_export_stored(&bh, req->community, req->set,
                                 req->bbs_attr_mask);
     return store_boardheader(&bh, req->bbs_board_id) == 0 ? BOF_OK :
@@ -36,6 +40,8 @@ bof_fs_create_community(void *ctx GCC_UNUSED,
     boardheader_t bh = { .brdname = "" };
     int bid = req->bbs_board_id;
 
+    if (req->community->nmoderators > MAX_BMs)
+        return BOF_ERR_INVALID_BODY_FIELD;
     bof_community_export_stored(&bh, req->community, BOF_COMMUNITY_ALL, 0);
     if (bid > 0) {
         if (store_boardheader(&bh, bid) != 0)

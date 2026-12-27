@@ -9,7 +9,7 @@
 #ifndef INCLUDE_PERSON_SVC_H
 #define INCLUDE_PERSON_SVC_H
 
-#include "bof_struct.h"
+#include "bof_const.h"
 
 struct bof_bbs_account_t;
 struct bof_bbs_counters_t;

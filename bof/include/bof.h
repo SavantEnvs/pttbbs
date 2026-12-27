@@ -466,7 +466,7 @@ typedef struct bof_bbs_account_t {
  * email_already_exists, bbs_email_blocked (its email, if any). */
 bof_error_t bof_bbs_register(const bof_actor_t *actor,
                              const bof_bbs_account_t *a, const char *ip,
-                              int *person_id);
+                             int *person_id);
 
 /* BBS: whether new accounts are taken now (no NO_REG in BBSHOME). */
 int bof_bbs_registration_open(void);
@@ -484,9 +484,8 @@ bof_error_t bof_bbs_create_account(const bof_actor_t *actor,
                                    const bof_bbs_account_t *a, const char *ip,
                                    int *person_id, int *approved);
 
-/* BBS: the account as backup (from a backup of the accounts) has
- * it, but its password and 2FA, at once. Only an account
- * admin, with bbs_person. */
+/* BBS: the account as backup (from a backup of the accounts) has it, but its
+ * password and 2FA, at once. Only an account admin, with bbs_person. */
 bof_error_t bof_bbs_restore_account(const bof_actor_t *actor,
                                     const bof_person_ref_t *person,
                                     const bof_bbs_account_t *backup);
@@ -507,8 +506,8 @@ bof_error_t bof_bbs_transfer(const bof_actor_t *actor,
                              const bof_bbs_transfer_t *req,
                              int64_t *before, int64_t *after);
 
-/* The password (Lemmy's ChangePassword), as its hashes (pw_fhash and
- * pw_bhash, as accounts have them); person.svc also ends the web logins. */
+/* The password (Lemmy's ChangePassword), as its hashes, those of
+ * bof_bbs_account_t; person.svc also ends the web logins. */
 typedef struct bof_bbs_set_password_t {
     bof_person_ref_t person;
     const char *bbs_fhash, *bbs_bhash;

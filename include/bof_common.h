@@ -1,5 +1,6 @@
 /*
- * bof_common.h - names of files and constants that the BBS and bof share.
+ * bof_common.h - names of files and constants of the BBS, beyond those of
+ * bof_const.h.
  * From the headers of pttbbs, see its LICENSE.
  */
 
@@ -9,49 +10,30 @@
 #include <stddef.h>
 
 #include "bof_config.h"
+#include "bof_const.h"
 
-#define STR_GUEST	"guest"	    // guest account
-#define STR_REGNEW	"new"	    // makes a new account
 #define STR_RECOVER	"/recover"  // recover function
-
-#ifndef GET_SVC_SOCKET
-#define GET_SVC_SOCKET(name) (BBSHOME "/run/" #name ".svc.sock")
-#endif
 
 // BBS Configuration Files
 #define FN_CONF_EDITABLE	"etc/editable"	    // files that sysops may edit
-#define FN_CONF_RESERVED_ID	"etc/reserved.id"   // IDs nobody may register
 #define FN_CONF_BINDPORTS	"etc/bindports.conf"   // ports to listen on
 #define FN_CONF_BANIP           BBSHOME "/etc/banip.conf"    // IPs that may not connect
 
 // BBS Data File Names
 #define FN_PASSWD       BBSHOME "/.PASSWDS"      /* User records */
 #define FN_USSONG       "ussong"        /* songs ordered */
-#define FN_POST_NOTE    "post.note"     /* notes shown before posting */
 #define FN_POST_BID     "post.bid"
 #define FN_MONEY        "etc/money"
-#define FN_OVERRIDES    "overrides"
-#define FN_REJECT       "reject"
 #define FN_WATER        "water"         // the former FN_MUTED
-#define FN_MUTED        "muted"        // users who may not post
 #define FN_MUTED_HISTORY "muted.history"  // of a board, made from modlog.audit
 #define FN_MUTED_ANNOUNCE "muted.announce"
-#define FN_MODLOG "modlog"  // moderators may edit it
-#define FN_MODLOG_AUDIT "modlog.audit"  // moderators may not
 #define FN_REMOVE_REASONS "remove.reasons"  // of the board, one a line
 #define FN_MUTE_REASONS "mute.reasons"  // of the board, one a line
 #define FN_REPORTS "reports"  // reports to the moderators (bof)
 #define FN_SITE_REPORTS "etc/reports"  // reports against the site rules (bof)
-#define FN_HIDDEN_POST "etc/hidden_post"  // body of hidden posts, if any (bof)
-#define FN_USER_MUTED_HISTORY "muted.history"  // of a user
 #define FN_BADPOST_HISTORY "badpost.history"
-#define FN_POLL_VOTERS  "can_vote"
-#define FN_VISABLE      "visable"	// (sic)
 #define FN_ALOHAED      "alohaed"       // whose logins to tell me
-#define FN_USIES        "usies"         /* BBS log */
 #define FN_ACCOUNT_EVENTS "log/account_events.log" /* accounts made and deleted, posted to Security daily */
-#define FN_DIR		".DIR"
-#define GEM_DIGEST_DIR  "DIGEST"        /* a directory of the gem area */
 #define FN_BOARD        ".BRD"          /* board list */
 #define FN_BOARD_LINKS  ".BRD.links"    /* board links: group_bid target_bid created_at */
 #define FN_BOARD_LINKS_LOCK ".BRD.links.lock"
@@ -65,11 +47,9 @@
  * (rotatelog snapshots it), caches to cache/. */
 #define DIR_SCRATCH       "tmp"
 #define DIR_SVC_TMP       "tmp/svc"
-#define DIR_PURGED_HOME   "purged/home"
 #define DIR_PURGED_BOARDS "purged/boards"
 #define DIR_PURGED_SONGS  "purged/songs"
 #define FN_BANIP_CACHE    "cache/banip.cache"
-#define FN_OVERRIDES    "overrides"
 #define FN_TICKET       "ticket"
 #define FN_TICKET_END   "ticket.end"
 #define FN_TICKET_SETUP "ticket.setup"   /* a new lottery being set up */
@@ -85,9 +65,7 @@
 #define FN_MAIL_ACCOUNT_SYSOP_DESC "etc/mail_account_sysop_desc"
 #define FN_CONTENT_ALERT "etc/content/alert"  // Notes in content alerts (content.svc)
 #define FN_ACTIVITY_ALERT "etc/activity_alert" // Notes in activity alerts (activity.svc)
-#define FN_POSTTYPE	"posttype"
 #define FN_FILE_SUSPICIOUS_DESC "etc/file_suspicious_desc"  // what FILE_SUSPICIOUS means
-#define FN_MAIL_NEWUSER_NOTICE "etc/mail_newuser_notice" // put in mails from new accounts
 #define FN_USERMEMO	"memo.txt"
 #define FN_BADLOGIN	"logins.bad"	// in BBSHOME & user directory
 #ifndef SZ_BADLOGIN_HISTORY
@@ -100,31 +78,8 @@
 #ifndef SZ_RECENTLOGIN
 #define SZ_RECENTLOGIN	(16000)		// size of max recent log before rotation
 #endif
-#define FN_RECENTPAY    "money.recent"
-#ifndef SZ_RECENTPAY
-#define SZ_RECENTPAY    (16000)
-#endif
-
-// The file of posts deleted.
-#ifndef FN_SAFEDEL
-#define FN_SAFEDEL	".deleted"
-#endif // FN_SAFEDEL
-
-// The indent of the fields of modlog records.
-#define MODLOG_INDENT       "  "
 
 #define FN_EDITHISTORY  ".history"
-
-/* Deleted posts leave a record (tombstone) on boards with at least this
- * many readers (0: always): it saves rewriting .DIR, keeps cursors from
- * jumping and shows why the post went. */
-#ifndef SAFE_ARTICLE_DELETE_NUSER
-#define SAFE_ARTICLE_DELETE_NUSER (50)
-#endif
-
-/* Opens every comment line nest.svc writes (see mbbsd/comments.c): ASCII
- * RS, which cannot be typed, so no text is taken for a comment. */
-#define COMMENT_LINE_MARK   '\x1e'
 
 /* Friends (userinfo_t.friend_online). */
 #define IRH 1   /* I reject him (effective: pure reject, excludes ISH). */
@@ -188,16 +143,8 @@ _Static_assert(USHM_SIZE <= (1 << FRIEND_ONLINE_SLOT_BITS),
 #endif
 #endif
 
-/* Kinds of titles, see subject_ex(). */
-#define SUBJECT_NORMAL      0
-#define SUBJECT_REPLY       1
-#define SUBJECT_FORWARD     2
-#define SUBJECT_HIDDEN      3
-#define SUBJECT_BLOCKED     4
-
 #define MAX_DISPLAY_SCORE (100)  /* score / comments capped at this */
 
-#define DAY_SECONDS	    (86400)
 #define MONTH_SECONDS	    (DAY_SECONDS*30)
 #define MILLISECONDS	    (1000)  // milliseconds of one second
 
@@ -207,15 +154,6 @@ _Static_assert(USHM_SIZE <= (1 << FRIEND_ONLINE_SLOT_BITS),
 
 #define likely(x)       __builtin_expect(!!(x), 1)
 #define unlikely(x)     __builtin_expect(!!(x), 0)
-
-#ifndef MIN
-#define	MIN(a,b)	(((a)<(b))?(a):(b))
-#endif
-#ifndef MAX
-#define	MAX(a,b)	(((a)>(b))?(a):(b))
-#endif
-
-#define ARRAY_SIZE(x)	(sizeof(x) / sizeof(x[0]))
 
 #ifndef MACROSTRLEN
 #define MACROSTRLEN(x)	(sizeof(x) - 1)

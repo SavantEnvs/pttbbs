@@ -12,7 +12,7 @@ import (
 	"unicode/utf8"
 )
 
-// Bits of fileheader_t.filemode (bof/include/bof_struct.h); some mean one thing
+// Bits of fileheader_t.filemode (bof/include/bof_const.h); some mean one thing
 // in mailboxes and another elsewhere.
 const (
 	FileLocal           = 0x0001 // non-mail

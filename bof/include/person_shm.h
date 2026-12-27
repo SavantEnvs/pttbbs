@@ -21,7 +21,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include "bof_struct.h"
+#include "bof_const.h"
 
 #define PERSON_SHM_VERSION 3
 #define PSHM_GONE UINT32_MAX
@@ -103,14 +103,6 @@ uint32_t person_shm_count(void);
 uint32_t person_find(const char *userid, char *rightid);
 /* The userid of an account (into buf); 0, or -1 if none. */
 int      person_userid(uint32_t person_id, char *buf, size_t sz);
-/* A user_t (board moderators): PERSON_TAG | person ID (old ones, a slot
- * of .PASSWDS, are converted at the upgrade). The person ID of u, 0 if
- * none. */
-uint32_t user_person(const user_t *u);
-/* Sets u to person (a slot key, without person.svc, as the old user_t). */
-void     user_set_person(user_t *u, uint32_t person);
-/* The userid of u into buf; 0, or -1 if none. */
-int      user_name(const user_t *u, char *buf, size_t sz);
 /* Whether the SHM is there and built. */
 int      person_shm_ready(void);
 /* Another name for the SHM (tests); NULL: PERSON_SHM_NAME. */

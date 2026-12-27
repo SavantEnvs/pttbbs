@@ -73,7 +73,7 @@ static inline time_t time4_to_time(time4_t t) {
     return (time_t)(uint32_t)t;
 }
 
-/* time_t to time4_t, e.g. for fileheader_t: the low 32 bits, read back as
+/* time_t to time4_t, e.g. for the records of a BBS: the low 32 bits, read back as
  * unsigned by time4_to_time() (until 2106) */
 static inline time4_t time_to_time4(time_t t) {
     return (time4_t)(uint32_t)t;
@@ -170,7 +170,7 @@ off_t   dashs(const char *fname);
 time_t  dasht(const char *fname);
 int dashf(const char *fname);
 int dashd(const char *fname);
-/* dasht() for time4_t: fileheader_t, now and the time4 helpers */
+/* dasht() for time4_t, now and the time4 helpers */
 static inline time4_t dasht4(const char *fname) {
     return time_to_time4(dasht(fname));
 }

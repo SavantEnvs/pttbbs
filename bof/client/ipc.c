@@ -9,6 +9,10 @@
 #include "client_int.h"
 #include "ipc.h"
 
+// A post as a topic: its ID without where it is in the list, which the BBS
+// may put above these bits.
+#define AID_TOPIC(aid) ((aid) & 0x00001FFFFFFFFFFFULL)
+
 static char ipc_socket[PATHLEN] = GET_SVC_SOCKET(ipc);
 static char xchat_socket[PATHLEN] = IPC_XCHAT_SOCK_PATH;
 static char chess_socket[PATHLEN] = IPC_CHESS_SOCK_PATH;
@@ -531,9 +535,9 @@ ipc_chat_connect(void)
 }
 
 int
-ipc_sub(uint32_t bid, aidu_t aid)
+ipc_sub(uint32_t bid, uint64_t aid)
 {
-    aidu_t raw_aid = aidu_raw(aid);
+    uint64_t raw_aid = AID_TOPIC(aid);
     if (bid == 0 || raw_aid == 0)
         return -1;
 
@@ -569,9 +573,9 @@ ipc_sub(uint32_t bid, aidu_t aid)
  * UNSUB is applied before any later SUB on the same connection. Returns 0 if
  * the request was sent (or there is no connection to unsubscribe from). */
 int
-ipc_unsub(uint32_t bid, aidu_t aid)
+ipc_unsub(uint32_t bid, uint64_t aid)
 {
-    aidu_t raw_aid = aidu_raw(aid);
+    uint64_t raw_aid = AID_TOPIC(aid);
     if (bid == 0 || raw_aid == 0)
         return -1;
 
@@ -602,9 +606,9 @@ ipc_unsub(uint32_t bid, aidu_t aid)
 }
 
 int
-ipc_pub(uint32_t bid, aidu_t aid, const char *text, uint64_t fsize)
+ipc_pub(uint32_t bid, uint64_t aid, const char *text, uint64_t fsize)
 {
-    aidu_t raw_aid = aidu_raw(aid);
+    uint64_t raw_aid = AID_TOPIC(aid);
     if (bid == 0 || raw_aid == 0 || !text)
         return -1;
 

@@ -292,7 +292,7 @@ typedef struct {
     uint32_t nodes;
     uint64_t bytes;
     int64_t  mtime;
-} PACKSTRUCT wire_record_t;
+} __attribute__((packed)) wire_record_t;
 
 typedef struct {
     int64_t  modified;
@@ -301,7 +301,7 @@ typedef struct {
     int16_t  upvote, downvote;
     uint16_t comments;
     uint16_t len[4];  // name, owner, date, title
-} PACKSTRUCT wire_meta_t;
+} __attribute__((packed)) wire_meta_t;
 
 // Reads a meta into h (NULL: skips it), its texts in the memory encoding.
 static int

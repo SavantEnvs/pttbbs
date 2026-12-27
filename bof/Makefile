@@ -81,9 +81,10 @@ check-ascii:
 	@! LC_ALL=C grep -nP '[^\x00-\x7F]' *.[ch] include/*.h */*.c */*/*.[ch] \
 		$$(ls -d */*.h 2>/dev/null) | grep -av '^service/'
 
-# No headers of the BBS (include/bof_host.h has what is called of it) but
-# these; as the compiler saw them, but for gateway_var.o, which is of it.
-HOST_HEADERS:=	bof_config.h statistic.h thread_safety_analysis.h
+# No headers of the BBS (include/bof_host.h has what is called of it) but the
+# settings of the site; as the compiler saw them, but for gateway_var.o, which
+# is of it.
+HOST_HEADERS:=	bof_config.h
 check-headers: $(OBJS) $(OBJDIR)/gateway.o
 	@! grep -ohE '$(subst .,\.,$(SRCROOT))/include/[^ :]*' $(OBJS:.o=.d) $(OBJDIR)/gateway.d | \
 		sort -u | grep -vxF $(HOST_HEADERS:%=-e '$(SRCROOT)/include/%')

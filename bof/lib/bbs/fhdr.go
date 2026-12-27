@@ -16,7 +16,7 @@ import (
 )
 
 // CheckFileheader tells whether package fhdr matches fileheader_t and
-// IDLEN as built (bof/include/bof_struct.h).
+// IDLEN as built (bof/include/bof_const.h).
 func CheckFileheader() error {
 	var h C.fileheader_t
 	for _, f := range []struct {

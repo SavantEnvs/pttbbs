@@ -290,22 +290,21 @@ only through `bof_site`. Programs link both with `$(BOF_LIBS)`
 | Directory | What | Header |
 |---|---|---|
 | `common/bof/files/` | The files of a BBS, as primitives with no actor or rules: records of lists, the content of posts, the line of a comment, aggregate boards, the time capsule | [`include/bof_files.h`](../include/bof_files.h) |
-| `common/bof/convert.c`, `host.c` | The records of the BBS from and to the structs of BoF (import and export); the lists and the board cache as BoF asks for them (`bof_host.h`) | [`include/bof_convert.h`](../include/bof_convert.h) |
+| `common/bof/convert.c`, `host.c`, `common/bbs/accounts.c` | The records of the BBS from and to the structs of BoF (import and export); the lists and the board cache as BoF asks for them (`bof_host.h`) | [`include/bof_convert.h`](../include/bof_convert.h) |
 | `common/bof/fs/` | The files backend (`bof_community_files`): the calls of the API done with the files; of the mailboxes (`bof_mailbox_files`, `mail.c`) | [`include/bof_fs.h`](../include/bof_fs.h) |
 
 Posts and mails in the API are `bof_post_t` and boards `bof_community_t`,
-whichever backend keeps them; the records of the BBS (`fileheader_t` of
-`.DIR`, `boardheader_t` of `.BRD` and the board cache) are known only to it.
+whichever backend keeps them, and accounts `bof_bbs_account_t`; the records
+of the BBS (`fileheader_t` of `.DIR`, `boardheader_t` of `.BRD` and the board
+cache, `userec_t`: `include/bof_struct.h`) are known only to it.
 The files backend converts at its edge, and mbbsd, whose lists read `.DIR`,
 only where it calls BoF. An export changes the fields that differ and keeps
 the rest of the record, and tells what it had no room for.
 
 The headers of BoF are in `bof/include/` (`pttbbs.mk` adds it to the
-include path), so everything of BoF is under `bof/`. The formats that it
-shares with the BBS are there too, in ASCII: `bof_struct.h` (the records in
-files and SHM), `bof_perm.h` (permissions) and `bof_common.h` (names of
-files, constants). `pttstruct.h`, `perm.h` and `common.h` in `include/` add
-what only the screens of mbbsd use.
+include path), so everything of BoF is under `bof/`. What it must agree on
+with the BBS, whose headers take it from there, is in `bof_const.h`: sizes,
+the bits of posts, boards and accounts, names of files.
 
 BoF sources are plain ASCII C; the texts that people see are in
 `bof_strings.h`, defined by the site (`common/bbs/bof_strings.c`), and its
@@ -315,8 +314,7 @@ settings in `bof_config.h`, which `mk/bof_config.py` makes from
 What BoF calls of the BBS (paths, the board cache, accounts, whether a name
 is valid) is in `bof_host.h`: a BBS that links BoF defines those functions,
 those texts and `bof_site`. So BoF includes no header of the BBS but
-`bof_config.h` and the two that `bof_struct.h` needs (`statistic.h` and
-`thread_safety_analysis.h`); `make test` checks it. It cannot use the
+`bof_config.h`; `make test` checks it. It cannot use the
 globals of a session (the current user, board) either: callers pass what
 BoF needs. The exception is the read marks
 (`readmarks.c`), which BoF keeps for the person in session, one per process,
@@ -331,6 +329,4 @@ BoF is designed and written by [Hung-Te Lin (piaip)](http://github.com/hungte).
 ## License
 
 BoF is licensed under the [MIT License](LICENSE) (SPDX: `MIT`), every
-file of it but `include/bof_struct.h`, `include/bof_perm.h` and
-`include/bof_common.h`, which are from the headers of pttbbs and under its
-license.
+file of it.

@@ -213,7 +213,7 @@ typedef struct {
     uint32_t multi;
     uint16_t filemode;
     uint16_t len[7];  // filename, date, owner, title, creator, recipient, deleted_by
-} PACKSTRUCT mail_record_t;
+} __attribute__((packed)) mail_record_t;
 
 // Reads a record into out (NULL: skips it), its texts in the memory encoding.
 static int

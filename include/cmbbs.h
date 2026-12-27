@@ -191,6 +191,15 @@ int reload_today_is(int hour);
 void hbflreload(int bid);
 int is_hidden_board_friend(int bid, uint32_t person);
 
+/* A user_t (board moderators): PERSON_TAG | person ID (old ones, a slot
+ * of .PASSWDS, are converted at the upgrade). The person ID of u, 0 if
+ * none. */
+uint32_t user_person(const user_t *u);
+/* Sets u to person (0: nobody). */
+void     user_set_person(user_t *u, uint32_t person);
+/* The userid of u into buf; 0, or -1 if none. */
+int      user_name(const user_t *u, char *buf, size_t sz);
+
 /* passwd: person.svc keeps the records (userec_t). */
 /* How accounts verified themselves: an email, a phone. Kept by
  * person.svc; do not change the values. */

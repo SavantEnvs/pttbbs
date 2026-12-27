@@ -19,7 +19,7 @@
 #include <stdint.h>
 #include <time.h>
 
-#include "bof_struct.h"
+#include "bof_const.h"
 #include "bof_util.h"
 
 /* Attaches the memory that the BBS shares, before bof is used (gateway.c):
@@ -130,8 +130,8 @@ void setbtotal(int bid);
 void board_touch_sr(int bid, time_t now_time);
 int purge_user_account(int id, const char *userid, const char *action_tag,
                        uint32_t by, const char *reason);
-/* The n-th (from 1) session of a person, or NULL. */
-userinfo_t *utmp_person(uint32_t person, int n);
+/* The process of the (first) session of a person, or 0. */
+pid_t bof_host_session_pid(uint32_t person);
 int userlist_has(const char *fpath, const char *userid);
 int mail_internet(const char *fpath, const char *title, const char *rcpt,
                   const char *from);

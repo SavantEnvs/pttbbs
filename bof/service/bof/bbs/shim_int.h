@@ -24,7 +24,6 @@
 #include "ansi.h"
 #include "bof_charset.h"
 #include "bof_host.h"
-#include "bof_record.h"
 #include "bof_util.h"
 #include "cleanup.h"
 #include "gem.h"
@@ -34,10 +33,8 @@
 #include "register_svc.h"
 #include "uflags.h"
 #include "bof.h"
-#include "bof_common.h"
-#include "bof_perm.h"
+#include "bof_const.h"
 #include "bof_strings.h"
-#include "bof_struct.h"
 #include "shim.h"
 
 /* Of the BBS (mbbsd/var.c), without the globals of its sessions. */

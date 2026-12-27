@@ -231,3 +231,42 @@ bof_host_find_account(const char *name, bof_bbs_account_t *out)
         return -1;
     return id;
 }
+
+uint32_t
+user_person(const user_t *u)
+{
+    uint32_t v = (uint32_t)u->unum;
+
+    if (!v)
+        return 0;
+    // Old ones (a slot of .PASSWDS) were converted at the upgrade.
+    return (v & PERSON_TAG) ? v & ~PERSON_TAG : 0;
+}
+
+void
+user_set_person(user_t *u, uint32_t person)
+{
+    person_shm_entry_t e;
+
+    memset(u, 0, sizeof(*u));
+    if (!person)
+        return;
+    u->unum = (int)(PERSON_TAG | person);
+    // published, as firstlogin was (old readers see no slot).
+    if (person_shm_get(person, &e))
+        u->firstlogin = (time4_t)e.published;
+}
+
+int
+user_name(const user_t *u, char *buf, size_t sz)
+{
+    uint32_t person = user_person(u);
+    return person ? person_userid(person, buf, sz) : -1;
+}
+
+pid_t
+bof_host_session_pid(uint32_t person)
+{
+    userinfo_t *u = person ? utmp_person(person, 1) : NULL;
+    return u && u->person_id == person && u->pid > 0 ? u->pid : 0;
+}

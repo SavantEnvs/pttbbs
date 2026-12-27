@@ -52,7 +52,7 @@ shim_create_account(const char *name, const char *from, const char *fhash,
     return err;
 }
 
-// Not in shim_create_account(): UTF-8 is longer than userec_t has room for.
+// Not in shim_create_account(): person.svc takes them as changes.
 int
 shim_save_profile(int id, const char *nickname, const char *realname,
                   const char *career, const char *address)

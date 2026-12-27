@@ -33,10 +33,8 @@
 #include <sys/types.h>
 
 #include "bof_charset.h"
-#include "bof_common.h"
+#include "bof_const.h"
 #include "bof_host.h"
-#include "bof_record.h"
-#include "bof_struct.h"
 #include "bof_util.h"
 #include "cleanup.h"
 #include "friend_svc.h"

@@ -52,7 +52,7 @@ shim_set_staff(const char *user, const char *from, const char *board,
 
     if ((err = enter_admin(&x, user, from, board)) != BOF_OK)
         return err;
-    if (npersons > MAX_BMs)
+    if (npersons > (int)ARRAY_SIZE(c.moderators))
         return BOF_ERR_INVALID_BODY_FIELD;
     memset(&c, 0, sizeof(c));
     for (int i = 0; i < npersons; i++)

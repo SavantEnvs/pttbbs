@@ -394,6 +394,12 @@ test_edit_settings(void)
     free(log);
     logins = 2551;
     EXPECT_INT(bof_bbs_edit_settings(&a, &req), BOF_ERR_INVALID_BODY_FIELD);
+    // More moderators than a board has room for.
+    bof_community_t many = { .nmoderators = MAX_BMs + 1 };
+    EXPECT_INT(bof_edit_community(&(bof_actor_t){ .name = "SYSOP" },
+        &(bof_edit_community_t){ .bbs_board_id = bid, .community = &many,
+                                 .set = BOF_COMMUNITY_MODERATORS }),
+        BOF_ERR_INVALID_BODY_FIELD);
 }
 
 static void

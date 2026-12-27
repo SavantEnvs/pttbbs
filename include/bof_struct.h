@@ -15,25 +15,17 @@
 #include "statistic.h"	// for MAX_STATS
 #include "bof_util.h"   // for time4_t
 #include "bof_common.h"
+#include "bof_const.h"
 #include "thread_safety_analysis.h"
-
-// warning: because some other places is using #IDLEN to convert as string,
-// so don't quote it - otherwise those code will fail.
-#define IDLEN	     12     /* Length of bid/uid */
-#define BRDNAME_SIZE (IDLEN + 1)
-#define IPV4LEN	    (15)    /* a.b.c.d form */
 
 // GCC pragma to prevent paddings
 #define PACKSTRUCT	__attribute__ ((packed))
 
-#define PW_PLAIN_LEN    72        /* Length of valid input password length (without NUL), based on bcrypt */
-#define PW_PLAIN_SIZE   (PW_PLAIN_LEN+1) /* Size of valid input password length (incl NUL) */
 #define PW_FHASH_SIZE   14        /* Size of fcrypt password hash (13+NUL) */
 #define PW_BHASH_SIZE   64        /* Size of long password hash (bcrypt=60+NUL=61 for now, pad to 64) */
 #define TFA_INPUT_LEN   8         /* 6-digits TOTP or 8-digits recovery codes */
 
 #define REGLEN     38             /* Length of registration data */
-#define EMAILSZ    50             /* Size of email field */
 
 #define PASSWD_VERSION	4194
 
@@ -120,12 +112,8 @@ typedef struct userec_t {
 } PACKSTRUCT userec_t;
 
 /* userec_t.chatmsg and userinfo_t.chatmsg: who may send chat messages and
- * game requests. */
-#define CHATMSG_OFF		(0)	/* nobody */
-#define CHATMSG_ON		(1)	/* everybody but the reject list */
-/* 2 and 3 were DISABLE and ANTIWB; old accounts read them as OFF. */
-#define CHATMSG_FRIENDONLY	(4)	/* friends only */
-
+ * game requests (CHATMSG_*). 2 and 3 were DISABLE and ANTIWB; old accounts
+ * read them as OFF. */
 #define CHATMSG_MODES		(5)	/* bound of the stored values */
 #define CHATMSG_NORMALIZE(m) \
     ((m) == CHATMSG_ON || (m) == CHATMSG_FRIENDONLY ? (m) : CHATMSG_OFF)
@@ -136,15 +124,7 @@ typedef struct userec_t {
 #define CHATMSG_ACCEPTS(m, fri_stat) \
     ((m) == CHATMSG_ON || ((m) == CHATMSG_FRIENDONLY && ((fri_stat) & HFM)))
 
-#define BTLEN      41             /* Length of board title */
 #define BCLEN      4              /* Length of board class */
-
-/* flags for userec_t.u_2fa */
-typedef enum {
-    U_2FA_OFF = 0,
-    U_2FA_ALWAYS = 1,
-    U_2FA_NEWIP = 2,
-} U_2FA;
 
 typedef uint64_t aidu_t;
 
@@ -242,38 +222,7 @@ typedef struct boardheader_t { /* 256 bytes */
 } PACKSTRUCT boardheader_t;
 _Static_assert(sizeof(boardheader_t) == 256, "boardheader_t size mismatch");
 
-// Nearly full: the next ones need a second field, from the pads.
-// #define BRD_NOZAP       	0x00000001
-#define BRD_NOCOUNT		0x00000002	/* not in the statistics */
-//#define BRD_NOTRAN		0x00000004
-#define BRD_GROUPBOARD		0x00000008
-#define BRD_HIDE		0x00000010	/* only its members may read */
-#define BRD_POSTMASK		0x00000020	/* level limits posting, not reading */
-#define BRD_ANONYMOUS		0x00000040
-#define BRD_DEFAULTANONYMOUS	0x00000080
-#define BRD_NOCREDIT		0x00000100	/* no reward for posts */
-#define BRD_PETITION		0x00000200
-#define BRD_WARNEL		0x00000400	/* warned to be closed */
-#define BRD_TOP			0x00000800	/* the group of hot boards */
-#define BRD_NO_COMMENTS		0x00001000
-#define BRD_ANGELANONYMOUS	0x00002000
-#define BRD_BMCOUNT		0x00004000
-#define BRD_SYMBOLIC		0x00008000	/* reserved, unused: was board links */
-#define BRD_NO_DOWNVOTE		0x00010000
-//#define BRD_LOCALSAVE		0x00020000
-#define BRD_RESTRICTEDPOST	0x00040000	/* only its members may post */
-#define BRD_NOREG_CAN_POST	0x00080000
-#define BRD_COOLDOWN		0x00100000	/* slow mode */
-#define BRD_CPLOG		0x00200000	/* note crossposts in the post */
-#define BRD_NO_FAST_COMMENT	0x00400000
-#define BRD_COMMENT_SHOWIP	0x00800000
-#define BRD_OVER18		0x01000000
-#define BRD_NOREPLY		0x02000000
-#define BRD_ALIGNEDCMT		0x04000000
-#define BRD_NOSELFDELPOST       0x08000000      /* authors may not delete */
-#define BRD_BM_MASK_CONTENT	0x10000000	/* moderators may mask text */
-#define BRD_SCORE		0x20000000
-#define BRD_COMMENT_READONLY	0x40000000	/* no edits of comments */
+// brdattr is nearly full: the next ones need a second field, from the pads.
 
 /* The bit index of a BRD_* flag, e.g. for str_permboard. */
 #define BRD_INDEX(flag)		__builtin_ctz(flag)
@@ -326,9 +275,6 @@ typedef struct board_children_t {
 #define BRD_LOTTERY_OPEN	1	/* ticket: taking bets, or being set up */
 #define BRD_LOTTERY_CLOSED	2	/* ticket.end(.lock): awaiting the draw */
 
-#define TTLEN      64             /* Length of title */
-#define FNSIZE     22             /* Size of filename, with its NUL */
-#define FNLEN      (FNSIZE - 1)   /* Length of filename, without NUL */
 /* What fileheader_t.filename was; the rest of it (reserved, downvote) is
  * still the file name to older binaries, which stop at its NUL. Also the
  * length of file names in formats shared with them (IPC). */
@@ -358,29 +304,7 @@ _Static_assert(sizeof(((fileheader_t *)0)->filename) +
 /* The net score of a post (upvotes - downvotes). */
 #define FHDR_SCORE(fh) ((int)(fh)->upvote - (int)(fh)->downvote)
 
-#define FILE_LOCAL      0x0001  /* local saved,  non-mail */
-#define FILE_READ       0x0001  /* already read, mail only */
-#define FILE_MARKED     0x0002  /* non-mail + mail */
-#define FILE_DIGEST     0x0004  /* was in the old digest; no longer set */
-#define FILE_REPLIED    0x0004  /* replied,      mail only */
-#define FILE_BOTTOM     0x0008  /* push_bottom,  non-mail */
-#define FILE_MULTI      0x0008  /* multi send,   mail only */
-#define FILE_SOLVED     0x0010  /* problem solved, sysop/BM non-mail only */
-#define FILE_HIDE       0x0020  /* hidden: in announce; a locked post */
-#define FILE_BM         0x0040  /* BM only,	in announce */
-#define FILE_PETITION   0x0040  /* for petition, in non-announce */
-#define FILE_LEGACY_ANONYMOUS 0x0080 /* deprecated: legacy anonymous file */
-#define FILE_SUSPICIOUS 0x0100    /* marked as suspicious */
-
-#define INVALIDMONEY_MODES (FILE_DIGEST | FILE_PETITION)
-
-
-#define ANSILINELEN (511)            /* Maximum Screen width in chars */
-#define STRLEN     80             /* Length of most string data */
-
 // Alerts for the sessions of a person, sent through ipc.svc (sendalert()).
-#define ALERT_NEW_MAIL        (0x01)
-#define ALERT_PWD_PERM	      (0x02)
 
 // userinfo_t.angelpause values
 #define ANGELPAUSE_NONE	    (0)	// reject none (accept all)
