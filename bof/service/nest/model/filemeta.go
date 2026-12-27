@@ -5,7 +5,7 @@ package model
 
 import "strings"
 
-// Bits of fileheader_t.filemode (include/pttstruct.h) for board posts that
+// Bits of fileheader_t.filemode (bof/include/bof_struct.h) for board posts that
 // decide how fileheader_t.multi is interpreted.
 const (
 	FilePetition        = 0x0040 // FILE_PETITION: multi is not used (petitions follow the board's limits)

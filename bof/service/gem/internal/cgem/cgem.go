@@ -9,7 +9,7 @@ package cgem
 /*
 #include <stdlib.h>
 #include "cmbbs.h"
-#include "common.h"
+#include "bof_common.h"
 #include "gem.h"
 */
 import "C"

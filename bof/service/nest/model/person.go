@@ -28,7 +28,7 @@ func ServiceName(name string) string {
 // author cannot be resolved any more).
 //
 // Records written before person IDs keep the BBS account instead: user_t
-// of include/pttstruct.h ({ int unum; time4_t firstlogin; }) as one 64-bit
+// of bof/include/bof_struct.h ({ int unum; time4_t firstlogin; }) as one 64-bit
 // integer with the same bits as in (little-endian) memory, i.e. firstlogin
 // << 32 | unum, unum the slot of .PASSWDS. firstlogin 0 with a usernum is
 // the author of a legacy anonymous post whose account cannot be told any

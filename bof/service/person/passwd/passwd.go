@@ -14,8 +14,8 @@ package passwd
 #include <string.h>
 #include <unistd.h>
 #include "cmbbs.h"
-#include "common.h"
-#include "perm.h"
+#include "bof_common.h"
+#include "bof_perm.h"
 #include "person_shm.h"
 
 static int p_max_users(void) { return MAX_USERS; }

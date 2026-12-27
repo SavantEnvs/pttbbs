@@ -12,7 +12,7 @@ package bbs
 #include <string.h>
 #include <unistd.h>
 #include "cmbbs.h"
-#include "common.h"
+#include "bof_common.h"
 #include "ipc.h"
 
 // The nickname of the account of person id, as stored; -1 if none.

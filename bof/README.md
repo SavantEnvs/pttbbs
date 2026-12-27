@@ -282,7 +282,11 @@ The sources are in three parts:
 | `bof/person/` | The person.svc backend of the accounts (`bof_person_svc`) | [`bof/include/bof_storage.h`](include/bof_storage.h), [`include/cmbbs.h`](../include/cmbbs.h) |
 
 The headers of BoF are in `bof/include/` (`pttbbs.mk` adds it to the
-include path), so everything of BoF is under `bof/`.
+include path), so everything of BoF is under `bof/`. The formats that it
+shares with the BBS are there too, in ASCII: `bof_struct.h` (the records in
+files and SHM), `bof_perm.h` (permissions) and `bof_common.h` (names of
+files, constants). `pttstruct.h`, `perm.h` and `common.h` in `include/` add
+what only the screens of mbbsd use.
 
 BoF sources are plain ASCII C (Big5 texts are macros in
 `include/common.h`); they use the shared headers in `include/` and the

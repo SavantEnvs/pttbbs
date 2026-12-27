@@ -9,7 +9,7 @@ package cmailbox
 /*
 #include <stdlib.h>
 #include "cmbbs.h"
-#include "common.h"
+#include "bof_common.h"
 #include "mailbox.h"
 */
 import "C"

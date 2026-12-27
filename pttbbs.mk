@@ -41,7 +41,7 @@ BBSHOME?=	$(if $(CONF_BBSHOME),$(CONF_BBSHOME),$(HOME))
 
 # Go caches cgo builds without watching include/ or the C libraries; a
 # hash of them in CGO_CFLAGS (-DPTT_CGO_DEPS) builds them again on change.
-CGO_DEPS_HASH=	$(shell cat $(SRCROOT)/pttbbs.conf $(SRCROOT)/include/*.h \
+CGO_DEPS_HASH=	$(shell cat $(SRCROOT)/pttbbs.conf $(SRCROOT)/include/*.h $(SRCROOT)/bof/include/*.h \
 		$(SRCROOT)/common/*/lib*.a 2>/dev/null | cksum | cut -d' ' -f1)
 
 # BUILD_UTF8=1 builds the libraries (common/, bof/) with texts in UTF-8

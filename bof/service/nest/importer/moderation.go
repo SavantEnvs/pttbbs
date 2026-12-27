@@ -31,7 +31,7 @@ import (
 	"bof/service/nest/storage"
 )
 
-// The labels of bof's modlog records (include/common.h), in UTF-8.
+// The labels of bof's modlog records (common/bbs/bof_strings.c), in UTF-8.
 const (
 	modlogBy     = "執行"
 	modlogEdited = "編輯管理紀錄"

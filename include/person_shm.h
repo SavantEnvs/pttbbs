@@ -21,7 +21,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include "pttstruct.h"
+#include "bof_struct.h"
 
 #define PERSON_SHM_VERSION 3
 #define PSHM_GONE UINT32_MAX

@@ -12,7 +12,7 @@ GO_ENV=	CC="$(CC)" \
 	CGO_LDFLAGS="-L$(ABS_SRCROOT)/bof -lbof_gateway-utf8 -L$(ABS_SRCROOT)/common/bbs -lcmbbs-utf8 -L$(ABS_SRCROOT)/common/sys -lcmsys-utf8 -L$(ABS_SRCROOT)/common/osdep -losdep-utf8 $(LDLIBS)"
 # Go does not watch the C libraries: their hash (taken after libs) in
 # CGO_CFLAGS makes it link again.
-DEPS=	deps=$$(cat $(ABS_SRCROOT)/pttbbs.conf $(ABS_SRCROOT)/include/*.h \
+DEPS=	deps=$$(cat $(ABS_SRCROOT)/pttbbs.conf $(ABS_SRCROOT)/include/*.h $(ABS_SRCROOT)/bof/include/*.h \
 		$(ABS_SRCROOT)/bof/*-utf8.a $(ABS_SRCROOT)/common/*/*-utf8.a | \
 		cksum | cut -d' ' -f1)
 

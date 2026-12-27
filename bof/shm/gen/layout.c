@@ -9,8 +9,8 @@
 #include <stddef.h>
 #include <stdio.h>
 #include "cmbbs.h"
-#include "common.h"
-#include "perm.h"
+#include "bof_common.h"
+#include "bof_perm.h"
 #include "person_shm.h"
 
 #define N(name, v)      printf("\t%s = %llu\n", name, (unsigned long long)(v))

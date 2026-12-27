@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
 // SPDX-License-Identifier: MIT
 
-// Package fhdr is fileheader_t (include/pttstruct.h) for the services: the
+// Package fhdr is fileheader_t (bof/include/bof_struct.h) for the services: the
 // records of .DIR and of the wire of gem.svc and mailbox.svc, IDLEN (the
 // longest userid, which its owner holds), and the conversion of their
 // texts between the encodings of the BBS and the UTF-8 the services keep
@@ -14,7 +14,7 @@ package fhdr
 
 import "bytes"
 
-// IDLen is IDLEN (include/pttstruct.h): the longest userid.
+// IDLen is IDLEN (bof/include/bof_struct.h): the longest userid.
 const IDLen = 12
 
 // Size is sizeof(fileheader_t).

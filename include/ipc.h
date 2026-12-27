@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 #include <sys/types.h>
-#include "pttstruct.h"
+#include "bof_struct.h"
 
 #define IPC_MAGIC           0x49504356  /* 'IPCV' */
 #define IPC_VERSION         1

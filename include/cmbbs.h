@@ -1,7 +1,7 @@
 #ifndef LIBBBS_H_
 #define LIBBBS_H_
 
-#include "pttstruct.h" /* for fileheader_t */
+#include "bof_struct.h" /* for fileheader_t */
 #include "ipc.h"
 
 /* name.c */
