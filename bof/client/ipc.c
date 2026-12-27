@@ -9,6 +9,18 @@
 #include "client_int.h"
 #include "ipc.h"
 
+static char ipc_socket[PATHLEN] = GET_SVC_SOCKET(ipc);
+static char xchat_socket[PATHLEN] = IPC_XCHAT_SOCK_PATH;
+static char chess_socket[PATHLEN] = IPC_CHESS_SOCK_PATH;
+
+void
+ipc_set_socket_dir(const char *dir)
+{
+    snprintf(ipc_socket, sizeof(ipc_socket), "%s/ipc.svc.sock", dir);
+    snprintf(xchat_socket, sizeof(xchat_socket), "%s/xchat.ipc.sock", dir);
+    snprintf(chess_socket, sizeof(chess_socket), "%s/chess.ipc.sock", dir);
+}
+
 #define IPC_BACKOFF_INIT_SEC  1
 #define IPC_BACKOFF_MAX_SEC   30
 /* Extra random spread (seconds) added to every reconnect delay. When ipc.svc
@@ -204,7 +216,7 @@ ipc_connect(void)
     if (g_ipc_fd >= 0)
         return g_ipc_fd;
 
-    const char *sock_path = GET_SVC_SOCKET(ipc);
+    const char *sock_path = ipc_socket;
     int fd = toconnect3(sock_path, 0, 50000);
     if (fd < 0) {
         return -1;
@@ -323,7 +335,7 @@ ipc_try_reconnect(void)
     if (g_ipc_fd >= 0)
         return g_ipc_fd;
 
-    const char *sock_path = GET_SVC_SOCKET(ipc);
+    const char *sock_path = ipc_socket;
     int fd = toconnect3(sock_path, 0, 50000);
     if (fd < 0) {
         /* Reconnect failed, increase backoff */
@@ -450,7 +462,7 @@ ipc_alert_send(const char *to_userid, int alert, pid_t from_pid)
     if (!to_userid || !*to_userid || !alert)
         return -1;
 
-    int fd = toconnect3(GET_SVC_SOCKET(ipc), 0, 50000);
+    int fd = toconnect3(ipc_socket, 0, 50000);
     if (fd < 0)
         return -1;
 
@@ -515,7 +527,7 @@ ipc_talk_send(const char *to_userid, const char *from_userid,
 int
 ipc_chat_connect(void)
 {
-    return toconnect3(IPC_XCHAT_SOCK_PATH, 0, 50000);
+    return toconnect3(xchat_socket, 0, 50000);
 }
 
 int
@@ -698,7 +710,7 @@ ipc_read_packet(int fd, ipc_hdr_t *hdr, void *payload_buf, size_t bufsz)
 int
 ipc_chess_create_session(const char *caller, const char *callee, int sig)
 {
-    int fd = toconnect3(IPC_CHESS_SOCK_PATH, 0, 50000);
+    int fd = toconnect3(chess_socket, 0, 50000);
     if (fd < 0)
         return -1;
 
@@ -722,7 +734,7 @@ ipc_chess_create_session(const char *caller, const char *callee, int sig)
 int
 ipc_chess_join_session(const char *callee, const char *caller)
 {
-    int fd = toconnect3(IPC_CHESS_SOCK_PATH, 0, 50000);
+    int fd = toconnect3(chess_socket, 0, 50000);
     if (fd < 0)
         return -1;
 
@@ -752,7 +764,7 @@ ipc_query_stats(ipc_stats_t *stats)
     int fd = g_ipc_fd;
     int need_close = 0;
     if (fd < 0) {
-        const char *sock_path = GET_SVC_SOCKET(ipc);
+        const char *sock_path = ipc_socket;
         fd = toconnect3(sock_path, 0, 50000);
         if (fd < 0)
             return -1;

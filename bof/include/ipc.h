@@ -184,6 +184,8 @@ extern "C" {
 
 typedef void (*ipc_reconnect_cb_t)(int new_fd);
 
+/* The directory of the sockets of ipc.svc, for tests. */
+void ipc_set_socket_dir(const char *dir);
 int  ipc_connect(void);
 void ipc_disconnect(void);
 int  ipc_is_connected(void);

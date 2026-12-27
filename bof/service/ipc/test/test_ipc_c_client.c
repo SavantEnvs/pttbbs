@@ -42,7 +42,12 @@ static void test_client_reconnect_cb(int new_fd) {
     ipc_sub(s_test_bid, s_test_aid);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    const char *dir = argc > 1 ? argv[1] : BBSHOME "/run";
+    char sock_path[PATHLEN];
+
+    ipc_set_socket_dir(dir);
+    snprintf(sock_path, sizeof(sock_path), "%s/ipc.svc.sock", dir);
     printf("[test_ipc] Starting C client integration test...\n");
 
     /* Connect client Alice */
@@ -58,7 +63,6 @@ int main(void) {
     printf("[test_ipc] Alice registered\n");
 
     /* Second connection for Bob: use raw connect or toconnect */
-    const char *sock_path = GET_SVC_SOCKET(ipc);
     int fd_bob = toconnect3(sock_path, 0, 50000);
     assert(fd_bob >= 0);
     printf("[test_ipc] Bob connected (fd=%d)\n", fd_bob);
