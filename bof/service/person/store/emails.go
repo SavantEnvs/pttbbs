@@ -300,6 +300,42 @@ func (s *Store) Emails(id uint32) ([]string, error) {
 	return out, it.Error()
 }
 
+// EmailFirstUse is an email verified by an account and when it was first used.
+type EmailFirstUse struct {
+	Email string `json:"email"`
+	Time  int64  `json:"time"`
+}
+
+// EmailsWithTime returns all emails verified by id with their first-used time
+// from the 'F' index, newest first.
+func (s *Store) EmailsWithTime(id uint32) ([]EmailFirstUse, error) {
+	emails, err := s.Emails(id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]EmailFirstUse, 0, len(emails))
+	for _, norm := range emails {
+		var t int64
+		v, closer, err := s.db.Get(u32(usersPrefix(norm), id))
+		if err == nil {
+			if len(v) == 8 {
+				t = int64(binary.BigEndian.Uint64(v))
+			}
+			closer.Close()
+		} else if !errors.Is(err, pebble.ErrNotFound) {
+			return nil, err
+		}
+		out = append(out, EmailFirstUse{Email: norm, Time: t})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Time != out[j].Time {
+			return out[i].Time > out[j].Time
+		}
+		return out[i].Email < out[j].Email
+	})
+	return out, nil
+}
+
 // EmailsBackfilled tells whether the accounts kept before were read for
 // their emails (BackfillEmails).
 func (s *Store) EmailsBackfilled() (bool, error) {
