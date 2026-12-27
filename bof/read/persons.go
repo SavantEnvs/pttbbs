@@ -9,6 +9,7 @@ import (
 	"bof/lib/big5uao"
 	"bof/policy"
 	"bof/service/person/client"
+	"bof/service/person/protocol"
 	"bof/shm"
 )
 
@@ -76,7 +77,7 @@ func (s *Reader) Person(name string) (Person, error) {
 		Agreement    int    `json:"bbs_ua_version"`
 		TwoFA        int    `json:"bbs_2fa"`
 	}
-	if s.person.Get(&a, "GET_ACCOUNT", client.Fields("id", e.ID)) != nil {
+	if s.person.Get(&a, protocol.CmdGetAccount, client.Fields("id", e.ID)) != nil {
 		return Person{}, errNoPerson
 	}
 	return Person{

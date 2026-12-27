@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"bof/lib/big5uao"
-	"bof/service/person/store"
 	"bof/lib/wire"
+	"bof/service/person/store"
 )
 
 func TestUserSpec(t *testing.T) {

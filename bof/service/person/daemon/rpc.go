@@ -4,19 +4,15 @@
 package daemon
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"log"
-	"net"
-	"strconv"
-	"strings"
 	"time"
 
 	"bof/lib/svcmsg"
+	"bof/lib/svcrpc"
 	"bof/service/person/profile"
 	"bof/service/person/store"
-	"bof/lib/wire"
 )
 
 const (
@@ -26,82 +22,24 @@ const (
 	maxAccounts = 7 << 19
 )
 
-// request is a command as it came. The first field that is not what it
-// should be is kept in err.
+// request is a command as it came.
 type request struct {
-	svcmsg.Msg
+	*svcrpc.Request
 	cmd string
-	err error
 }
 
-var errBadField = errors.New("bad_request")
-
-func (r *request) bad() {
-	if r.err == nil {
-		r.err = errBadField
-	}
-}
-
-// Int is a number; 0 if it is not there.
-func (r *request) Int(key string) int64 {
-	v, ok := r.Get(key)
-	if !ok {
-		return 0
-	}
-	n, err := strconv.ParseInt(string(v), 10, 64)
-	if err != nil {
-		r.bad()
-	}
-	return n
-}
+var errBadField = errors.New(svcrpc.BadRequest)
 
 // U32 is a number of 32 bits; 0 if it is not there.
-func (r *request) U32(key string) uint32 {
-	n := r.Int(key)
-	if n < 0 || n > 1<<32-1 {
-		r.bad()
-	}
-	return uint32(n)
-}
+func (r *request) U32(key string) uint32 { return uint32(r.Uint(key, 32)) }
 
 // ID is one that must be there and not 0.
 func (r *request) ID(key string) uint32 {
 	id := r.U32(key)
 	if id == 0 {
-		r.bad()
+		r.Bad(key)
 	}
 	return id
-}
-
-// Bool is 1, or 0 or not there.
-func (r *request) Bool(key string) bool {
-	n := r.Int(key)
-	if n != 0 && n != 1 {
-		r.bad()
-	}
-	return n == 1
-}
-
-// Raw is the bytes of a field, as a string; "" if it is not there.
-func (r *request) Raw(key string) string {
-	v, _ := r.Get(key)
-	return string(v)
-}
-
-// Word is one that must be there, without spaces.
-func (r *request) Word(key string) string {
-	s := r.Raw(key)
-	if s == "" || strings.ContainsAny(s, " \t\r\n") {
-		r.bad()
-	}
-	return s
-}
-
-// Into sets v (a struct) from the fields.
-func (r *request) Into(v any) {
-	if wire.Get(r.Msg, v) != nil {
-		r.bad()
-	}
 }
 
 // about names a request for the logs, without what is private in it.
@@ -115,10 +53,9 @@ func (r *request) about() string {
 	return s
 }
 
-// A command reads its fields, checks r.err, and gives those of the reply.
+// A command reads its fields, checks r.Err, and gives those of the reply.
 type command struct {
-	run  func(s *Server, r *request) (svcmsg.Msg, error)
-	slow bool // e.g. a scan of all the accounts
+	run func(s *Server, r *request) (svcmsg.Msg, error)
 }
 
 var commands = map[string]command{}
@@ -180,43 +117,29 @@ func reason(err error) (string, bool) {
 	return "bbs_person_unavailable", false
 }
 
-func (s *Server) handle(conn net.Conn) {
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(ioTimeout))
-	head, m, err := svcmsg.Read(bufio.NewReader(conn), maxRequest)
-	if err != nil {
-		if head != "" {
-			conn.Write(svcmsg.Encode("ERR", one("error", errBadField.Error())))
-		}
-		return
-	}
-	if head == "WATCH" {
-		s.handleWatch(conn)
-		return
-	}
+func (s *Server) handle(cmd string, req *svcrpc.Request) (svcmsg.Msg, error) {
 	start := time.Now()
-	r := &request{Msg: m, cmd: head}
-	c, ok := commands[head]
+	r := &request{req, cmd}
+	c, ok := commands[cmd]
 	if !ok {
-		head = "UNKNOWN"
+		cmd = "UNKNOWN"
 		c.run = func(*Server, *request) (svcmsg.Msg, error) { return nil, errUnknown }
-	}
-	if c.slow {
-		conn.SetDeadline(time.Now().Add(backupTimeout))
 	}
 	out, err := c.run(s, r)
 	d := time.Since(start)
-	s.stats.Observe(head, d, err != nil)
-	if err != nil {
-		name, usual := reason(err)
-		if !usual || s.Verbose {
-			log.Printf("[person.svc] %s: %v", r.about(), err)
-		}
-		conn.Write(svcmsg.Encode("ERR", one("error", name)))
-	} else {
-		conn.Write(svcmsg.Encode("OK", out))
-	}
+	s.stats.Observe(cmd, d, err != nil)
 	if s.Verbose {
 		log.Printf("[person.svc] %s (%s)", r.about(), d)
 	}
+	if err == nil {
+		return out, nil
+	}
+	if err == r.Err() {
+		err = errBadField
+	}
+	name, usual := reason(err)
+	if !usual || s.Verbose {
+		log.Printf("[person.svc] %s: %v", r.about(), err)
+	}
+	return nil, &svcrpc.Error{Name: name}
 }

@@ -16,9 +16,10 @@ import (
 
 	"bof/lib/big5uao"
 	"bof/lib/svcmsg"
-	"bof/service/person/profile"
-	"bof/service/person/store"
 	"bof/lib/wire"
+	"bof/service/person/profile"
+	"bof/service/person/protocol"
+	"bof/service/person/store"
 )
 
 const (
@@ -304,18 +305,18 @@ func (s *Server) regFormHistoryAll(limit int) ([]regFormHistItem, error) {
 // The forms are lists of RegFormView; the histories JSON, for person.ctl.
 func init() {
 	register(map[string]command{
-		"REGFORM_SUBMIT": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdRegformSubmit: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id := r.ID("id")
 			in := store.RegForm{Realname: r.Text("bbs_realname"), Career: r.Text("bbs_career"),
 				Address: r.Text("bbs_address"), Email: r.Text("bbs_email"), Lasthost: r.Text("bbs_lasthost")}
 			return checked(r, func() (svcmsg.Msg, error) { return fields(s.SubmitRegForm(id, in)) })
 		}},
-		"REGFORM_GET": ofID(func(s *Server, id uint32) (svcmsg.Msg, error) { return fields(s.GetRegForm(id)) }),
-		"REGFORM_HISTORY": ofID(func(s *Server, id uint32) (svcmsg.Msg, error) {
+		protocol.CmdRegformGet: ofID(func(s *Server, id uint32) (svcmsg.Msg, error) { return fields(s.GetRegForm(id)) }),
+		protocol.CmdRegformHistory: ofID(func(s *Server, id uint32) (svcmsg.Msg, error) {
 			h, err := s.store.RegFormHistory(id)
 			return doc("history", h, err)
 		}),
-		"REGFORM_HISTORY_ALL": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdRegformHistoryAll: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			limit := r.U32("limit")
 			return checked(r, func() (svcmsg.Msg, error) {
 				h, err := s.regFormHistoryAll(int(limit))
@@ -323,7 +324,7 @@ func init() {
 			})
 		}},
 		// "entries" is JSON ([]ImportRegFormEventInput), "counts" too.
-		"IMPORT_REGFORM_EVENTS": {slow: true, run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdImportRegformEvents: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			var entries []ImportRegFormEventInput
 			if json.Unmarshal([]byte(r.Raw("entries")), &entries) != nil {
 				return nil, errBadField
@@ -331,15 +332,15 @@ func init() {
 			n, err := s.ImportRegFormEvents(entries)
 			return doc("counts", n, err)
 		}},
-		"REGFORM_DELETE": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdRegformDelete: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id, by := r.U32("id"), r.U32("admin_id")
 			return checked(r, func() (svcmsg.Msg, error) { return nil, s.store.DropRegForm(id, by) })
 		}},
-		"REGFORM_COUNT": {run: func(s *Server, _ *request) (svcmsg.Msg, error) {
+		protocol.CmdRegformCount: {run: func(s *Server, _ *request) (svcmsg.Msg, error) {
 			n, err := s.store.CountPendingRegForms()
 			return number("count", int64(n)), err
 		}},
-		"REGFORM_LIST": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdRegformList: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			unread, limit := r.Bool("unread_only"), r.U32("limit")
 			return checked(r, func() (m svcmsg.Msg, err error) {
 				forms, next, err := s.ListRegForms(unread, int(limit), r.Raw("page_cursor"))
@@ -350,7 +351,7 @@ func init() {
 				return m, err
 			})
 		}},
-		"REGFORM_APPROVE": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdRegformApprove: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id, by, approve := r.U32("id"), r.U32("admin_id"), r.Bool("approve")
 			return checked(r, func() (svcmsg.Msg, error) {
 				return fields(s.ApproveRegForm(id, by, approve, r.Text("deny_reason")))

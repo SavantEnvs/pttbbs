@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"bof/lib/svcmsg"
+	"bof/service/person/protocol"
 	"bof/service/person/store"
 )
 
@@ -418,12 +419,12 @@ func (s *Server) projectMoney(id uint32, balance int64) {
 
 func init() {
 	register(map[string]command{
-		"MONEY": ofID(func(s *Server, id uint32) (svcmsg.Msg, error) {
+		protocol.CmdMoney: ofID(func(s *Server, id uint32) (svcmsg.Msg, error) {
 			n, err := s.Money(id)
 			return number("money", n), err
 		}),
 		// With a reason, for whoever reads the messages: it is not kept.
-		"ADD_MONEY": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdAddMoney: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id, delta, clamp := r.ID("id"), r.Int("money"), r.Bool("clamp")
 			return checked(r, func() (svcmsg.Msg, error) {
 				return s.once(r.cmd, r.Raw("request_id"), insufficient, func() (svcmsg.Msg, error) {
@@ -432,7 +433,7 @@ func init() {
 				})
 			})
 		}},
-		"SET_MONEY": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdSetMoney: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id, balance := r.ID("id"), r.Int("money")
 			return checked(r, func() (svcmsg.Msg, error) {
 				return s.once(r.cmd, r.Raw("request_id"), insufficient, func() (svcmsg.Msg, error) {
@@ -443,16 +444,16 @@ func init() {
 		}},
 		// From "id" to each "to". The reply has a "before" and an "after" of
 		// id, then of each of to: one write (red envelopes).
-		"TRANSFER": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdTransfer: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			from, debit, credit := r.ID("id"), r.Int("debit"), r.Int("credit")
 			if debit < 0 || credit < 0 {
-				r.bad()
+				r.Bad("debit")
 			}
 			var to []uint32
 			for _, v := range r.Texts("to") {
 				id, err := strconv.ParseUint(v, 10, 32)
 				if err != nil || id == 0 {
-					r.bad()
+					r.Bad("to")
 				}
 				to = append(to, uint32(id))
 			}
@@ -466,10 +467,10 @@ func init() {
 				})
 			})
 		}},
-		"COUNTERS": ofID(func(s *Server, id uint32) (svcmsg.Msg, error) { return fields(s.Counters(id)) }),
+		protocol.CmdCounters: ofID(func(s *Server, id uint32) (svcmsg.Msg, error) { return fields(s.Counters(id)) }),
 		// Money, moderation and activity changed at once (store.Adjustment);
 		// the reply is the counters.
-		"ADJUST": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdAdjust: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			var a store.Adjustment
 			id := r.ID("id")
 			r.Into(&a)
@@ -480,7 +481,7 @@ func init() {
 			})
 		}},
 		// The bits (PERM_*) to "set" and "clear" at once.
-		"PERMS": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdPerms: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id, set, clr := r.ID("id"), r.U32("set"), r.U32("clear")
 			return checked(r, func() (svcmsg.Msg, error) {
 				return s.once(r.cmd, r.Raw("request_id"), func(error) bool { return false }, func() (svcmsg.Msg, error) {
@@ -489,7 +490,7 @@ func init() {
 				})
 			})
 		}},
-		"SET_ROLE": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdSetRole: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id, set, clr := r.ID("id"), r.U32("set"), r.U32("clear")
 			return checked(r, func() (svcmsg.Msg, error) {
 				before, after, err := s.ChangeRole(id, set, clr)
@@ -498,7 +499,7 @@ func init() {
 		}},
 		// The registration and permissions, changed at once
 		// (store.RegistrationChange); the reply is of the permissions.
-		"SET_REGISTRATION": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdSetRegistration: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			var c store.RegistrationChange
 			id := r.ID("id")
 			r.Into(&c)
@@ -507,7 +508,7 @@ func init() {
 				return change(int64(before), int64(after)), err
 			})
 		}},
-		"SET_SETTINGS": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdSetSettings: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			var c store.SettingsChange
 			id := r.ID("id")
 			r.Into(&c)

@@ -1,11 +1,9 @@
 // Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
 // SPDX-License-Identifier: MIT
 
-// Package daemon serves the persons on a UNIX socket, one request per
-// connection. Requests and replies are messages of package svcmsg: a command
-// with its fields; then OK with what came of it, or ERR with "error", named
-// as Lemmy's errors. Texts of accounts are as their records have them (Big5),
-// others UTF-8.
+// Package daemon serves the persons, by package svcrpc. Errors are named as
+// Lemmy's. Texts of accounts are as their records have them (Big5), others
+// UTF-8.
 //
 // The commands are in commands.go, money.go, login.go, telnet.go, totp.go
 // and regform.go; README.md lists them.
@@ -28,15 +26,16 @@ import (
 	"time"
 
 	"bof/lib/svcmsg"
+	"bof/lib/svcrpc"
 	"bof/lib/svcstats"
-	"bof/service/person/legacyslots"
-	"bof/service/person/store"
 	"bof/lib/wire"
+	"bof/service/person/legacyslots"
+	"bof/service/person/protocol"
+	"bof/service/person/store"
 )
 
 const (
-	ioTimeout     = 5 * time.Second
-	backupTimeout = 5 * time.Minute
+	ioTimeout = 5 * time.Second
 	// Accounts imported at once (one sync of person.db).
 	assignBatch = 5000
 )
@@ -122,8 +121,7 @@ type Server struct {
 	// MatchID checks whether a raw record belongs to a live account id without
 	// calling parse (nil: fall back to parse).
 	MatchID  func([]byte, uint32) bool
-	listener net.Listener
-	wg       sync.WaitGroup
+	rpc      *svcrpc.Server
 	stop     chan struct{}
 	stopOnce sync.Once
 	stats    *svcstats.Recorder
@@ -135,7 +133,6 @@ type Server struct {
 	acctLocks [64]sync.Mutex
 	Verbose   bool
 	BBSHome   string
-	started   time.Time
 	// Logins: the key of the JWTs and their iss, the userlevels that must
 	// have 2FA to log in, and the clock (nil: time.Now).
 	JWTKey    []byte
@@ -180,8 +177,11 @@ type Server struct {
 
 // NewServer serves st and its logins sess, with accts (read by parse).
 func NewServer(st *store.Store, sess *store.Sessions, accts Accounts, parse func([]byte) Fields) *Server {
-	return &Server{store: st, sess: sess, accts: accts, parse: parse,
-		started: time.Now(), stop: make(chan struct{}), stats: svcstats.New()}
+	s := &Server{store: st, sess: sess, accts: accts, parse: parse,
+		stop: make(chan struct{}), stats: svcstats.New()}
+	s.rpc = &svcrpc.Server{Name: "person.svc", MaxRequest: maxRequest, Handle: s.handle, Status: s.status,
+		Streams: map[string]func(net.Conn, *svcrpc.Request){protocol.CmdWatch: func(c net.Conn, _ *svcrpc.Request) { s.handleWatch(c) }}}
+	return s
 }
 
 func (s *Server) matchID(rec []byte, id uint32) bool {
@@ -192,30 +192,7 @@ func (s *Server) matchID(rec []byte, id uint32) bool {
 	return f.UserID != "" && f.PersonID == id
 }
 
-// IsSocketOccupied tells whether another instance is listening there.
-func IsSocketOccupied(path string) bool {
-	conn, err := net.DialTimeout("unix", path, 500*time.Millisecond)
-	if err == nil {
-		conn.Close()
-		return true
-	}
-	return false
-}
-
-func (s *Server) Listen(path string) error {
-	if IsSocketOccupied(path) {
-		return fmt.Errorf("another person.svc is listening on %s", path)
-	}
-	os.MkdirAll(filepath.Dir(path), 0755)
-	os.Remove(path)
-	l, err := net.Listen("unix", path)
-	if err != nil {
-		return err
-	}
-	os.Chmod(path, 0660)
-	s.listener = l
-	return nil
-}
+func (s *Server) Listen(path string) error { return s.rpc.Listen(path) }
 
 // StartShm builds the person SHM before returning, so that services
 // started after Listen find it ready.
@@ -315,22 +292,7 @@ func (s *Server) Serve() error {
 	} else {
 		close(logged)
 	}
-	for {
-		conn, err := s.listener.Accept()
-		if err != nil {
-			if errors.Is(err, net.ErrClosed) {
-				break
-			}
-			log.Printf("[person.svc] accept: %v", err)
-			continue
-		}
-		s.wg.Add(1)
-		go func() {
-			defer s.wg.Done()
-			s.handle(conn)
-		}()
-	}
-	s.wg.Wait()
+	s.rpc.Serve()
 	s.stopOnce.Do(func() { close(s.stop) })
 	<-logged
 	return nil
@@ -350,11 +312,7 @@ func (s *Server) writeStats() {
 
 func (s *Server) Stop() {
 	s.stopOnce.Do(func() { close(s.stop) })
-	if s.listener != nil {
-		addr := s.listener.Addr().String()
-		s.listener.Close()
-		os.Remove(addr)
-	}
+	s.rpc.Stop()
 }
 
 // Register makes the account a, registered from ip, and returns its person ID.

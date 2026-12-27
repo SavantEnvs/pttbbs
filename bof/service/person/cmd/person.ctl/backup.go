@@ -15,13 +15,14 @@ import (
 
 	"bof/lib/svcctl"
 	"bof/service/person/legacyslots"
+	"bof/service/person/protocol"
 	"bof/service/person/store"
 )
 
 // backup takes a checkpoint of core/ by BACKUP and adds the table of
 // legacy slots (frozen, outside core/) to it.
 func (c ctlClient) backup(bbsHome, name string) (string, error) {
-	out, err := c.call("path", "BACKUP", 10*time.Minute, "name", name)
+	out, err := c.call("path", protocol.CmdBackup, 10*time.Minute, "name", name)
 	if err != nil {
 		return "", err
 	}

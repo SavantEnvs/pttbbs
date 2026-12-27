@@ -11,9 +11,10 @@ import (
 	"time"
 
 	"bof/lib/svcmsg"
-	"bof/service/person/jwt"
-	"bof/service/person/store"
 	"bof/lib/wire"
+	"bof/service/person/jwt"
+	"bof/service/person/protocol"
+	"bof/service/person/store"
 )
 
 // Logins (Lemmy's Login and login_token), for the web.
@@ -234,7 +235,7 @@ func (s *Server) ExpireLogins() (int, error) {
 
 func init() {
 	register(map[string]command{
-		"LOGIN": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdLogin: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			l := Login{UserID: r.Word("name"), Password: r.Raw("password"), TOTP: r.Raw("totp_2fa_token"),
 				IP: r.Raw("ip"), UserAgent: r.Raw("user_agent")}
 			return checked(r, func() (svcmsg.Msg, error) {
@@ -242,18 +243,18 @@ func init() {
 				return one("jwt", token), err
 			})
 		}},
-		"AUTH": {run: func(s *Server, r *request) (svcmsg.Msg, error) { return fields(s.Auth(r.Raw("jwt"))) }},
-		"LOGOUT": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdAuth: {run: func(s *Server, r *request) (svcmsg.Msg, error) { return fields(s.Auth(r.Raw("jwt"))) }},
+		protocol.CmdLogout: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			return nil, s.Logout(r.Raw("jwt"))
 		}},
-		"LIST_LOGINS": ofID(func(s *Server, id uint32) (m svcmsg.Msg, err error) {
+		protocol.CmdListLogins: ofID(func(s *Server, id uint32) (m svcmsg.Msg, err error) {
 			ls, err := s.ListLogins(id)
 			for _, l := range ls {
 				wire.Add(&m, l)
 			}
 			return m, err
 		}),
-		"REVOKE_ALL": ofID(func(s *Server, id uint32) (svcmsg.Msg, error) {
+		protocol.CmdRevokeAll: ofID(func(s *Server, id uint32) (svcmsg.Msg, error) {
 			n, err := s.sess.DeleteTokens(id)
 			if err != nil {
 				return nil, err
@@ -262,11 +263,11 @@ func init() {
 			s.notifyAuthChanged(id, "revoke_all")
 			return number("count", int64(n)), nil
 		}),
-		"REVOKE_LOGIN": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdRevokeLogin: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id := r.ID("id")
 			hash, err := hex.DecodeString(r.Raw("login_id"))
 			if err != nil || len(hash) == 0 {
-				r.bad()
+				r.Bad("login_id")
 			}
 			return checked(r, func() (svcmsg.Msg, error) {
 				t, err := s.sess.GetToken(hash)

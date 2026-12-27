@@ -14,8 +14,9 @@ import (
 	"time"
 
 	"bof/lib/svcmsg"
-	"bof/service/person/store"
 	"bof/lib/wire"
+	"bof/service/person/protocol"
+	"bof/service/person/store"
 	"bof/service/register/disposable"
 )
 
@@ -26,8 +27,8 @@ var (
 
 // checked runs fn if the fields read were good.
 func checked(r *request, fn func() (svcmsg.Msg, error)) (svcmsg.Msg, error) {
-	if r.err != nil {
-		return nil, r.err
+	if r.Err() != nil {
+		return nil, r.Err()
 	}
 	return fn()
 }
@@ -37,7 +38,7 @@ func ofID(fn func(s *Server, id uint32) (svcmsg.Msg, error)) command {
 	return command{run: func(s *Server, r *request) (svcmsg.Msg, error) {
 		id := r.U32("id")
 		if _, ok := r.Get("id"); !ok {
-			r.bad()
+			r.Bad("id")
 		}
 		return checked(r, func() (svcmsg.Msg, error) { return fn(s, id) })
 	}}
@@ -78,21 +79,21 @@ func fields(v any, err error) (svcmsg.Msg, error) {
 	return wire.Msg(v), nil
 }
 
+// status is what STATUS gives besides the commands done.
+func (s *Server) status() (string, svcmsg.Msg) {
+	next, _ := s.store.NextID()
+	return fmt.Sprintf("next person id %d\nperson SHM %d of %d accounts\n\n%s",
+		next, s.accts.Count(), s.shmCap.Load(), s.store.Metrics()), nil
+}
+
 func init() {
 	register(map[string]command{
-		"PING": {run: func(*Server, *request) (svcmsg.Msg, error) { return nil, nil }},
-		"METRICS": {run: func(s *Server, _ *request) (svcmsg.Msg, error) {
-			next, _ := s.store.NextID()
-			return text(fmt.Sprintf("up %s\nnext person id %d\nperson SHM %d of %d accounts\n\n%s",
-				time.Since(s.started).Round(time.Second), next, s.accts.Count(), s.shmCap.Load(),
-				s.store.Metrics()), nil)
-		}},
-		"STATS": {run: func(s *Server, _ *request) (svcmsg.Msg, error) {
+		protocol.CmdStats: {run: func(s *Server, _ *request) (svcmsg.Msg, error) {
 			b, err := json.MarshalIndent(s.stats.Report(false), "", "  ")
 			return text(string(b)+"\n", err)
 		}},
-		"PERSON": ofID(func(s *Server, id uint32) (svcmsg.Msg, error) { return fields(s.store.Get(id)) }),
-		"PROFILE": ofID(func(s *Server, id uint32) (svcmsg.Msg, error) {
+		protocol.CmdPerson: ofID(func(s *Server, id uint32) (svcmsg.Msg, error) { return fields(s.store.Get(id)) }),
+		protocol.CmdProfile: ofID(func(s *Server, id uint32) (svcmsg.Msg, error) {
 			p, err := s.Profile(id)
 			var m svcmsg.Msg
 			m.Add("bbs_realname", p.Realname)
@@ -100,42 +101,42 @@ func init() {
 			m.Add("bbs_address", p.Address)
 			return m, err
 		}),
-		"BY_NAME":   idOf("name", true, func(s *Server, v string) (uint32, error) { return s.store.ByName(v) }),
-		"ANONYMOUS": idOf("name", false, func(s *Server, v string) (uint32, error) { return s.store.Anonymous(v) }),
-		"LEGACY":    idOf("name", true, func(s *Server, v string) (uint32, error) { return s.store.Legacy(v) }),
-		"EMAIL_OWNER": idOf("email", false, func(s *Server, v string) (uint32, error) {
+		protocol.CmdByName:    idOf("name", true, func(s *Server, v string) (uint32, error) { return s.store.ByName(v) }),
+		protocol.CmdAnonymous: idOf("name", false, func(s *Server, v string) (uint32, error) { return s.store.Anonymous(v) }),
+		protocol.CmdLegacy:    idOf("name", true, func(s *Server, v string) (uint32, error) { return s.store.Legacy(v) }),
+		protocol.CmdEmailOwner: idOf("email", false, func(s *Server, v string) (uint32, error) {
 			id, found, err := s.store.EmailOwner(v)
 			if err == nil && !found {
 				err = store.ErrNotFound
 			}
 			return id, err
 		}),
-		"WHO_HAD": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdWhoHad: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			name, t := r.Word("name"), r.Int("time")
 			return checked(r, func() (svcmsg.Msg, error) {
 				id, err := s.store.WhoHad(name, t)
 				return number("id", int64(id)), err
 			})
 		}},
-		"NAME_HISTORY": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdNameHistory: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			name := r.Word("name")
 			return checked(r, func() (svcmsg.Msg, error) {
 				uses, err := s.store.NameHistory(name)
 				return doc("history", uses, err)
 			})
 		}},
-		"NAME_AVAILABLE": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdNameAvailable: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			name, id := r.Word("name"), r.U32("id")
 			return checked(r, func() (svcmsg.Msg, error) { return nil, s.store.NameRefused(name, id) })
 		}},
 
 		// Accounts.
-		"GET_ACCOUNT": ofID(func(s *Server, id uint32) (svcmsg.Msg, error) { return fields(s.Account(id)) }),
-		"LIST_ACCOUNTS": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdGetAccount: ofID(func(s *Server, id uint32) (svcmsg.Msg, error) { return fields(s.Account(id)) }),
+		protocol.CmdListAccounts: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			from, n := r.U32("from"), r.ID("limit")
 			return checked(r, func() (svcmsg.Msg, error) { return s.ListAccounts(from, int(n)) })
 		}},
-		"REGISTER": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdRegister: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			var a store.Account
 			r.Word("name")
 			r.Into(&a)
@@ -144,19 +145,19 @@ func init() {
 				return number("id", int64(id)), err
 			})
 		}},
-		"RESTORE": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdRestore: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			var a store.Account
 			id := r.ID("id")
 			r.Into(&a)
 			return checked(r, func() (svcmsg.Msg, error) { return nil, s.Restore(id, &a) })
 		}},
-		"SET_PASSWORD": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdSetPassword: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id, name := r.ID("id"), r.Word("name")
 			return checked(r, func() (svcmsg.Msg, error) {
 				return nil, s.SetPassword(id, name, r.Raw("bbs_fhash"), r.Raw("bbs_bhash"))
 			})
 		}},
-		"PURGE": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdPurge: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id, name := r.ID("id"), r.Word("name")
 			var d *store.Deletion
 			if r.Raw("kind") != "" {
@@ -168,7 +169,7 @@ func init() {
 				return one("archive", string(archive)), err
 			})
 		}},
-		"RENAME": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdRename: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id, from, to := r.ID("id"), r.Word("name"), r.Word("new_name")
 			o := store.RenameOptions{Lookalike: r.Bool("lookalike"), Release: r.Bool("release")}
 			return checked(r, func() (svcmsg.Msg, error) {
@@ -176,25 +177,25 @@ func init() {
 				return nil, err
 			})
 		}},
-		"INACTIVE": ofID(func(s *Server, id uint32) (svcmsg.Msg, error) {
+		protocol.CmdInactive: ofID(func(s *Server, id uint32) (svcmsg.Msg, error) {
 			in, err := s.Inactive(id)
 			return number("inactive", int64(b2i(in))), err
 		}),
-		"UNLOCK": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdUnlock: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id := r.ID("id")
 			return checked(r, func() (svcmsg.Msg, error) { return nil, s.Unlock(id, r.Raw("by")) })
 		}},
-		"REG_HISTORY": ofID(func(s *Server, id uint32) (svcmsg.Msg, error) { return fields(s.RegHistory(id)) }),
+		protocol.CmdRegHistory: ofID(func(s *Server, id uint32) (svcmsg.Msg, error) { return fields(s.RegHistory(id)) }),
 
 		// Emails, and other verifications.
-		"EMAIL_AVAILABLE": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdEmailAvailable: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id := r.U32("id")
 			return checked(r, func() (svcmsg.Msg, error) {
 				return nil, s.store.EmailAvailable(r.Raw("email"), id)
 			})
 		}},
-		"EMAIL_USERS": {run: func(s *Server, r *request) (svcmsg.Msg, error) { return s.EmailUsers(r.Raw("email")) }},
-		"EMAILS": ofID(func(s *Server, id uint32) (svcmsg.Msg, error) {
+		protocol.CmdEmailUsers: {run: func(s *Server, r *request) (svcmsg.Msg, error) { return s.EmailUsers(r.Raw("email")) }},
+		protocol.CmdEmails: ofID(func(s *Server, id uint32) (svcmsg.Msg, error) {
 			emails, err := s.store.Emails(id)
 			var m svcmsg.Msg
 			for _, e := range emails {
@@ -202,25 +203,25 @@ func init() {
 			}
 			return m, err
 		}),
-		"EMAIL_TIMES":  ofID(func(s *Server, id uint32) (svcmsg.Msg, error) { return list(s.store.EmailsWithTime(id)) }),
-		"EMAIL_EVENTS": ofID(func(s *Server, id uint32) (svcmsg.Msg, error) { return list(s.store.EmailEvents(id)) }),
-		"VERIFY_SET": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdEmailTimes:  ofID(func(s *Server, id uint32) (svcmsg.Msg, error) { return list(s.store.EmailsWithTime(id)) }),
+		protocol.CmdEmailEvents: ofID(func(s *Server, id uint32) (svcmsg.Msg, error) { return list(s.store.EmailEvents(id)) }),
+		protocol.CmdVerifySet: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id, method, t := r.U32("id"), r.U32("method"), r.Int("time")
 			return checked(r, func() (svcmsg.Msg, error) {
 				return nil, s.store.SetVerification(id, method, r.Raw("key"), t)
 			})
 		}},
-		"VERIFICATIONS": ofID(func(s *Server, id uint32) (svcmsg.Msg, error) {
+		protocol.CmdVerifications: ofID(func(s *Server, id uint32) (svcmsg.Msg, error) {
 			return list(s.store.Verifications(id))
 		}),
-		"VERIFIED_BY": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdVerifiedBy: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			method := r.U32("method")
 			return checked(r, func() (svcmsg.Msg, error) {
 				return list(s.store.VerifiedBy(method, r.Raw("key")))
 			})
 		}},
 
-		"BLOCKS": ofID(func(s *Server, id uint32) (m svcmsg.Msg, err error) {
+		protocol.CmdBlocks: ofID(func(s *Server, id uint32) (m svcmsg.Msg, err error) {
 			ps, err := s.store.Blocks(id)
 			for _, p := range ps {
 				wire.Add(&m, p)
@@ -228,32 +229,32 @@ func init() {
 			return m, err
 		}),
 		// The reply is the person of "target_id".
-		"BLOCK": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdBlock: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id, target, block := r.U32("id"), r.U32("target_id"), r.Bool("block")
 			return checked(r, func() (svcmsg.Msg, error) { return fields(s.store.SetBlock(id, target, block)) })
 		}},
 
 		// For person.ctl; "text" is lines.
-		"BLOCK_EMAILS": {slow: true, run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdBlockEmails: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			n, err := s.store.BlockEmails(strings.Fields(r.Raw("text")))
 			if err == nil {
 				log.Printf("[person.svc] BLOCK_EMAILS: %d new", n)
 			}
 			return number("count", int64(n)), err
 		}},
-		"IMPORT_REGMAILD": {slow: true, run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdImportRegmaild: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			return text(s.ImportRegmaild([]byte(r.Raw("text"))))
 		}},
-		"NO_EMAIL": {slow: true, run: func(s *Server, _ *request) (svcmsg.Msg, error) {
+		protocol.CmdNoEmail: {run: func(s *Server, _ *request) (svcmsg.Msg, error) {
 			out, err := s.NoEmail()
 			return text(string(out), err)
 		}},
 		// "path" is the list of domains, too large for a message.
-		"CLEAR_EMAILS": {slow: true, run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdClearEmails: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			dry := r.Bool("dry")
 			f, err := os.Open(r.Raw("path"))
 			if err != nil {
-				r.bad()
+				r.Bad("path")
 			} else {
 				defer f.Close()
 			}
@@ -262,11 +263,11 @@ func init() {
 				return text(string(out), err)
 			})
 		}},
-		"RESTORE_EMAILS": {slow: true, run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdRestoreEmails: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			dry := r.Bool("dry")
 			return checked(r, func() (svcmsg.Msg, error) { return text(s.RestoreEmails([]byte(r.Raw("text")), dry)) })
 		}},
-		"BACKUP": {slow: true, run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdBackup: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			name := r.Raw("name")
 			if name == "" {
 				name = time.Now().Format("20060102-150405")

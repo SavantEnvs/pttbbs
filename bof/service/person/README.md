@@ -206,8 +206,8 @@ The BBS reaches person.svc through bof (`bof_bbs_register()`,
 
 ## Protocol
 
-One request per connection on `$BBSHOME/run/person.svc.sock`, a command
-with its fields as a message of package `svcmsg` (`bof/include/svcmsg.h`).
+On `$BBSHOME/run/person.svc.sock`, the common protocol of the services
+(`bof/lib/svcrpc`, in C `bof/include/svcmsg.h`), with `PING` and `STATUS`.
 The reply is `OK` with the fields in the table, or `ERR` with `error`
 (Lemmy's error names, e.g. `user_already_exists`, `couldnt_find_person`,
 or `bad_request` for a field missing or not what it should be). Accounts
@@ -282,7 +282,8 @@ nothing of them is lost; all other texts are UTF-8.
 | `REGFORM_HISTORY` id; `REGFORM_HISTORY_ALL` limit | `history` (JSON) |
 | `IMPORT_REGFORM_EVENTS` entries (JSON) | `counts` (JSON) |
 | `BACKUP` name | `path` of a Pebble checkpoint |
-| `METRICS`, `STATS`, `PING` | `text`: Pebble metrics, command counts/latencies as JSON (also appended daily to `$BBSHOME/log/person.stats.jsonl`) |
+| `STATUS` | `text`: the commands done, the next person ID, Pebble's metrics |
+| `STATS` | `text`: command counts/latencies as JSON (also appended daily to `$BBSHOME/log/person.stats.jsonl`) |
 | `WATCH` | then an `INVALIDATE` message (person_id, reason) for each account whose logins the web must check again, until the connection ends |
 
 ## Import

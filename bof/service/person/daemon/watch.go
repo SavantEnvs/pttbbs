@@ -35,7 +35,6 @@ func (s *Server) notifyAuthChanged(id uint32, reason string) {
 }
 
 func (s *Server) handleWatch(conn net.Conn) {
-	_ = conn.SetDeadline(time.Time{})
 	ch := make(chan []byte, watchBufSize)
 	s.watchMu.Lock()
 	if s.watchers == nil {

@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"bof/lib/svcmsg"
+	"bof/service/person/protocol"
 	"bof/service/person/store"
 )
 
@@ -133,10 +134,10 @@ func (s *Server) Verify2FA(id uint32, code []byte) error {
 
 func init() {
 	register(map[string]command{
-		"SET_2FA": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdSet2FA: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id, mode := r.ID("id"), r.U32("mode")
 			if mode > 255 {
-				r.bad()
+				r.Bad("mode")
 			}
 			var t *store.TOTP
 			if secret, ok := r.Get("totp_2fa_secret"); ok {
@@ -147,7 +148,7 @@ func init() {
 			}
 			return checked(r, func() (svcmsg.Msg, error) { return nil, s.SetTwoFA(id, uint8(mode), t) })
 		}},
-		"VERIFY_2FA": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdVerify2FA: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id := r.ID("id")
 			return checked(r, func() (svcmsg.Msg, error) { return nil, s.Verify2FA(id, []byte(r.Raw("code"))) })
 		}},

@@ -18,7 +18,9 @@ import (
 	"time"
 
 	"bof/lib/svcmsg"
+	"bof/lib/svcrpc"
 	"bof/lib/wire"
+	"bof/service/person/protocol"
 )
 
 // SocketPath is where person.svc listens.
@@ -51,8 +53,8 @@ const (
 	KindLegacy    = 2
 )
 
-// maxReply is the largest reply, a list of accounts.
-const maxReply = 4 << 20
+// maxEvent is the largest message of WATCH.
+const maxEvent = 4 << 10
 
 type Client struct {
 	Socket  string
@@ -86,21 +88,13 @@ func (c *Client) Call(cmd string, req svcmsg.Msg) (svcmsg.Msg, error) {
 	if timeout <= 0 {
 		timeout = 3 * time.Second
 	}
-	conn, err := net.DialTimeout("unix", c.Socket, min(timeout, 3*time.Second))
+	m, err := svcrpc.Call(c.Socket, timeout, cmd, req)
+	var e *svcrpc.Error
+	if errors.As(err, &e) {
+		return nil, Error(e.Name)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("person.svc: %w", err)
-	}
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(timeout))
-	if _, err := conn.Write(svcmsg.Encode(cmd, req)); err != nil {
-		return nil, fmt.Errorf("person.svc: %w", err)
-	}
-	head, m, err := svcmsg.Read(bufio.NewReader(conn), maxReply)
-	if err != nil {
-		return nil, fmt.Errorf("person.svc: %w", err)
-	}
-	if head != "OK" {
-		return nil, Error(m.Text("error"))
 	}
 	return m, nil
 }
@@ -130,7 +124,7 @@ func (c *Client) Anonymous(nickname string) (int64, error) {
 	if nickname == "" || strings.ContainsAny(nickname, "\r\n") {
 		return 0, errors.New("invalid_name")
 	}
-	return c.number("id", "ANONYMOUS", Fields("name", nickname))
+	return c.number("id", protocol.CmdAnonymous, Fields("name", nickname))
 }
 
 // Legacy is the person of a userid whose account cannot be told any more.
@@ -138,7 +132,7 @@ func (c *Client) Legacy(name string) (int64, error) {
 	if !word(name) {
 		return 0, errors.New("invalid_name")
 	}
-	return c.number("id", "LEGACY", Fields("name", name))
+	return c.number("id", protocol.CmdLegacy, Fields("name", name))
 }
 
 // ByName is the account named name, 0 if none.
@@ -146,13 +140,13 @@ func (c *Client) ByName(name string) (int64, error) {
 	if !word(name) {
 		return 0, errors.New("invalid_name")
 	}
-	return c.number("id", "BY_NAME", Fields("name", name))
+	return c.number("id", protocol.CmdByName, Fields("name", name))
 }
 
 // Person returns person id.
 func (c *Client) Person(id int64) (*Person, error) {
 	var p Person
-	if err := c.Get(&p, "PERSON", Fields("id", id)); err != nil {
+	if err := c.Get(&p, protocol.CmdPerson, Fields("id", id)); err != nil {
 		return nil, err
 	}
 	return &p, nil
@@ -160,7 +154,7 @@ func (c *Client) Person(id int64) (*Person, error) {
 
 // EmailAvailable tells whether account id (0: a new one) may verify email.
 func (c *Client) EmailAvailable(email string, id int64) error {
-	_, err := c.Call("EMAIL_AVAILABLE", Fields("email", email, "id", id))
+	_, err := c.Call(protocol.CmdEmailAvailable, Fields("email", email, "id", id))
 	return err
 }
 
@@ -188,7 +182,7 @@ func (c *Client) Login(userid, password, totp, ip, userAgent string) (string, er
 			return "", errors.New("bad_request")
 		}
 	}
-	m, err := c.Call("LOGIN", Fields("name", userid, "password", password, "totp_2fa_token", totp,
+	m, err := c.Call(protocol.CmdLogin, Fields("name", userid, "password", password, "totp_2fa_token", totp,
 		"ip", ip, "user_agent", userAgent))
 	return m.Text("jwt"), err
 }
@@ -196,7 +190,7 @@ func (c *Client) Login(userid, password, totp, ip, userAgent string) (string, er
 // Auth tells who a JWT is of, if it is still good.
 func (c *Client) Auth(token string) (*Who, error) {
 	var w Who
-	if err := c.Get(&w, "AUTH", Fields("jwt", token)); err != nil {
+	if err := c.Get(&w, protocol.CmdAuth, Fields("jwt", token)); err != nil {
 		return nil, err
 	}
 	return &w, nil
@@ -204,13 +198,13 @@ func (c *Client) Auth(token string) (*Who, error) {
 
 // Logout ends the login of a JWT.
 func (c *Client) Logout(token string) error {
-	_, err := c.Call("LOGOUT", Fields("jwt", token))
+	_, err := c.Call(protocol.CmdLogout, Fields("jwt", token))
 	return err
 }
 
 // ListLogins returns the logins of person id, newest first.
 func (c *Client) ListLogins(id int64) ([]LoginView, error) {
-	m, err := c.Call("LIST_LOGINS", Fields("id", id))
+	m, err := c.Call(protocol.CmdListLogins, Fields("id", id))
 	if err != nil {
 		return nil, err
 	}
@@ -219,19 +213,19 @@ func (c *Client) ListLogins(id int64) ([]LoginView, error) {
 
 // RevokeAll ends all the logins of person id, returning how many.
 func (c *Client) RevokeAll(id int64) (int, error) {
-	n, err := c.number("count", "REVOKE_ALL", Fields("id", id))
+	n, err := c.number("count", protocol.CmdRevokeAll, Fields("id", id))
 	return int(n), err
 }
 
 // RevokeLogin ends a single login session owned by person id.
 func (c *Client) RevokeLogin(id int64, sessionID string) error {
-	_, err := c.Call("REVOKE_LOGIN", Fields("id", id, "login_id", sessionID))
+	_, err := c.Call(protocol.CmdRevokeLogin, Fields("id", id, "login_id", sessionID))
 	return err
 }
 
 // Blocks returns the persons blocked by id.
 func (c *Client) Blocks(id int64) ([]Person, error) {
-	m, err := c.Call("BLOCKS", Fields("id", id))
+	m, err := c.Call(protocol.CmdBlocks, Fields("id", id))
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +235,7 @@ func (c *Client) Blocks(id int64) ([]Person, error) {
 // Block adds or removes target from id's block list and returns target.
 func (c *Client) Block(id, target int64, block bool) (*Person, error) {
 	var p Person
-	if err := c.Get(&p, "BLOCK", Fields("id", id, "target_id", target, "block", block)); err != nil {
+	if err := c.Get(&p, protocol.CmdBlock, Fields("id", id, "target_id", target, "block", block)); err != nil {
 		return nil, err
 	}
 	return &p, nil
@@ -252,7 +246,7 @@ func (c *Client) Unlock(id int64, by string) error {
 	if !word(by) {
 		by = "email"
 	}
-	_, err := c.Call("UNLOCK", Fields("id", id, "by", by))
+	_, err := c.Call(protocol.CmdUnlock, Fields("id", id, "by", by))
 	return err
 }
 
@@ -268,11 +262,11 @@ func (c *Client) Watch(ctx context.Context, onInvalidate func(personID uint32, r
 		<-ctx.Done()
 		_ = conn.Close()
 	}()
-	if _, err := conn.Write(svcmsg.Encode("WATCH", nil)); err != nil {
+	if _, err := conn.Write(svcmsg.Encode(protocol.CmdWatch, nil)); err != nil {
 		return err
 	}
 	r := bufio.NewReader(conn)
-	head, m, err := svcmsg.Read(r, maxReply)
+	head, m, err := svcmsg.Read(r, maxEvent)
 	if err != nil {
 		return err
 	}
@@ -280,7 +274,7 @@ func (c *Client) Watch(ctx context.Context, onInvalidate func(personID uint32, r
 		return fmt.Errorf("person.svc WATCH: %s", m.Text("error"))
 	}
 	for {
-		head, m, err := svcmsg.Read(r, maxReply)
+		head, m, err := svcmsg.Read(r, maxEvent)
 		if err == io.EOF {
 			return nil
 		}
@@ -345,7 +339,7 @@ func (c *Client) SubmitRegForm(id int64, in RegFormInput) (*RegFormView, error) 
 	req := Fields("id", id)
 	wire.Add(&req, in)
 	var rf RegFormView
-	if err := c.Get(&rf, "REGFORM_SUBMIT", req); err != nil {
+	if err := c.Get(&rf, protocol.CmdRegformSubmit, req); err != nil {
 		return nil, err
 	}
 	return &rf, nil
@@ -354,7 +348,7 @@ func (c *Client) SubmitRegForm(id int64, in RegFormInput) (*RegFormView, error) 
 // GetRegForm returns the latest registration form of person id.
 func (c *Client) GetRegForm(id int64) (*RegFormView, error) {
 	var rf RegFormView
-	if err := c.Get(&rf, "REGFORM_GET", Fields("id", id)); err != nil {
+	if err := c.Get(&rf, protocol.CmdRegformGet, Fields("id", id)); err != nil {
 		return nil, err
 	}
 	return &rf, nil
@@ -368,19 +362,19 @@ type Profile struct {
 }
 
 func (c *Client) Profile(id int64) (p Profile, err error) {
-	err = c.Get(&p, "PROFILE", Fields("id", id))
+	err = c.Get(&p, protocol.CmdProfile, Fields("id", id))
 	return p, err
 }
 
 // CountPendingRegForms returns the number of pending registration forms.
 func (c *Client) CountPendingRegForms() (int, error) {
-	n, err := c.number("count", "REGFORM_COUNT", nil)
+	n, err := c.number("count", protocol.CmdRegformCount, nil)
 	return int(n), err
 }
 
 // ListRegForms lists pending (unreadOnly=true) or all registration forms.
 func (c *Client) ListRegForms(unreadOnly bool, limit int, cursor string) (*RegFormListResponse, error) {
-	m, err := c.Call("REGFORM_LIST", Fields("unread_only", unreadOnly, "limit", limit, "page_cursor", cursor))
+	m, err := c.Call(protocol.CmdRegformList, Fields("unread_only", unreadOnly, "limit", limit, "page_cursor", cursor))
 	if err != nil {
 		return nil, err
 	}
@@ -394,7 +388,7 @@ func (c *Client) ListRegForms(unreadOnly bool, limit int, cursor string) (*RegFo
 // ApproveRegForm approves or denies appID on behalf of adminID.
 func (c *Client) ApproveRegForm(appID, adminID uint32, approve bool, denyReason string) (*RegFormView, error) {
 	var rf RegFormView
-	if err := c.Get(&rf, "REGFORM_APPROVE", Fields("id", appID, "admin_id", adminID,
+	if err := c.Get(&rf, protocol.CmdRegformApprove, Fields("id", appID, "admin_id", adminID,
 		"approve", approve, "deny_reason", denyReason)); err != nil {
 		return nil, err
 	}
@@ -406,7 +400,7 @@ const VerifiedByEmail = 1
 
 // SetVerification records that person id verified key by method, now.
 func (c *Client) SetVerification(id int64, method int, key string) error {
-	_, err := c.Call("VERIFY_SET", Fields("id", id, "method", method, "key", key))
+	_, err := c.Call(protocol.CmdVerifySet, Fields("id", id, "method", method, "key", key))
 	return err
 }
 
@@ -416,6 +410,6 @@ func (c *Client) FirstAccepted(id int64) (int64, error) {
 	var h struct {
 		FirstAccepted int64 `json:"bbs_first_accepted"`
 	}
-	err := c.Get(&h, "REG_HISTORY", Fields("id", id))
+	err := c.Get(&h, protocol.CmdRegHistory, Fields("id", id))
 	return h.FirstAccepted, err
 }

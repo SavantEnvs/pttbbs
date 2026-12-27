@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"bof/lib/big5uao"
+	"bof/service/person/protocol"
 	"bof/service/person/store"
 )
 
@@ -45,7 +46,7 @@ func importRegisterLog(c ctlClient, path string) error {
 		if err != nil {
 			return err
 		}
-		resp, err := c.call("counts", "IMPORT_REGFORM_EVENTS", 60*time.Second, "entries", string(payload))
+		resp, err := c.call("counts", protocol.CmdImportRegformEvents, 60*time.Second, "entries", string(payload))
 		if err != nil {
 			return err
 		}

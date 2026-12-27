@@ -22,10 +22,10 @@ import (
 
 	"bof/lib/svcmsg"
 	"bof/lib/svcstats"
+	"bof/lib/wire"
 	"bof/service/person/client"
 	"bof/service/person/legacyslots"
 	"bof/service/person/store"
-	"bof/lib/wire"
 )
 
 // A record of fakeAccounts: userid (16 bytes), firstlogin, person_id,
@@ -920,18 +920,21 @@ func TestNoDuplicateReads(t *testing.T) {
 	}
 }
 
-// Requests by hand, as nc -U would send them.
+// ask sends a request by hand, as nc -U would, and gives the reply as it is.
+func ask(s *Server, req string) string {
+	c1, c2 := net.Pipe()
+	defer c2.Close()
+	go s.rpc.ServeConn(c1)
+	go io.WriteString(c2, req)
+	var out bytes.Buffer
+	svcmsg.Read(bufio.NewReader(io.TeeReader(c2, &out)), 1<<20)
+	return out.String()
+}
+
 func TestRequests(t *testing.T) {
 	s, f, _ := newServer(t, 2)
 	f.slots[0] = fakeRec("Alice", 100)
 	s.Import()
-	call := func(req string) string {
-		c1, c2 := net.Pipe()
-		go s.handle(c1)
-		go io.WriteString(c2, req)
-		out, _ := io.ReadAll(c2)
-		return string(out)
-	}
 	bad := "ERR 21\nerror 11\nbad_request\n"
 	for _, c := range [][2]string{
 		{"BY_NAME 13\nname 5\nalice\n", "OK 7\nid 1\n1\n"},
@@ -949,9 +952,9 @@ func TestRequests(t *testing.T) {
 		{"MONEY 7\nid 1\n1\n", "OK 10\nmoney 1\n0\n"},
 		{"ADD_MONEY 33\nid 1\n1\nmoney 2\n-5\nrequest_id 1\nr\n", "ERR 32\nerror 22\nbbs_insufficient_money\n"},
 		{"SET_ROLE 25\nid 1\n1\nset 10\n4294967296\n", bad},
-		{"\n", ""},
+		{"\n", bad},
 	} {
-		if got := call(c[0]); got != c[1] {
+		if got := ask(s, c[0]); got != c[1] {
 			t.Errorf("%q: %q, want %q", c[0], got, c[1])
 		}
 	}
@@ -990,29 +993,13 @@ func TestRequestsSweepInterval(t *testing.T) {
 func TestStats(t *testing.T) {
 	s, _, _ := newServer(t, 0)
 	s.StatsLog = filepath.Join(t.TempDir(), "person.stats.jsonl")
-	call := func(req string) string {
-		c1, c2 := net.Pipe()
-		go s.handle(c1)
-		c2.Write([]byte(req))
-		buf := make([]byte, 4096)
-		var out []byte
-		for {
-			n, err := c2.Read(buf)
-			out = append(out, buf[:n]...)
-			if err != nil {
-				break
-			}
-		}
-		c2.Close()
-		return string(out)
+	if got := ask(s, "BY_NAME 13\nname 5\nalice\n"); got != "OK 7\nid 1\n0\n" {
+		t.Fatalf("BY_NAME: %q", got)
 	}
-	if got := call("PING 0\n"); got != "OK 0\n" {
-		t.Fatalf("PING: %q", got)
-	}
-	if got := call("NO_SUCH_CMD 0\n"); got != "ERR 25\nerror 15\nunknown_command\n" {
+	if got := ask(s, "NO_SUCH_CMD 0\n"); got != "ERR 25\nerror 15\nunknown_command\n" {
 		t.Fatalf("NO_SUCH_CMD: %q", got)
 	}
-	raw := call("STATS 0\n")
+	raw := ask(s, "STATS 0\n")
 	head, m, err := svcmsg.Read(bufio.NewReader(strings.NewReader(raw)), len(raw))
 	body := m.Text("text")
 	if err != nil || head != "OK" {
@@ -1022,14 +1009,14 @@ func TestStats(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &rep); err != nil {
 		t.Fatalf("STATS json: %v (%q)", err, body)
 	}
-	if rep.Commands["PING"].Count != 1 || rep.Commands["UNKNOWN"].Errors != 1 {
+	if rep.Commands["BY_NAME"].Count != 1 || rep.Commands["UNKNOWN"].Errors != 1 {
 		t.Fatalf("unexpected stats: %+v", rep.Commands)
 	}
 	if _, leaked := rep.Commands["NO_SUCH_CMD"]; leaked {
 		t.Fatalf("unknown command name leaked into stats map: %+v", rep.Commands)
 	}
 	s.writeStats()
-	if b, err := os.ReadFile(s.StatsLog); err != nil || !strings.Contains(string(b), `"PING"`) {
+	if b, err := os.ReadFile(s.StatsLog); err != nil || !strings.Contains(string(b), `"BY_NAME"`) {
 		t.Fatalf("stats log: err=%v body=%q", err, b)
 	}
 }

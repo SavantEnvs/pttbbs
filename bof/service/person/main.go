@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"bof/lib/svcconf"
+	"bof/lib/svcrpc"
 	"bof/service/person/daemon"
 	"bof/service/person/jwt"
 	"bof/service/person/legacyslots"
@@ -88,7 +89,7 @@ func main() {
 		*daemonize = false
 	}
 	if *daemonize {
-		if daemon.IsSocketOccupied(sock) {
+		if svcrpc.IsSocketOccupied(sock) {
 			fmt.Fprintf(os.Stderr, "[person.svc] %s is in use by another instance\n", sock)
 			os.Exit(1)
 		}
@@ -263,7 +264,7 @@ func forkDaemon(sock string) error {
 			return fmt.Errorf("exited before listening (%v); see the log", err)
 		case <-time.After(100 * time.Millisecond):
 		}
-		if daemon.IsSocketOccupied(sock) {
+		if svcrpc.IsSocketOccupied(sock) {
 			return nil
 		}
 		if !told && time.Since(start) > 10*time.Second {

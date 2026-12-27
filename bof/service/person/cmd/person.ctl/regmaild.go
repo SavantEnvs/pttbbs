@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"bof/service/person/passwd"
+	"bof/service/person/protocol"
 	"bof/service/person/regmaild"
 )
 
@@ -31,7 +32,7 @@ func (c ctlClient) importRegmaild(path string) ([]byte, error) {
 		if chunk.Len() == 0 {
 			return nil
 		}
-		r, err := c.call("text", "IMPORT_REGMAILD", 5*time.Minute, "text", chunk.String())
+		r, err := c.call("text", protocol.CmdImportRegmaild, 5*time.Minute, "text", chunk.String())
 		chunk.Reset()
 		out = append(out, r...)
 		return err
@@ -68,7 +69,7 @@ func (c ctlClient) importRegmaild(path string) ([]byte, error) {
 func (c ctlClient) restoreEmails(dry bool, backups []string) ([]byte, error) {
 	type acct struct{ id, firstlogin string }
 	need := func() (map[string]acct, []string, error) {
-		b, err := c.call("text", "NO_EMAIL", 5*time.Minute)
+		b, err := c.call("text", protocol.CmdNoEmail, 5*time.Minute)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -86,7 +87,7 @@ func (c ctlClient) restoreEmails(dry bool, backups []string) ([]byte, error) {
 		var out []byte
 		for i := 0; i < len(lines); i += 20000 {
 			chunk := strings.Join(lines[i:min(i+20000, len(lines))], "\n")
-			r, err := c.call("text", "RESTORE_EMAILS", 5*time.Minute, "dry", dry, "text", chunk)
+			r, err := c.call("text", protocol.CmdRestoreEmails, 5*time.Minute, "dry", dry, "text", chunk)
 			if err != nil {
 				return out, err
 			}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"bof/lib/svcmsg"
+	"bof/service/person/protocol"
 	"bof/service/person/store"
 )
 
@@ -114,7 +115,7 @@ func (s *Server) CheckTOTP(nonce, code string) (uint32, error) {
 
 func init() {
 	register(map[string]command{
-		"CHECK_LOGIN": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdCheckLogin: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			name := r.Word("name")
 			return checked(r, func() (svcmsg.Msg, error) {
 				id, nonce, err := s.CheckLogin(name, r.Raw("password"), r.Raw("ip"))
@@ -124,7 +125,7 @@ func init() {
 				return number("person_id", int64(id)), err
 			})
 		}},
-		"CHECK_TOTP": {run: func(s *Server, r *request) (svcmsg.Msg, error) {
+		protocol.CmdCheckTOTP: {run: func(s *Server, r *request) (svcmsg.Msg, error) {
 			id, err := s.CheckTOTP(r.Raw("nonce"), strings.TrimSpace(r.Raw("code")))
 			return number("person_id", int64(id)), err
 		}},

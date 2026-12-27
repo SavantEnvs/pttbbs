@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"bof/lib/svcmsg"
-	"bof/service/person/store"
 	"bof/lib/wire"
+	"bof/service/person/store"
 )
 
 // serve answers each request by reply, as person.svc would.
