@@ -9,9 +9,11 @@
 #include <netinet/in.h>
 #include <stdio.h>
 #include <pthread.h>
+#include <stdbool.h>
+
 #include "bof_config.h"	// various sizes in SHM
 #include "statistic.h"	// for MAX_STATS
-#include "cmsys.h"      // for time4_t
+#include "bof_util.h"   // for time4_t
 #include "bof_common.h"
 #include "thread_safety_analysis.h"
 

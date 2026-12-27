@@ -10,7 +10,6 @@
 #define BOF_SVC_SHIM_INT_H
 
 #include "bof_config.h"
-#include "osdep.h"
 
 #include <assert.h>
 #include <errno.h>
@@ -22,10 +21,17 @@
 #include <unistd.h>
 #include <sys/stat.h>
 
-#include "cmsys.h"
-#include "cmbbs.h"
 #include "ansi.h"
+#include "bof_charset.h"
+#include "bof_host.h"
+#include "bof_record.h"
+#include "bof_util.h"
+#include "cleanup.h"
 #include "gem.h"
+#include "ipc.h"
+#include "person_shm.h"
+#include "person_svc.h"
+#include "register_svc.h"
 #include "uflags.h"
 #include "bof.h"
 #include "bof_common.h"
@@ -35,7 +41,6 @@
 #include "shim.h"
 
 /* Of the BBS (mbbsd/var.c), without the globals of its sessions. */
-extern SHM_t *SHM;
 extern const char * const str_permid[];
 
 /* Who asks, in a board that the person may read. */

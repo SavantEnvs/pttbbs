@@ -23,7 +23,10 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 
-#include "cmsys.h"
+#include "bof_config.h"
+#include "bof_charset.h"
+#include "bof_util.h"
+#include "cleanup.h"
 
 int
 dashf(const char *path)

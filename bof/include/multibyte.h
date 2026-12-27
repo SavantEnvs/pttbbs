@@ -1,9 +1,8 @@
 /*
  * multibyte.h - Multibyte stream decoder abstraction for Big5 and UTF-8.
  *
- * Copyright (c) 2026 Hung-Te Lin <hungte@gmail.com>
- * All rights reserved.
- * Distributed under BSD license (GPL compatible).
+ * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
+ * SPDX-License-Identifier: MIT
  */
 
 #ifndef MULTIBYTE_H

@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "cmsys.h"
+#include "bof_util.h"
 
 static
 int base32_encode(const uint8_t *data, size_t length, char *output, size_t max_out_len) {

@@ -37,7 +37,7 @@ TEST_LDFLAGS:=	-L. -L$(SRCROOT)/common/bbs -L$(SRCROOT)/common/sys \
 TEST_LDLIBS:=	$(BOF_LIBS) -lcmbbs$(LIBSUFFIX) -lcmsys$(LIBSUFFIX) \
 		-losdep$(LIBSUFFIX) $(LDLIBS)
 
-.PHONY: all clean install test test-utf8 utf8
+.PHONY: all check-ascii check-headers clean install test test-utf8 utf8
 
 all:	$(SRCROOT)/include/var.h $(SRCROOT)/include/bof_config.h $(LIB) $(GATEWAY_LIB)
 
@@ -81,7 +81,14 @@ check-ascii:
 	@! LC_ALL=C grep -nP '[^\x00-\x7F]' *.[ch] include/*.h */*.c */*/*.[ch] \
 		$$(ls -d */*.h 2>/dev/null) | grep -av '^service/'
 
-test: check-ascii $(TESTS)
+# No headers of the BBS (include/bof_host.h has what is called of it) but
+# these; as the compiler saw them, but for gateway_var.o, which is of it.
+HOST_HEADERS:=	bof_config.h statistic.h thread_safety_analysis.h
+check-headers: $(OBJS) $(OBJDIR)/gateway.o
+	@! grep -ohE '$(subst .,\.,$(SRCROOT))/include/[^ :]*' $(OBJS:.o=.d) $(OBJDIR)/gateway.d | \
+		sort -u | grep -vxF $(HOST_HEADERS:%=-e '$(SRCROOT)/include/%')
+
+test: check-ascii check-headers $(TESTS)
 	@for t in $(TESTS); do echo "== $$t"; ./$$t || exit 1; done
 
 test-utf8: utf8

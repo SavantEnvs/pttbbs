@@ -10,7 +10,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 
-#include "cmsys.h"
+#include "bof_util.h"
 
 int
 get_num_records(const char *path, size_t size)

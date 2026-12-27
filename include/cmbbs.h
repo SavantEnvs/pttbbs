@@ -1,7 +1,11 @@
 #ifndef LIBBBS_H_
 #define LIBBBS_H_
 
+#include "bof_record.h"
 #include "bof_struct.h" /* for fileheader_t */
+#include "cmsys.h"
+/* What bof needs of the functions here. */
+#include "bof_host.h"
 /* The clients of the services (bof/client). */
 #include "friend_svc.h"
 #include "ipc.h"
@@ -60,27 +64,6 @@ const char *subject(const char *title);
 const char *Now(void);	// m3 flavor time string
 
 /* fhdr_stamp.c */
-static inline void fhdr_set_date_tm(fileheader_t *fh, const struct tm *tm) {
-    if (tm) {
-        int m = (tm->tm_mon + 1) % 100;
-        int d = tm->tm_mday % 100;
-        snprintf(fh->date, sizeof(fh->date), "%2d/%02d",
-                 m < 0 ? 0 : m, d < 0 ? 0 : d);
-    } else {
-        snprintf(fh->date, sizeof(fh->date), "%*s", (int)sizeof(fh->date) - 1, "");
-    }
-}
-
-static inline void fhdr_set_date(fileheader_t *fh, time4_t ts) {
-    if (time4_gt(ts, 740000000)) {
-        struct tm ptime;
-        localtime4_r(&ts, &ptime);
-        fhdr_set_date_tm(fh, &ptime);
-    } else {
-        fhdr_set_date_tm(fh, NULL);
-    }
-}
-
 int stampfile(char *fpath, fileheader_t * fh);
 int stampdir(char *fpath, fileheader_t * fh);
 int stamplink(char *fpath, fileheader_t * fh);
@@ -109,10 +92,6 @@ extern boardheader_t *bcache;
 int  moneyof(int id);
 #define getbtotal(bid) (getbrt(bid)->total)
 /* shm.c: POSIX SHM helpers (with optional CONFIG_HUGEPAGES) and main SHM. */
-int bbs_shm_open(const char *name, int flags, mode_t mode);
-int bbs_shm_unlink(const char *name);
-size_t bbs_shm_round(int fd, size_t size);
-void *bbs_shm_map(int fd, size_t size, int prot);
 SHM_t *create_shm(int *is_created);
 SHM_t *attach_shm(void);
 SHM_t *attach_check_SHM(void);

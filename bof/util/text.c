@@ -7,7 +7,8 @@
 
 #include <string.h>
 
-#include "cmsys.h"
+#include "bof_charset.h"
+#include "bof_util.h"
 
 #include "ansi.h"
 

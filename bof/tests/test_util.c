@@ -12,9 +12,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
 
-#include "cmsys.h"
+#include "bof_util.h"
 #include "bof_test.h"
 
 int bof_test_failures;
@@ -151,6 +155,75 @@ test_time(void)
     EXPECT_STR(CdateHM(4000000000), "10/02/2096 07:06");
 }
 
+/* A listening socket at sa. */
+static int
+serve(int family, const void *sa, socklen_t len, int backlog)
+{
+    int fd = socket(family, SOCK_STREAM, 0);
+
+    EXPECT(fd >= 0 && bind(fd, sa, len) == 0 && listen(fd, backlog) == 0);
+    return fd;
+}
+
+/* What is written to fd gets to who accepts it, and then its end. */
+static void
+exchange(int server, int fd)
+{
+    char buf[8] = "";
+    int peer = accept(server, NULL, NULL);
+
+    EXPECT(fd >= 0 && peer >= 0);
+    EXPECT(!(fcntl(fd, F_GETFL) & O_NONBLOCK));
+    EXPECT_INT(towrite(fd, "hello", 5), 5);
+    EXPECT_INT(toread(peer, buf, 2), 2);
+    EXPECT_INT(toread(peer, buf + 2, 3), 3);
+    EXPECT_STR(buf, "hello");
+    close(fd);
+    EXPECT_INT(toread(peer, buf, 1), -1);
+    close(peer);
+}
+
+static void
+test_sockets(void)
+{
+    struct sockaddr_un un = { .sun_family = AF_UNIX, .sun_path = "sock" };
+    struct sockaddr_in in = { .sin_family = AF_INET };
+    socklen_t len = sizeof(in);
+    char addr[32], name[200];
+    int server, fds[8], n = 0;
+
+    server = serve(AF_UNIX, &un, sizeof(un), 1);
+    exchange(server, toconnect3("sock", -1, 0));
+    exchange(server, toconnect3("sock", 1, 0));
+    exchange(server, toconnect_timed("sock", 0, 50000, 1));
+    /* No one accepts: it gives up in time once the queue is full. */
+    while (n < 8 && (fds[n] = toconnect3("sock", 0, 50000)) >= 0)
+        n++;
+    EXPECT(n < 8);
+    while (n > 0)
+        close(fds[--n]);
+    close(server);
+    EXPECT_INT(toconnect3("sock", 0, 50000), -1);
+
+    in.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    server = serve(AF_INET, &in, sizeof(in), 5);
+    EXPECT(getsockname(server, (struct sockaddr *)&in, &len) == 0);
+    snprintf(addr, sizeof(addr), "127.0.0.1:%d", ntohs(in.sin_port));
+    exchange(server, toconnect3(addr, -1, 0));
+    exchange(server, toconnect3(addr, 1, 0));
+    exchange(server, toconnect3(addr + 9, 1, 0)); /* ":port" */
+    close(server);
+    EXPECT_INT(toconnect3(addr, 1, 0), -1);
+
+    EXPECT_INT(toconnect3("", 1, 0), -1);
+    EXPECT_INT(toconnect3("127.0.0.1", 1, 0), -1);
+    EXPECT_INT(toconnect3("127.0.0.1:0", 1, 0), -1);
+    EXPECT_INT(toconnect3("127.0.0.999:80", 1, 0), -1);
+    memset(name, 'x', sizeof(name) - 1);
+    name[sizeof(name) - 1] = 0;
+    EXPECT_INT(toconnect3(name, 1, 0), -1);
+}
+
 int
 main(void)
 {
@@ -161,6 +234,7 @@ main(void)
     RUN(test_rename);
     RUN(test_records);
     RUN(test_time);
+    RUN(test_sockets);
     if (chdir("/") != 0 || RmTree(dir) != 0)
         fprintf(stderr, "could not remove %s\n", dir);
     return bof_test_report();

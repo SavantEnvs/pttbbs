@@ -7,7 +7,7 @@
 
 #include <time.h>
 
-#include "cmsys.h"
+#include "bof_util.h"
 
 static char cdate_buffer[32];
 

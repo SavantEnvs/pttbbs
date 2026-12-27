@@ -84,10 +84,9 @@ report_grant(const char *user, const char *from, const char *board,
              const char *person, const char *perm)
 {
     char title[128], body[512], file[FNLEN + 1];
-    time4_t now = time(NULL);
     shim_ctx_t x;
 
-    file_appendf(FN_USIES, "%s AutoPerm %-12s %s (%s) for %s\n", Cdate4(&now),
+    file_appendf(FN_USIES, "%s AutoPerm %-12s %s (%s) for %s\n", Cdate(time(NULL)),
                  user, board, perm, person);
     log_user_security(person, "[AutoPerm] Enabled %s on board %s\n", perm, board);
     if (shim_enter_any(&x, user, from, BN_SECURITY) != BOF_OK)

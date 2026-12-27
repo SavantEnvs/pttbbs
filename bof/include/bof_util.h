@@ -15,15 +15,43 @@
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <sys/types.h>
 
-#ifndef GCC_CHECK_FORMAT
+/* As osdep.h has them, token by token: both may be included. */
 #ifdef __GNUC__
-#define GCC_CHECK_FORMAT(fmt, args) __attribute__((format(printf, fmt, args)))
+#define GCC_CHECK_FORMAT(a,b) __attribute__ ((format (printf, a, b)))
+#define GCC_UNUSED            __attribute__ ((__unused__))
 #else
-#define GCC_CHECK_FORMAT(fmt, args)
+#define GCC_CHECK_FORMAT(a,b)
+#define GCC_UNUSED
 #endif
+
+/* Older C libraries lack them (pttbbs: common/osdep). */
+#ifdef __GLIBC__
+#if !__GLIBC_PREREQ(2, 38)
+size_t strlcpy(char *dst, const char *src, size_t size);
+size_t strlcat(char *dst, const char *src, size_t size);
+#endif
+#endif
+
+#ifndef STRLCPY
+#if defined(__cplusplus)
+// No good way to check array type in C++.
+#define MUST_BE_ARRAY(arr)
+#else
+#define MUST_BE_ARRAY(arr) \
+    _Static_assert(!__builtin_types_compatible_p(__typeof__(arr), __typeof__(&(arr)[0])), \
+                   #arr " must be a fixed-size array, not a pointer!")
+#endif
+#define STRLCPY(dest, src) \
+    ({ MUST_BE_ARRAY(dest); strlcpy((dest), (src), sizeof(dest)); })
+#define STRLCAT(dest, src) \
+    ({ MUST_BE_ARRAY(dest); strlcat((dest), (src), sizeof(dest)); })
+#define SNPRINTF(dest, fmt, ...) \
+    ({ MUST_BE_ARRAY(dest); snprintf((dest), sizeof(dest), (fmt), ##__VA_ARGS__); })
 #endif
 
 /* A time in the records of the BBS: 32 bits, unsigned (until 2106). */
@@ -114,6 +142,25 @@ const char *Cdate_mdHM(time_t clock);
 struct tm *localtime4_r(const time4_t *, struct tm *);
 time4_t time4(time4_t *);
 
+/* Parse timestamp from fileheader filename (e.g. M.1120582370.A.1EA) */
+static inline time4_t get_fhdr_stamp_ts(const char *fn) {
+    if (!fn)
+        return 0;
+    if (fn[0] && (fn[1] == '.' || (fn[0] == '.' && fn[1] == 'd')))
+        fn += 2;
+    return (time4_t)strtoul(fn, NULL, 10);
+}
+
+/* Parse 12-bit AID hex suffix from fileheader filename (e.g. M.1120582370.A.1EA -> 0x1EA) */
+static inline unsigned int get_fhdr_stamp_hex(const char *fn) {
+    if (!fn)
+        return 0;
+    const char *p = strstr(fn, ".A.");
+    if (!p)
+        return 0;
+    return (unsigned int)(strtoul(p + 3, NULL, 16) & 0xFFFU);
+}
+
 /* Files (fileio.c): whether path is a file or a directory; its size, or -1;
  * when it was modified, or 0. */
 off_t   dashs(const char *fname);
@@ -137,6 +184,24 @@ int file_appendf(const char *file, const char *fmt, ...) GCC_CHECK_FORMAT(2,3);
 int file_exist_entry(const char *file, const char *key);
 int file_find_entry(const char *file, const char *key);
 
+/* Connections (sockio.c), to "host:port" (host empty or "*": this machine)
+ * or the path of a UNIX socket: the socket, or -1. They wait for timeout
+ * seconds and microseconds (negative or both 0: as long as it takes), and
+ * io_timeout seconds (0: no limit) for each read and write later. */
+int toconnect3(const char *addr, int timeout, int microseconds);
+int toconnect_timed(const char *addr, int timeout, int microseconds,
+                    int io_timeout);
+/* All of len bytes: len, or -1, also if there are no more. */
+int toread(int fd, void *buf, int len);
+int towrite(int fd, const void *buf, int len);
+
+/* POSIX SHM (shm.c), by huge pages with CONFIG_HUGEPAGES: open, unlink, the
+ * size to make it, and mmap (MAP_FAILED on errors). */
+int bbs_shm_open(const char *name, int flags, mode_t mode);
+int bbs_shm_unlink(const char *name);
+size_t bbs_shm_round(int fd, size_t size);
+void *bbs_shm_map(int fd, size_t size, int prot);
+
 /* Files of records (records.c): how many; how many were read from id (from
  * 1) on, or -1. */
 int get_num_records(const char *fpath, size_t size);
@@ -150,6 +215,13 @@ int log_file(const char *fn, const char *msg);
 /* Text (text.c). */
 int  mb_bytes(const char *s);
 int  mb_width(const char *s);
+/* What mbs_status() tells of a byte. */
+enum MB_STATUS {
+    MB_ASCII,
+    MB_LEADING,
+    MB_TRAILING,
+};
+#define IS_DBCSLEAD(c)  (((unsigned char)(c)) >= 0x80)
 int    mbs_status(const char *s, int pos);
 void   mbs_safe_trim(char *s);
 char * mbs_strstr(const char *pool, const char *ptr);

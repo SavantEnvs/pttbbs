@@ -10,7 +10,8 @@
 #include <ctype.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include "cmsys.h"
+#include "bof_charset.h"
+#include "bof_util.h"
 
 int
 utf8_add_byte(utf8_ctx *ctx, unsigned char byte)

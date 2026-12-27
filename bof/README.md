@@ -277,9 +277,9 @@ The sources of BoF:
 | `bof/` | The core: the API, its checks and the backend in use (`storage.c`), communities and persons (`people.c`), changes of the accounts and their backend in use (`accounts.c`), the rules of the BBS (`policy.c`), the records of the modlog (`modlog.c`), the settings and files of boards their moderators change (`settings.c`, `community_files.c`), new accounts (`register.c`), the copies of new posts (`new_post.c`), the API of the mails and their backend in use (`mail.c`), the read marks (`readmarks.c`), error names (`bof.c`), opening for gateways (`gateway.c`) | [`bof/include/bof.h`](include/bof.h), [`bof/include/bof_storage.h`](include/bof_storage.h), [`bof/include/bof_gateway.h`](include/bof_gateway.h) |
 | `bof/nest/` | The nest.svc backend (`bof_community_nest`): nest.svc, with the files backend as its cache; not the default | [`bof/include/bof_storage.h`](include/bof_storage.h) |
 | `bof/mailbox/` | The mailbox.svc backend of the mailboxes (`bof_mailbox_svc`), with the files of the mailboxes as its cache; with `CONFIG_MAILBOX` | [`bof/include/bof_storage.h`](include/bof_storage.h), [`bof/include/mailbox.h`](include/mailbox.h) |
-| `bof/person/` | The person.svc backend of the accounts (`bof_person_svc`) | [`bof/include/bof_storage.h`](include/bof_storage.h), [`include/cmbbs.h`](../include/cmbbs.h) |
+| `bof/person/` | The person.svc backend of the accounts (`bof_person_svc`) | [`bof/include/bof_storage.h`](include/bof_storage.h) |
 | `bof/client/` | The C clients of the services (`bof/service/`), built into `libcmbbs`, which calls them too | [`bof/include/`](include): `person_svc.h`, `mailbox.h`, `gem.h`, ... |
-| `bof/util/` | What both bof and the BBS use: files, records, times, text, UTF-8 and Big5; built into `libcmsys` | [`bof/include/bof_util.h`](include/bof_util.h) |
+| `bof/util/` | What both bof and the BBS use: files, records, times, text, UTF-8 and Big5, sockets, SHM; built into `libcmsys` | [`bof/include/`](include): `bof_util.h`, `bof_charset.h`, `multibyte.h`, `ansi.h`, `cleanup.h` |
 
 The files backend is a part of the BBS, in `common/bof/`, that the BBS gives
 to BoF by linking with it: `bof_site` (`common/bof/fs/backend.c`) names it as
@@ -302,11 +302,15 @@ what only the screens of mbbsd use.
 BoF sources are plain ASCII C; the texts that people see are in
 `bof_strings.h`, defined by the site (`common/bbs/bof_strings.c`), and its
 settings in `bof_config.h`, which `mk/bof_config.py` makes from
-`pttbbs.conf` and `include/config.h` without their Big5 texts. They use the
-shared headers in `include/` and the libraries in `common/`, through
-`bof_int.h`. They do not include the headers of mbbsd (`bbs.h`, `proto.h`,
-`var.h`), so they cannot use the globals of a session (the current user,
-board, SHM): callers pass what BoF needs. The exception is the read marks
+`pttbbs.conf` and `include/config.h` without their Big5 texts.
+
+What BoF calls of the BBS (paths, the board cache, accounts, whether a name
+is valid) is in `bof_host.h`: a BBS that links BoF defines those functions,
+those texts and `bof_site`. So BoF includes no header of the BBS but
+`bof_config.h` and the two that `bof_struct.h` needs (`statistic.h` and
+`thread_safety_analysis.h`); `make test` checks it. It cannot use the
+globals of a session (the current user, board) either: callers pass what
+BoF needs. The exception is the read marks
 (`readmarks.c`), which BoF keeps for the person in session, one per process,
 as the BBS always has. The board cache (shared memory) and the accounts are
 site-wide, not of a session: BoF reads communities and persons from them
@@ -319,4 +323,6 @@ BoF is designed and written by [Hung-Te Lin (piaip)](http://github.com/hungte).
 ## License
 
 BoF is licensed under the [MIT License](LICENSE) (SPDX: `MIT`), every
-file of it.
+file of it but `include/bof_struct.h`, `include/bof_perm.h` and
+`include/bof_common.h`, which are from the headers of pttbbs and under its
+license.

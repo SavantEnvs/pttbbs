@@ -15,6 +15,7 @@
 #include "config.h"
 #include "osdep.h"
 #include "multibyte.h"
+#include "bof_charset.h"
 #include "bof_util.h"
 
 // flags used by strip_control_sequence_ex (ECMA-48 / ANSI control sequences started by ESC)
@@ -23,32 +24,6 @@ enum STRIP_FLAG {
     ONLY_COLOR,	    // allow only colors (ESC [ .. m)
     NO_RELOAD	    // allow all known (color+move)
 };
-
-/* DBCS aware modes */
-enum MB_STATUS {
-    MB_ASCII,
-    MB_LEADING,
-    MB_TRAILING,
-};
-
-/* Parse timestamp from fileheader filename (e.g. M.1120582370.A.1EA) */
-static inline time4_t get_fhdr_stamp_ts(const char *fn) {
-    if (!fn)
-        return 0;
-    if (fn[0] && (fn[1] == '.' || (fn[0] == '.' && fn[1] == 'd')))
-        fn += 2;
-    return (time4_t)strtoul(fn, NULL, 10);
-}
-
-/* Parse 12-bit AID hex suffix from fileheader filename (e.g. M.1120582370.A.1EA -> 0x1EA) */
-static inline unsigned int get_fhdr_stamp_hex(const char *fn) {
-    if (!fn)
-        return 0;
-    const char *p = strstr(fn, ".A.");
-    if (!p)
-        return 0;
-    return (unsigned int)(strtoul(p + 3, NULL, 16) & 0xFFFU);
-}
 
 /* crypt.c */
 char *fcrypt(const char *key, const char *salt);
@@ -82,10 +57,6 @@ int tobind   (const char *addr);
 int tobindex (const char *addr, int qlen, int (*setsock)(int), int do_listen);
 int toconnect(const char *addr);
 int toconnectex(const char *addr, int timeout);
-int toconnect3(const char *addr, int timeout, int microseconds);
-int toconnect_timed(const char *addr, int connect_timeout, int microseconds, int io_timeout);
-int toread   (int fd, void *buf, int len);
-int towrite  (int fd, const void *buf, int len);
 int torecv   (int fd, void *buf, int len, int flag);
 int tosend   (int fd, const void *buf, int len, int flag);
 int send_remote_fd(int tunnel, int fd);
@@ -106,80 +77,6 @@ int str_case_ends_with(const char *str, const char *suffix);
 const char *path_basename(const char *path);
 void trim(char *buf);
 void chomp(char *src);
-/* On-disk storage encoding (STORAGE_IS_BIG5 / STORAGE_IS_UTF8 = 0 or 1) */
-#if !defined(STORAGE_IS_BIG5) && !defined(STORAGE_IS_UTF8)
-#  define STORAGE_IS_BIG5 1
-#  define STORAGE_IS_UTF8 0
-#elif defined(STORAGE_IS_UTF8) && !defined(STORAGE_IS_BIG5)
-#  define STORAGE_IS_BIG5 (!(STORAGE_IS_UTF8))
-#elif defined(STORAGE_IS_BIG5) && !defined(STORAGE_IS_UTF8)
-#  define STORAGE_IS_UTF8 (!(STORAGE_IS_BIG5))
-#endif
-#if (STORAGE_IS_BIG5 && STORAGE_IS_UTF8) || (!STORAGE_IS_BIG5 && !STORAGE_IS_UTF8)
-#  error "Exactly one of STORAGE_IS_BIG5 or STORAGE_IS_UTF8 must be 1"
-#endif
-
-#define NEED_STORAGE_CONV (MB_IS_UTF8 != STORAGE_IS_UTF8)
-#if MB_IS_UTF8
-#  define SZ_COLS(n) ((((n) - 1) * 3 + 1) / 2 + 1)
-#  define MB_CONVERT_SIZE(x) (((x) * 3 + 1) / 2 + 1)
-#else
-#  define SZ_COLS(n) (n)
-#  define MB_CONVERT_SIZE(x) (x)
-#endif
-static inline char *conv_same_storage(const char *src, char *dst, size_t sz) {
-    if ((const void *)src != (const void *)dst) {
-        strlcpy(dst, src, sz);
-    }
-    mbs_safe_trim(dst);
-    return dst;
-}
-#if MB_IS_UTF8 && STORAGE_IS_BIG5
-#  define storage_to_mb(src, dst, sz) big5_to_utf8((src), (dst), (sz))
-#  define mb_to_storage(src, dst, sz) utf8_to_big5((src), (dst), (sz))
-#  define storage_to_mb_n(src, slen, dst, dlen) big5_to_utf8_n((src), (slen), (dst), (dlen))
-#elif MB_IS_BIG5 && STORAGE_IS_UTF8
-#  define storage_to_mb(src, dst, sz) utf8_to_big5((src), (dst), (sz))
-#  define mb_to_storage(src, dst, sz) big5_to_utf8((src), (dst), (sz))
-#  define storage_to_mb_n(src, slen, dst, dlen) utf8_to_big5_n((src), (slen), (dst), (dlen))
-#else
-#  define storage_to_mb(src, dst, sz) conv_same_storage((src), (dst), (sz))
-#  define mb_to_storage(src, dst, sz) conv_same_storage((src), (dst), (sz))
-#  define storage_to_mb_n(src, slen, dst, dlen) conv_same_storage((src), (dst), (dlen))
-#endif
-
-/* Strings exchanged with services (nest.svc, etc) are always UTF-8. Bytes
- * that are not Big5-UAO are kept as escapes (big5_to_service_n), which the
- * services log; dual-color characters are sent as SGR 66. The UTF-8 can
- * take 4 times the bytes of the Big5. */
-#if MB_IS_BIG5
-#  define MB_TO_SERVICE(src, dst, sz) big5_to_service_n((src), (size_t)-1, (dst), (sz), NULL)
-#  define SERVICE_TO_MB(src, dst, sz) service_to_big5_n((src), (size_t)-1, (dst), (sz))
-#else
-#  define MB_TO_SERVICE(src, dst, sz) conv_same_storage((src), (dst), (sz))
-#  define SERVICE_TO_MB(src, dst, sz) conv_same_storage((src), (dst), (sz))
-#endif
-#if STORAGE_IS_BIG5
-#  define STORAGE_TO_SERVICE_N(src, slen, dst, dlen) big5_to_service_n((src), (slen), (dst), (dlen), NULL)
-#else
-#  define STORAGE_TO_SERVICE_N(src, slen, dst, dlen) conv_same_storage((src), (dst), (dlen))
-#endif
-#if STORAGE_IS_BIG5
-#  define SERVICE_TO_STORAGE_N(src, slen, dst, dlen) service_to_big5_n((src), (slen), (dst), (dlen))
-#else
-#  define SERVICE_TO_STORAGE_N(src, slen, dst, dlen) conv_same_storage((src), (dst), (dlen))
-#endif
-
-#if NEED_STORAGE_CONV
-#  define TEMP_STORAGE_TO_MB_SZ(n, s) storage_to_mb((s), (char[MB_CONVERT_SIZE(n)]){0}, MB_CONVERT_SIZE(n))
-#  define TEMP_MB_TO_STORAGE_SZ(n, s) mb_to_storage((s), (char[MB_CONVERT_SIZE(n)]){0}, MB_CONVERT_SIZE(n))
-#else
-#  define TEMP_STORAGE_TO_MB_SZ(n, s) ((char *)(s))
-#  define TEMP_MB_TO_STORAGE_SZ(n, s) ((char *)(s))
-#endif
-#define TEMP_STORAGE_TO_MB(s) (assert(strlen(s) < ANSILINELEN), TEMP_STORAGE_TO_MB_SZ(ANSILINELEN, (s)))
-#define TEMP_MB_TO_STORAGE(s) (assert(strlen(s) < ANSILINELEN), TEMP_MB_TO_STORAGE_SZ(ANSILINELEN, (s)))
-
 
 #include <wchar.h>
 int  mk_wcwidth(wchar_t ucs);
@@ -216,7 +113,6 @@ int  is_number(const char *p);
 char * qp_encode (char *s, size_t slen, const char *d, const char *tocode);
 unsigned StringHash(const char *s);
 /* DBCS utilities */
-#define IS_DBCSLEAD(c)  (((unsigned char)(c)) >= 0x80)
 int    mbs_remove_intr_escape(unsigned char *buf, int *len);
 const char *mbs_nth(const char *s, int nth);
 int    mbs_wrap_row(const char *s, int len, int width);
@@ -233,23 +129,6 @@ size_t str_iconv(
 void str_decode_M3(char *str, size_t size);
 void random_text_code(char *buf, size_t len);
 void must_getrandom(void *buf, size_t len);
-
-#ifndef STRLCPY
-#if defined(__cplusplus)
-// No good way to check array type in C++.
-#define MUST_BE_ARRAY(arr)
-#else
-#define MUST_BE_ARRAY(arr) \
-    _Static_assert(!__builtin_types_compatible_p(__typeof__(arr), __typeof__(&(arr)[0])), \
-                   #arr " must be a fixed-size array, not a pointer!")
-#endif
-#define STRLCPY(dest, src) \
-    ({ MUST_BE_ARRAY(dest); strlcpy((dest), (src), sizeof(dest)); })
-#define STRLCAT(dest, src) \
-    ({ MUST_BE_ARRAY(dest); strlcat((dest), (src), sizeof(dest)); })
-#define SNPRINTF(dest, fmt, ...) \
-    ({ MUST_BE_ARRAY(dest); snprintf((dest), sizeof(dest), (fmt), ##__VA_ARGS__); })
-#endif
 
 /* time.c */
 int is_leap_year(int year);

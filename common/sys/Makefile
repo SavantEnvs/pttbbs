@@ -5,7 +5,7 @@ SRCS:=	daemon.c file.c lock.c net.c sort.c string.c time.c \
 	crypt.c bcrypt.c record.c vector.c telnet.c vbuf.c vtkbd.c \
 	wcwidth.c big5.c buffer.c thttp.c 2fa.c
 # These are of bof, but everything uses them.
-SRCS+=	datetime.c fileio.c logfile.c records.c secrets.c text.c utf8.c
+SRCS+=	datetime.c fileio.c logfile.c records.c secrets.c shm.c sockio.c text.c utf8.c
 vpath %.c $(SRCROOT)/bof/util
 
 LIB:=	libcmsys$(LIBSUFFIX).a

@@ -13,7 +13,8 @@
 #include <unistd.h>
 #include <fcntl.h>
 
-#include "cmsys.h"
+#include "bof_util.h"
+#include "cleanup.h"
 
 int
 log_filev(const char *fn, const char *fmt, va_list ap)

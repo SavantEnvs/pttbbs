@@ -12,7 +12,6 @@
 #define BOF_CLIENT_INT_H
 
 #include "bof_config.h"
-#include "osdep.h"
 
 #include <assert.h>
 #include <ctype.h>
@@ -33,9 +32,18 @@
 #include <sys/time.h>
 #include <sys/types.h>
 
-#include "cmsys.h"
-#include "cmbbs.h"
+#include "bof_charset.h"
 #include "bof_common.h"
+#include "bof_host.h"
+#include "bof_record.h"
 #include "bof_struct.h"
+#include "bof_util.h"
+#include "cleanup.h"
+#include "friend_svc.h"
+#include "ipc.h"
+#include "person_shm.h"
+#include "person_svc.h"
+#include "register_svc.h"
+#include "svc.h"
 
 #endif
