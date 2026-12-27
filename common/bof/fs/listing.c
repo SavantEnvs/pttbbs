@@ -10,7 +10,7 @@
  * bottom of the board; Lemmy lists its featured posts first.
  */
 
-#include "../bof_int.h"
+#include "../files_int.h"
 #include "bof_fs.h"
 
 bof_error_t

@@ -10,9 +10,8 @@
  * the file was last modified.
  */
 
-#include "../bof_int.h"
+#include "../files_int.h"
 #include "bof_fs.h"
-#include "bof_storage.h"
 
 // Appends text to path, under an exclusive lock if lock (trying again a few
 // times while someone else holds it). Returns 0 and the size after, or a

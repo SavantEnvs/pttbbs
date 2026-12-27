@@ -14,7 +14,7 @@
  * user (Reddit's crosspost_parent) is a new post and not handled here.
  */
 
-#include "../bof_int.h"
+#include "../files_int.h"
 #include "bof_fs.h"
 
 bof_error_t

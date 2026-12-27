@@ -72,12 +72,12 @@ flowchart LR
   Gateways for other clients may expose the same API over the network.
 - **One backend at a time, one API.** Below the API, the storage
   virtualization ([`bof/include/bof_storage.h`](include/bof_storage.h))
-  calls one backend: the files of a classic BBS (`bof/fs/`), or a service
+  calls one backend: the files of a classic BBS (`common/bof/fs/`), or a service
   such as `nest.svc` (Nest: Network of Entries, Scores & Threads, as birds
   live in nests; Pebble and SQLite; `bof/nest/`, where nest.svc is). A
   backend may be made of others: nest.svc's keeps posts in nest.svc and
   the files of the boards as its cache, by calling the files backend
-  itself ([`bof/include/bof_fs.h`](include/bof_fs.h)), so the two stay in
+  itself ([`include/bof_fs.h`](../include/bof_fs.h)), so the two stay in
   step in one place rather than by a fan-out of writes. What the backend
   cannot do gives `bbs_storage_not_supported`. The checks of the actor and
   of the request are the API's (`bof/`), the same for any backend. The
@@ -120,7 +120,7 @@ if (err != BOF_OK)
 | Comments | `CreateComment` (+ `CreatePostLike` for a push or boo), `GetComments`, `EditComment`, `DeleteComment`, `RemoveComment`; Discourse's `post_revisions` | `bof_create_comment()`, `bof_get_comments()`, `bof_edit_comment()`, `bof_delete_comment()`, `bof_remove_comment()`, `bof_get_comment_revisions()` |
 | Reports | `CreatePostReport`, `CreateCommentReport`, `ListReports`, `Resolve*Report` | `bof_create_report()`, `bof_list_reports()`, `bof_resolve_report()` |
 | Modlog | `GetModlog`, `mod_*` | `bof_get_modlog()`, `bof_modlog_*()`; moderation calls take their record |
-| Private messages | `CreatePrivateMessage`, `EditPrivateMessage`, `DeletePrivateMessage` (`deleted: false` restores), `MarkPrivateMessageAsRead`, `GetPrivateMessages` | `bof_create_private_message()`, `bof_edit_private_message()`, `bof_delete_private_message()`, `bof_mark_private_message_as_read()`, `bof_get_private_messages()`; a copy per mailbox (as Reddit's inbox and sent), named by mailbox and file name; BBS only: `bof_bbs_set_private_message_modes()`, `bof_bbs_delete_private_messages()`, `bof_bbs_mark_all_private_messages_as_read()`, `bof_bbs_get_private_message_file()`, `bof_bbs_rebuild_mailbox()`, `bof_bbs_mail_begin()`/`bof_bbs_mail_end()`/`bof_bbs_mail_to()`. Backends of their own (`bof_mailbox_ops_t`): with `CONFIG_MAILBOX` mailbox.svc keeps them (`bof/mailbox/`, `bof/include/mailbox.h`); else the files (`bof/fs/mail.c`), with the time capsule as the trash |
+| Private messages | `CreatePrivateMessage`, `EditPrivateMessage`, `DeletePrivateMessage` (`deleted: false` restores), `MarkPrivateMessageAsRead`, `GetPrivateMessages` | `bof_create_private_message()`, `bof_edit_private_message()`, `bof_delete_private_message()`, `bof_mark_private_message_as_read()`, `bof_get_private_messages()`; a copy per mailbox (as Reddit's inbox and sent), named by mailbox and file name; BBS only: `bof_bbs_set_private_message_modes()`, `bof_bbs_delete_private_messages()`, `bof_bbs_mark_all_private_messages_as_read()`, `bof_bbs_get_private_message_file()`, `bof_bbs_rebuild_mailbox()`, `bof_bbs_mail_begin()`/`bof_bbs_mail_end()`/`bof_bbs_mail_to()`. Backends of their own (`bof_mailbox_ops_t`): with `CONFIG_MAILBOX` mailbox.svc keeps them (`bof/mailbox/`, `bof/include/mailbox.h`); else the files (`common/bof/fs/mail.c`), with the time capsule as the trash |
 | Bulk | Discourse's bulk delete | `bof_remove_posts()` |
 | BBS only | - | `bof_bbs_set_post_modes()`, `bof_bbs_reset_post_score()`, `bof_bbs_mask_post()`, `bof_bbs_remove_crosspost()`; the content: `bof_bbs_get_post_file()` (to read), `bof_bbs_get_post_body()` (to edit), `bof_bbs_name_post()`, `bof_bbs_format_post_header()`, `bof_bbs_format_post_origin()`, `bof_bbs_format_comment()` and `bof_bbs_comment_width()` (the line of a comment; `bof_create_comment()` makes it from the text alone); the time capsule: `bof_bbs_get_post_revisions()`, `bof_bbs_get_post_revision_file()`, `bof_bbs_list_post_revisions()`, `bof_bbs_list_archived_posts()` (Discourse's `post_revisions`) |
 
@@ -270,17 +270,26 @@ make -C bof         # builds libbof.a
 make -C bof test    # runs the tests
 ```
 
-The sources are in three parts:
+The sources of BoF:
 
 | Directory | What | Header |
 |---|---|---|
 | `bof/` | The core: the API, its checks and the backend in use (`storage.c`), communities and persons (`people.c`), changes of the accounts and their backend in use (`accounts.c`), the rules of the BBS (`policy.c`), the records of the modlog (`modlog.c`), the settings and files of boards their moderators change (`settings.c`, `community_files.c`), new accounts (`register.c`), the copies of new posts (`new_post.c`), the API of the mails and their backend in use (`mail.c`), the read marks (`readmarks.c`), error names (`bof.c`), opening for gateways (`gateway.c`) | [`bof/include/bof.h`](include/bof.h), [`bof/include/bof_storage.h`](include/bof_storage.h), [`bof/include/bof_gateway.h`](include/bof_gateway.h) |
-| `bof/files/` | The files of a BBS, as primitives with no actor or rules: records of lists, the content of posts, the line of a comment, aggregate boards, the time capsule | [`bof/include/bof_files.h`](include/bof_files.h) |
-| `bof/fs/` | The files backend (`bof_community_files`): the calls of the API done with the files; of the mailboxes (`bof_mailbox_files`, `mail.c`) | [`bof/include/bof_fs.h`](include/bof_fs.h) |
 | `bof/nest/` | The nest.svc backend (`bof_community_nest`): nest.svc, with the files backend as its cache; not the default | [`bof/include/bof_storage.h`](include/bof_storage.h) |
 | `bof/mailbox/` | The mailbox.svc backend of the mailboxes (`bof_mailbox_svc`), with the files of the mailboxes as its cache; with `CONFIG_MAILBOX` | [`bof/include/bof_storage.h`](include/bof_storage.h), [`bof/include/mailbox.h`](include/mailbox.h) |
 | `bof/person/` | The person.svc backend of the accounts (`bof_person_svc`) | [`bof/include/bof_storage.h`](include/bof_storage.h), [`include/cmbbs.h`](../include/cmbbs.h) |
 | `bof/client/` | The C clients of the services (`bof/service/`), built into `libcmbbs`, which calls them too | [`bof/include/`](include): `person_svc.h`, `mailbox.h`, `gem.h`, ... |
+
+The files backend is a part of the BBS, in `common/bof/`, that the BBS gives
+to BoF by linking with it: `bof_site` (`common/bof/fs/backend.c`) names it as
+the backend, or as the cache that the nest.svc backend keeps. BoF calls it
+only through `bof_site`. Programs link both with `$(BOF_LIBS)`
+(`pttbbs.mk`), and gateways `libbof_gateway`, which has both.
+
+| Directory | What | Header |
+|---|---|---|
+| `common/bof/files/` | The files of a BBS, as primitives with no actor or rules: records of lists, the content of posts, the line of a comment, aggregate boards, the time capsule | [`include/bof_files.h`](../include/bof_files.h) |
+| `common/bof/fs/` | The files backend (`bof_community_files`): the calls of the API done with the files; of the mailboxes (`bof_mailbox_files`, `mail.c`) | [`include/bof_fs.h`](../include/bof_fs.h) |
 
 The headers of BoF are in `bof/include/` (`pttbbs.mk` adds it to the
 include path), so everything of BoF is under `bof/`. The formats that it

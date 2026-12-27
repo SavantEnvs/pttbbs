@@ -10,7 +10,7 @@
  * and the articles) and man/boards/<c>/<name>/ (the gem area).
  */
 
-#include "../bof_int.h"
+#include "../files_int.h"
 #include <inttypes.h>
 #include "bof_fs.h"
 #include "gem.h"

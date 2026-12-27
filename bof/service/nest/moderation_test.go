@@ -21,7 +21,7 @@ import (
 	"bof/service/nest/storage"
 )
 
-// legacyReport is a bof_report_t as bof/fs/report.c wrote it before its
+// legacyReport is a bof_report_t as common/bof/fs/report.c wrote it before its
 // reason grew to 512 bytes (the importer reads both).
 func legacyReport(id, typ, published, resolved, floor int32, creator, file, title, comment, reason string) []byte {
 	b := make([]byte, 592)

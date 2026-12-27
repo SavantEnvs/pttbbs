@@ -9,9 +9,8 @@
  * as the cache of nest.svc.
  */
 
-#include "../bof_int.h"
+#include "../files_int.h"
 #include "bof_fs.h"
-#include "bof_storage.h"
 
 const bof_community_ops_t bof_community_files = {
     .name = "files",

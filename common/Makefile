@@ -1,7 +1,7 @@
 SRCROOT=        ..
 include $(SRCROOT)/pttbbs.mk
 
-SUBDIRS:=	bbs osdep sys
+SUBDIRS:=	bbs bof osdep sys
 
 .PHONY: all clean install utf8 $(SUBDIRS)
 

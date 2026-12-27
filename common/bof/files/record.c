@@ -12,7 +12,7 @@
  * moves its content into the time capsule.
  */
 
-#include "../bof_int.h"
+#include "../files_int.h"
 
 int
 bof_files_update_record(const char *direct, int ent, const char *fhdr_name,

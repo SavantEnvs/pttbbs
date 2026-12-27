@@ -9,9 +9,8 @@
  * with files/content.c.
  */
 
-#include "../bof_int.h"
+#include "../files_int.h"
 #include "bof_fs.h"
-#include "bof_storage.h"
 
 bof_error_t
 bof_fs_bbs_get_post_body(void *ctx GCC_UNUSED, const bof_post_ref_t *post,

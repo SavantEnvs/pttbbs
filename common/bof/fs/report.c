@@ -13,7 +13,7 @@
  * site's admins.
  */
 
-#include "../bof_int.h"
+#include "../files_int.h"
 #include "bof_fs.h"
 
 // On-disk report record (2008 bytes, 32-bit unsigned timestamps until 2106).

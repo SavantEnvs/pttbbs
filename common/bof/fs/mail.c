@@ -7,12 +7,11 @@
  *
  * The files of a mailbox (home/<c>/<id>/.DIR, M.*) are all there is, as
  * mbbsd wrote them before. The trash is the time capsule of the mailbox
- * (deleted mails archived as deleted posts are, see bof/files/record.c).
+ * (deleted mails archived as deleted posts are, see common/bof/files/record.c).
  * Mails have no IDs here, and their mailbox is taken as the recipient.
  */
 
-#include "../bof_int.h"
-#include "bof_storage.h"
+#include "../files_int.h"
 
 static bof_error_t
 fs_create_private_message(void *ctx GCC_UNUSED,

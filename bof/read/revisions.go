@@ -15,7 +15,7 @@ import (
 const maxRevisionSize = 4 << 20
 
 // Revision is a version of a post kept in the time capsule of its board
-// (bof/files/timecap.c): from before nest.svc, or on a site without it.
+// (common/bof/files/timecap.c): from before nest.svc, or on a site without it.
 type Revision struct {
 	Number   int // from 1
 	EditedAt int64

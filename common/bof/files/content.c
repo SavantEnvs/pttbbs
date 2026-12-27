@@ -15,8 +15,7 @@
  * so a change made meanwhile is never overwritten.
  */
 
-#include "../bof_int.h"
-#include "bof_storage.h"
+#include "../files_int.h"
 
 // The FNV-64 hash of the first size bytes of fd (from offset 0), into
 // *hash. Returns 0, or -1 if fd is shorter or cannot be read.

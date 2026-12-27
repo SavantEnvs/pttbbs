@@ -9,9 +9,8 @@
  * (files/record.c, files/content.c) and the time capsule.
  */
 
-#include "../bof_int.h"
+#include "../files_int.h"
 #include "bof_fs.h"
-#include "bof_storage.h"
 
 // What DeletePost and RemovePost share: the record is dropped (or replaced
 // by a tombstone, titled by default after whether deleter is its owner),

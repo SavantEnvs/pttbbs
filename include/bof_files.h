@@ -1,8 +1,8 @@
 /*
  * bof_files.h - the files of a BBS in bof (Birds Of Feather): how bof keeps
  * things in the files of a classic PTT BBS (.DIR, boards/, the time
- * capsule), as primitives (bof/files/) with no actor or rules, for the
- * files backend (bof_fs.h, bof/fs/) and its cache in other backends.
+ * capsule), as primitives (common/bof/files/) with no actor or rules, for the
+ * files backend (bof_fs.h, common/bof/fs/) and its cache in other backends.
  *
  * Copyright (c) 2026 Hung-Te Lin (piaip) <hungte@gmail.com>
  * SPDX-License-Identifier: MIT
@@ -18,33 +18,13 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "bof.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* The types of comments in the files of posts: push, boo and arrow. */
-enum {
-    RECTYPE_GOOD,
-    RECTYPE_BAD,
-    RECTYPE_ARROW,
-
-    RECTYPE_SIZE,
-    RECTYPE_MAX     = RECTYPE_SIZE - 1,
-    RECTYPE_DEFAULT = RECTYPE_GOOD,
-};
-
-/* What bof_files_delete_content() returns. */
-#define DELETE_FILE_CONTENT_SUCCESS (0)
-#define DELETE_FILE_CONTENT_FAILED  (-1)
-#define DELETE_FILE_CONTENT_BACKUP_FAILED  (1)
-#define IS_DELETE_FILE_CONTENT_OK(x) ((x) != DELETE_FILE_CONTENT_FAILED)
-
-/* What bof_files_restore_content() returns. */
-#define RESTORE_FILE_CONTENT_SUCCESS   (0)
-#define RESTORE_FILE_CONTENT_FAILED    (-1)
-#define RESTORE_FILE_CONTENT_NOT_FOUND (1)
-
-/* The time capsule (bof/files/timecap.c): the revisions of edited files
+/* The time capsule (common/bof/files/timecap.c): the revisions of edited files
  * and the archive of deleted ones. */
 int timecapsule_add_revision(const char *filename);
 int timecapsule_get_max_revision_number(const char *filename);
@@ -60,7 +40,7 @@ int timecapsule_get_archive_blobs(const char *filename, int idx, int nblobs,
                                   void *blobsptr, size_t szblob);
 
 
-/* Posts in the files of a board (bof/files/record.c). */
+/* Posts in the files of a board (common/bof/files/record.c). */
 struct fileheader_t;
 
 /* Updates the record of the post named fhdr_name at position ent of
@@ -151,7 +131,7 @@ int bof_files_prune(const char *direct, uint16_t keep_modes, int keep_records,
                     void (*removed)(const struct fileheader_t *fh, void *ctx),
                     void *ctx, const char *deleter);
 
-/* The content of posts (bof/files/content.c). */
+/* The content of posts (common/bof/files/content.c). */
 struct bof_post_version_t;
 
 /* The version of the first size bytes of the file open as fd. Returns 0,

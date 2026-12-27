@@ -29,6 +29,28 @@
 extern "C" {
 #endif
 
+/* The types of comments in the files of posts: push, boo and arrow. */
+enum {
+    RECTYPE_GOOD,
+    RECTYPE_BAD,
+    RECTYPE_ARROW,
+
+    RECTYPE_SIZE,
+    RECTYPE_MAX     = RECTYPE_SIZE - 1,
+    RECTYPE_DEFAULT = RECTYPE_GOOD,
+};
+
+/* What bof_files_delete_content() returns. */
+#define DELETE_FILE_CONTENT_SUCCESS (0)
+#define DELETE_FILE_CONTENT_FAILED  (-1)
+#define DELETE_FILE_CONTENT_BACKUP_FAILED  (1)
+#define IS_DELETE_FILE_CONTENT_OK(x) ((x) != DELETE_FILE_CONTENT_FAILED)
+
+/* What bof_files_restore_content() returns. */
+#define RESTORE_FILE_CONTENT_SUCCESS   (0)
+#define RESTORE_FILE_CONTENT_FAILED    (-1)
+#define RESTORE_FILE_CONTENT_NOT_FOUND (1)
+
 #define BOF_VERSION "0.1.0"
 
 /* ------------------------------------------------------------------------

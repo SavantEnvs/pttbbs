@@ -306,6 +306,21 @@ void bof_format_comment_line(char *buf, size_t szbuf, int type,
                               const char *author, int width,
                               const char *content, const char *tail);
 
+/* What a backend may ask of bof (bof/mail.c, bof/storage.c). */
+
+static inline const char *
+bof_actor_name(const bof_actor_t *actor)
+{
+    return (actor && actor->name) ? actor->name : "";
+}
+/* The record of a mail in the .DIR of its mailbox (dir): at pm->bbs_index if
+ * still there, else by its file name. Returns its index, or 0. */
+int bof_find_mail_record(const bof_private_message_ref_t *pm, char *dir,
+                         size_t dirsz, struct fileheader_t *fh);
+
+/* Whether the post is hidden as its list has it now (storage.c). */
+int bof_post_hidden_now(const bof_post_ref_t *post);
+
 /* The record in the audit modlog of an edit of the public one by actor, to
  * free(). */
 char *bof_modlog_edit_record(const bof_actor_t *actor);
@@ -368,8 +383,8 @@ typedef struct bof_mailbox_ops_t {
     bof_error_t (*restore_mailbox)(void *ctx, const char *mailbox);
 } bof_mailbox_ops_t;
 
-/* The files of the mailbox (bof/fs/mail.c), with the time capsule of the
- * mailbox as its trash. */
+/* The files of the mailbox (common/bof/fs/mail.c), with the time capsule of
+ * the mailbox as its trash. */
 extern const bof_mailbox_ops_t bof_mailbox_files;
 
 /* mailbox.svc (bof/mailbox/, bof/include/mailbox.h), which alone writes the

@@ -186,6 +186,10 @@ endif
 ######################################
 # Settings for common libraries
 
+# libbof and its files backend, which need each other.
+BOF_LIBS=	-Wl,--start-group $(SRCROOT)/bof/libbof$(LIBSUFFIX).a \
+		$(SRCROOT)/common/bof/libbof_files$(LIBSUFFIX).a -Wl,--end-group
+
 #######################################################################
 # conditional configurations and optional modules
 #######################################################################

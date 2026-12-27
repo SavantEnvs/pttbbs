@@ -4,7 +4,7 @@
 package importer
 
 // Imports the modlog and the reports of a board from its files (as bof's
-// files backend wrote them, bof/fs/modlog.c and bof/fs/report.c) into
+// files backend wrote them, common/bof/fs/modlog.c and common/bof/fs/report.c) into
 // moderation.pebble (storage/moderation.go), once per board.
 //
 // modlog.audit is text: records of a first line "MM/DD/YYYY HH:MM role

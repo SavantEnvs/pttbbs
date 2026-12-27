@@ -3,29 +3,26 @@ include $(SRCROOT)/pttbbs.mk
 
 # bof: Birds Of Feather, the meta layer between BBS and community systems.
 # See README.md. The core (the API, its checks, communities, persons and
-# rules), the files of a BBS (files/) and the files backend (fs/).
+# rules) and the backends of the services. The files backend is of the BBS
+# (common/bof).
 
 CORE_SRCS:=	accounts.c bof.c community_files.c crosspost.c mail.c modlog.c \
 		new_post.c people.c policy.c post_text.c readmarks.c register.c \
 		settings.c storage.c
-FILES_SRCS:=	files/content.c files/record.c files/timecap.c
-FS_SRCS:=	fs/backend.c fs/comment.c fs/community.c fs/content.c \
-		fs/crosspost.c fs/listing.c fs/mail.c fs/modlog.c fs/post.c \
-		fs/report.c
-# The nest.svc backend (bof_community_nest); the default backend stays
-# the files one unless pttbbs.conf says otherwise.
+# The nest.svc backend (bof_community_nest).
 NEST_SRCS:=	nest/nest.c
 # The mailbox.svc backend of the mailboxes (CONFIG_MAILBOX).
 MAILBOX_SRCS:=	mailbox/mail.c
 # The person.svc backend of the accounts.
 PERSON_SRCS:=	person/person.c
-SRCS:=	$(CORE_SRCS) $(FILES_SRCS) $(FS_SRCS) $(NEST_SRCS) $(MAILBOX_SRCS) \
+SRCS:=	$(CORE_SRCS) $(NEST_SRCS) $(MAILBOX_SRCS) \
 	$(PERSON_SRCS)
 LIB:=	libbof$(LIBSUFFIX).a
 # For programs other than the BBS (gateways): BoF, a way to open it, and
 # the globals of the BBS (SHM, ...), as util has them.
 GATEWAY_LIB:=	libbof_gateway$(LIBSUFFIX).a
 OBJS:=	$(addprefix $(OBJDIR)/,$(SRCS:.c=.o))
+FILES_LIB:=	$(SRCROOT)/common/bof/libbof_files$(LIBSUFFIX).a
 
 TESTS:=	tests/test_bof tests/test_post tests/test_modlog tests/test_readmarks \
 		tests/test_storage tests/test_people tests/test_gateway \
@@ -36,7 +33,7 @@ TESTS:=	$(addsuffix -utf8,$(TESTS))
 endif
 TEST_LDFLAGS:=	-L. -L$(SRCROOT)/common/bbs -L$(SRCROOT)/common/sys \
 		-L$(SRCROOT)/common/osdep
-TEST_LDLIBS:=	-lbof$(LIBSUFFIX) -lcmbbs$(LIBSUFFIX) -lcmsys$(LIBSUFFIX) \
+TEST_LDLIBS:=	$(BOF_LIBS) -lcmbbs$(LIBSUFFIX) -lcmsys$(LIBSUFFIX) \
 		-losdep$(LIBSUFFIX) $(LDLIBS)
 
 .PHONY: all clean install test test-utf8 utf8
@@ -53,9 +50,16 @@ $(LIB): $(OBJS)
 	rm -f $@
 	$(AR) rcs $@ $^
 
-$(GATEWAY_LIB): $(OBJS) $(OBJDIR)/gateway.o $(OBJDIR)/gateway_var.o
+# Made again as the headers of bof change, also by make -C bof alone.
+.PHONY: files-lib
+files-lib:
+	$(MAKE) -C $(SRCROOT)/common/bof
+$(FILES_LIB): files-lib ;
+
+# With the files backend in it, so that gateways link one library.
+$(GATEWAY_LIB): $(OBJS) $(OBJDIR)/gateway.o $(OBJDIR)/gateway_var.o $(FILES_LIB)
 	rm -f $@
-	$(AR) rcs $@ $^
+	$(AR) rcs $@ $(filter %.o,$^) $(SRCROOT)/common/bof/$(OBJDIR)/*/*.o
 
 # The globals of the BBS (SHM, ...), as util has them.
 $(OBJDIR)/gateway_var.o $(OBJDIR)/tests/var.o: $(SRCROOT)/mbbsd/var.c $(SRCROOT)/include/var.h
@@ -68,7 +72,7 @@ tests/test_gateway$(LIBSUFFIX): $(OBJDIR)/tests/test_gateway.o $(GATEWAY_LIB)
 		-L$(SRCROOT)/common/osdep -lbof_gateway$(LIBSUFFIX) -lcmbbs$(LIBSUFFIX) \
 		-lcmsys$(LIBSUFFIX) -losdep$(LIBSUFFIX) $(LDLIBS)
 
-$(filter-out tests/test_gateway%,$(TESTS)): tests/test_%$(LIBSUFFIX): $(OBJDIR)/tests/test_%.o $(OBJDIR)/tests/var.o $(LIB)
+$(filter-out tests/test_gateway%,$(TESTS)): tests/test_%$(LIBSUFFIX): $(OBJDIR)/tests/test_%.o $(OBJDIR)/tests/var.o $(LIB) $(FILES_LIB)
 	$(CC) $(CFLAGS) $< $(OBJDIR)/tests/var.o -o $@ $(TEST_LDFLAGS) $(TEST_LDLIBS)
 
 # The texts for people are those of who links it (include/bof_strings.h).

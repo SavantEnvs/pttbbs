@@ -39,7 +39,6 @@
 #include "bof_common.h"
 #include "bof.h"
 #include "bof_strings.h"
-#include "bof_files.h"
 #include "fnv_hash.h"
 
 /* Whether the account of p may be a moderator at all (verified), as
@@ -75,20 +74,6 @@ bof_person_key(const bof_person_t *p)
         return (uint32_t)p->id;
     return (uint32_t)(p->bbs_local_user & 0xffffffffu);
 }
-
-/* Mails (mail.c). */
-static inline const char *
-bof_actor_name(const bof_actor_t *actor)
-{
-    return (actor && actor->name) ? actor->name : "";
-}
-/* The record of a mail in the .DIR of its mailbox (dir): at pm->bbs_index if
- * still there, else by its file name. Returns its index, or 0. */
-int bof_find_mail_record(const bof_private_message_ref_t *pm, char *dir,
-                         size_t dirsz, fileheader_t *fh);
-
-/* Whether the post is hidden as its list has it now (storage.c). */
-int bof_post_hidden_now(const bof_post_ref_t *post);
 
 // The counters of the record u (bof_bbs_counters_into() backwards).
 void bof_counters_of(const userec_t *u, bof_bbs_counters_t *c);

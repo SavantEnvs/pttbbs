@@ -10,9 +10,8 @@
  * FN_MODLOG_AUDIT, the audit record, which the BBS only appends to.
  */
 
-#include "../bof_int.h"
+#include "../files_int.h"
 #include "bof_fs.h"
-#include "bof_storage.h"
 
 void
 bof_fs_append_modlog(const char *community, const char *msg,
