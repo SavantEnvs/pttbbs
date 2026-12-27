@@ -16,9 +16,8 @@ static const bof_bbs_setting_t settings[] = {
     { BRD_NOSELFDELPOST, bof_str_set_self_delete, bof_str_off, bof_str_on },
     { BRD_NO_COMMENTS, bof_str_set_comments, bof_str_off, bof_str_on },
     { BRD_COMMENT_READONLY, bof_str_set_comment_edit, bof_str_off, bof_str_on },
-#if IS_ENABLED(CONFIG_NEST)
-    { BRD_SCORE, bof_str_set_rating, bof_str_on, bof_str_off },
-#endif
+    IF_ENABLED(CONFIG_NEST,
+    { BRD_SCORE, bof_str_set_rating, bof_str_on, bof_str_off },)
     { BRD_NO_DOWNVOTE, bof_str_set_downvote, bof_str_off, bof_str_on },
     { BRD_OVER18, bof_str_set_minors, bof_str_forbidden, bof_str_allowed },
 };

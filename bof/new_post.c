@@ -113,10 +113,8 @@ bof_bbs_list_new_post(const bof_actor_t *actor, const bof_create_post_t *req,
             copy_to(BOF_ROLE_NEW_PERSONS_POSTS, NULL, actor, req, listed);
         copy_to(BOF_ROLE_ALL_POSTS, NULL, actor, req, listed);
     }
-#if !IS_ENABLED(CONFIG_NEST)
     // Who wrote the posts there, for the admins (nest.svc already keeps
     // the real creator_id on each post).
-    if (c.bbs_attr & BRD_ANONYMOUS)
+    if (!IS_ENABLED(CONFIG_NEST) && (c.bbs_attr & BRD_ANONYMOUS))
         copy_to(BOF_ROLE_UNANONYMOUS_POSTS, p.name, actor, req, listed);
-#endif
 }

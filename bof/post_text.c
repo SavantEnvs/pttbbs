@@ -56,11 +56,11 @@ bof_bbs_format_comment(char *buf, size_t sz, int vote,
     struct tm tm;
     int width = bof_bbs_comment_width(author_shown, from != NULL);
     int i, n = 0;
-#if MB_IS_UTF8
-    // Laid out in Big5, where bytes are columns.
     char big5[STRLEN * 2], shown[STRLEN * 2];
-    text = text ? utf8_to_big5(text, big5, sizeof(big5)) : NULL;
-#endif
+
+    // Laid out in Big5, where bytes are columns.
+    if (MB_IS_UTF8 && text)
+        text = utf8_to_big5(text, big5, sizeof(big5));
 
     if (width >= (int)sizeof(said))
         width = sizeof(said) - 1;
@@ -78,10 +78,10 @@ bof_bbs_format_comment(char *buf, size_t sz, int vote,
     }
     said[n] = 0;
     const char *content = said;
-#if MB_IS_UTF8
-    content = big5_to_utf8(said, shown, sizeof(shown));
-    width += (int)strlen(shown) - n;
-#endif
+    if (MB_IS_UTF8) {
+        content = big5_to_utf8(said, shown, sizeof(shown));
+        width += (int)strlen(shown) - n;
+    }
     if (localtime_r(&t, &tm))
         snprintf(tbuf, sizeof(tbuf), "%02d/%02d %02d:%02d",
                  tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min);
@@ -182,16 +182,14 @@ bof_write_post_file(const char *path, const char *author,
                                    community, title, when) < 0 ||
         bof_bbs_format_post_origin(origin, sizeof(origin), from) < 0)
         return -1;
-#if NEED_STORAGE_CONV
     // Formatted in memory (e.g. UTF-8), the file is in the storage encoding.
-    {
+    if (NEED_STORAGE_CONV) {
         char tmp[sizeof(head)];
         mb_to_storage(head, tmp, sizeof(tmp));
         strlcpy(head, tmp, sizeof(head));
         mb_to_storage(origin, tmp, sizeof(origin));
         strlcpy(origin, tmp, sizeof(origin));
     }
-#endif
     if (!(fp = fopen(path, "w")))
         return -1;
     // The header, a blank line, the body and the origin after "--". A

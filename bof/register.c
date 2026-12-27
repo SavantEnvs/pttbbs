@@ -8,6 +8,10 @@
 
 #include "bof_int.h"
 
+#ifndef MIN_ALLOWED_ID_LEN
+#define MIN_ALLOWED_ID_LEN 1
+#endif
+
 int
 bof_bbs_registration_open(void)
 {
@@ -49,10 +53,8 @@ bof_bbs_check_new_name(const char *name, int *too_near)
         *too_near = 0;
     if (!name || !is_validuserid(name) || bof_host_is_system_username(name))
         return BOF_ERR_INVALID_BODY_FIELD;
-#ifdef MIN_ALLOWED_ID_LEN
     if (strlen(name) < MIN_ALLOWED_ID_LEN)
         return BOF_ERR_INVALID_BODY_FIELD;
-#endif
     if ((reserved = is_reserved(name)))
         return reserved < 0 ? BOF_ERR_UNKNOWN : BOF_ERR_BBS_NOT_ALLOWED;
     // Names are never given again, even of deleted accounts.

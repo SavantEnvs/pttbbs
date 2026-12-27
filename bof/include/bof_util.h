@@ -200,6 +200,9 @@ int towrite(int fd, const void *buf, int len);
 
 /* POSIX SHM (shm.c), by huge pages with CONFIG_HUGEPAGES: open, unlink, the
  * size to make it, and mmap (MAP_FAILED on errors). */
+#ifndef HUGEPAGES_PATH
+#define HUGEPAGES_PATH "/dev/hugepages" // a hugetlbfs (Linux)
+#endif
 int bbs_shm_open(const char *name, int flags, mode_t mode);
 int bbs_shm_unlink(const char *name);
 size_t bbs_shm_round(int fd, size_t size);

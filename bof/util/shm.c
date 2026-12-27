@@ -16,17 +16,11 @@
 #include "bof_config.h"
 #include "bof_util.h"
 
-#if IS_ENABLED(CONFIG_HUGEPAGES)
-#define HUGEPAGE_DEFAULT_ALIGN (2UL * 1024 * 1024)
-
-#if defined(__linux__)
+// What a system has for huge pages: huge_open, huge_unlink and huge_page_size,
+// and map_advise, which hints that a mapping may use them.
+#ifdef __linux__
+#include <linux/magic.h>
 #include <sys/vfs.h>
-#ifndef HUGEPAGES_PATH
-#define HUGEPAGES_PATH "/dev/hugepages"
-#endif
-#ifndef HUGETLBFS_MAGIC
-#define HUGETLBFS_MAGIC 0x958458f6
-#endif
 
 static const char *
 hugetlb_path(const char *name, char *buf, size_t sz)
@@ -35,20 +29,10 @@ hugetlb_path(const char *name, char *buf, size_t sz)
              name[0] == '/' ? name + 1 : name);
     return buf;
 }
-#elif defined(__FreeBSD__)
-#ifndef SHM_LARGEPAGE_ALLOC_DEFAULT
-#error "CONFIG_HUGEPAGES needs largepage SHM (FreeBSD 13+)."
-#endif
-#else
-#error "CONFIG_HUGEPAGES is only supported on Linux and FreeBSD."
-#endif
-#endif /* CONFIG_HUGEPAGES */
 
-int
-bbs_shm_open(const char *name, int flags, mode_t mode)
+static int
+huge_open(const char *name, int flags, mode_t mode)
 {
-#if IS_ENABLED(CONFIG_HUGEPAGES)
-#if defined(__linux__)
     char path[PATHLEN];
     struct statfs sfs;
 
@@ -61,9 +45,9 @@ bbs_shm_open(const char *name, int flags, mode_t mode)
                     HUGEPAGES_PATH, strerror(errno));
         return -1;
     }
+    errno = 0;
     if (fstatfs(fd, &sfs) < 0 ||
-        (unsigned long)sfs.f_type != (unsigned long)HUGETLBFS_MAGIC ||
-        sfs.f_bsize <= 0) {
+        (unsigned long)sfs.f_type != HUGETLBFS_MAGIC || sfs.f_bsize <= 0) {
         int saved = errno;
         fprintf(stderr, "[shm] %s is not on hugetlbfs (mount hugetlbfs on %s)\n",
                 path, HUGEPAGES_PATH);
@@ -74,58 +58,72 @@ bbs_shm_open(const char *name, int flags, mode_t mode)
         return -1;
     }
     return fd;
-#elif defined(__FreeBSD__)
+}
+
+static int
+huge_unlink(const char *name)
+{
+    char path[PATHLEN];
+    return unlink(hugetlb_path(name, path, sizeof(path)));
+}
+
+static size_t
+huge_page_size(int fd)
+{
+    struct statfs sfs;
+    if (fd >= 0 && fstatfs(fd, &sfs) == 0 && sfs.f_bsize > 0)
+        return (size_t)sfs.f_bsize;
+    return 2UL * 1024 * 1024;
+}
+
+#define MAP_FLAGS           MAP_SHARED
+#define map_advise(p, size) madvise((p), (size), MADV_HUGEPAGE)
+
+#else // FreeBSD 13+
+
+static int
+huge_open(const char *name, int flags, mode_t mode)
+{
     if (flags & O_CREAT)
         return shm_create_largepage(name, flags, 1 /* 2MB superpage */,
                                     SHM_LARGEPAGE_ALLOC_DEFAULT, mode);
     return shm_open(name, flags, mode);
+}
+
+#define huge_unlink(name)   shm_unlink(name)
+#define huge_page_size(fd)  ((void)(fd), 2UL * 1024 * 1024)
+#define MAP_FLAGS           (MAP_SHARED | MAP_ALIGNED_SUPER)
+#define map_advise(p, size) ((void)0)
+
 #endif
-#else
-    return shm_open(name, flags, mode);
-#endif
+
+int
+bbs_shm_open(const char *name, int flags, mode_t mode)
+{
+    return IS_ENABLED(CONFIG_HUGEPAGES) ? huge_open(name, flags, mode) :
+                                          shm_open(name, flags, mode);
 }
 
 int
 bbs_shm_unlink(const char *name)
 {
-#if IS_ENABLED(CONFIG_HUGEPAGES) && defined(__linux__)
-    char path[PATHLEN];
-    return unlink(hugetlb_path(name, path, sizeof(path)));
-#else
-    return shm_unlink(name);
-#endif
+    return IS_ENABLED(CONFIG_HUGEPAGES) ? huge_unlink(name) : shm_unlink(name);
 }
 
 size_t
 bbs_shm_round(int fd, size_t size)
 {
-#if IS_ENABLED(CONFIG_HUGEPAGES)
-    size_t page = HUGEPAGE_DEFAULT_ALIGN;
-#ifdef __linux__
-    struct statfs sfs;
-    if (fd >= 0 && fstatfs(fd, &sfs) == 0 && sfs.f_bsize > 0)
-        page = (size_t)sfs.f_bsize;
-#else
-    (void)fd;
-#endif
+    if (!IS_ENABLED(CONFIG_HUGEPAGES))
+        return size;
+    size_t page = huge_page_size(fd);
     return ((size + page - 1) / page) * page;
-#else
-    (void)fd;
-    return size;
-#endif
 }
 
 void *
 bbs_shm_map(int fd, size_t size, int prot)
 {
-    int flags = MAP_SHARED;
-#ifdef MAP_ALIGNED_SUPER
-    flags |= MAP_ALIGNED_SUPER;
-#endif
-    void *p = mmap(NULL, size, prot, flags, fd, 0);
-#if !IS_ENABLED(CONFIG_HUGEPAGES) && defined(MADV_HUGEPAGE)
-    if (p != MAP_FAILED)
-        madvise(p, size, MADV_HUGEPAGE);
-#endif
+    void *p = mmap(NULL, size, prot, MAP_FLAGS, fd, 0);
+    if (!IS_ENABLED(CONFIG_HUGEPAGES) && p != MAP_FAILED)
+        map_advise(p, size);
     return p;
 }
