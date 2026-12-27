@@ -18,6 +18,7 @@ import (
 	"syscall"
 
 	"bof/lib/svcconf"
+	"bof/lib/svcrpc"
 	"bof/service/poll/daemon"
 	"bof/service/poll/store"
 )
@@ -61,7 +62,7 @@ func main() {
 		*daemonize = false
 	}
 	if *daemonize {
-		if daemon.IsSocketOccupied(sock) {
+		if svcrpc.IsSocketOccupied(sock) {
 			fmt.Fprintf(os.Stderr, "[poll.svc] %s is in use by another instance\n", sock)
 			os.Exit(1)
 		}
